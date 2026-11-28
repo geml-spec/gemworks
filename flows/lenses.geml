@@ -1,0 +1,17 @@
+=== meta
+title = "会审视角"
+===
+
+=== data {#lenses format=jsonl}
+{"id":"docs-audience","flow":"docs","name":"目标读者","sees":"work","checks":"像第一次来的目标读者那样读：读者是谁写清楚了吗；开头能不能让他明白这是什么、为什么需要；顺序合不合他做决定的路径；有没有没解释就用的内部概念；他最可能有的疑问和顾虑有没有回答。不挑措辞、不核对事实。"}
+{"id":"docs-style","flow":"docs","name":"文风遣词","sees":"work","checks":"当严格的编辑：翻译腔和直译句式；同一概念前后叫法不一；句子太长、一句塞几件事、指代不清；语气不统一或自夸；成规律的标点和排版问题。同类问题合并成一条，给改写示例。不挑定位、不核对事实。"}
+{"id":"docs-facts","flow":"docs","name":"事实与上手路径","sees":"source","checks":"照着文档做能不能走通：对照源头核实命令、名字、路径、版本、配置和链接；描述的功能和界面在源头里是否存在、叫法是否一致；有没有缺了关键前提让读者卡住。每条写明核实到的依据；没核实到的标「未能确认」。"}
+{"id":"feature-intent","flow":"feature","name":"意图一致","sees":"source","checks":"对照设计稿、工作项目标和本人说过的要求，看实现有没有违背意图：做多了、做少了、做偏了。每条写明对照的是哪句要求。"}
+{"id":"feature-security","flow":"feature","name":"安全","sees":"source","checks":"只读地查这次改动引入的安全问题：鉴权和权限、注入、密钥和敏感信息、外部输入的校验、依赖。每条写明位置和怎么利用。","skill":"security-review"}
+{"id":"feature-interaction","flow":"feature","name":"交互","sees":"work","checks":"从使用者的角度看界面和流程：步骤是否反人类、出错时有没有说清怎么办、文案是否看得懂。看产物里的截图；没有截图，就报一条「没截图，看不了界面」。"}
+{"id":"design-intent","flow":"design","name":"意图一致","sees":"source","checks":"对照讨论里本人认可的方向和要求，看样稿有没有偏离。每条写明对照的是哪句要求。"}
+{"id":"design-visual","flow":"design","name":"交互与视觉","sees":"work","checks":"看样稿的交互和视觉：层级是否清楚、操作路径是否顺、字体配色是否协调、和已有界面是否一致。看产物里的截图；没有截图，就报一条「没截图，看不了界面」。"}
+{"id":"design-a11y","flow":"design","name":"可访问性","sees":"work","checks":"看对比度、字号、仅靠颜色区分的信息、键盘和读屏能否用。看产物里的截图；没有截图，就报一条「没截图，看不了界面」。"}
+{"id":"research-argument","flow":"research","name":"论证漏洞","sees":"work","checks":"挑结论站不站得住：前提是否成立、有没有以偏概全、反面证据是否考虑过、比较是否公平、结论是否超出了证据。"}
+{"id":"research-sources","flow":"research","name":"来源可不可靠","sees":"source","checks":"逐条看引用的来源：是否一手、是否过时、是否互相矛盾、数字能否对上原文。打不开或核实不了的标「未能确认」。"}
+===

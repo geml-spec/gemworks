@@ -2,13 +2,16 @@
 // requirements are met rather than kept as a state someone has to move: it
 // stands at the first unmet step after the furthest met one; an unmet step
 // before that was skipped, which reminds and holds nothing. Whose turn it is
-// follows from who judges the step it stands at. Pure, importing nothing.
+// follows from who judges the step it stands at. A background step (the
+// critique, which runs while the work goes on) is never where an item stands
+// and never skipped: unmet, it is ahead whatever is met after it. Pure,
+// importing nothing.
 
 /** Who judges a step's leave requirement: a fact the plugin can check, the person, or the model. */
 export type Judge = "fact" | "you" | "model";
 
 /** What working out where an item stands reads of a step. */
-export interface ProgressStep { id: string; judge: Judge; final: boolean }
+export interface ProgressStep { id: string; judge: Judge; final: boolean; background?: boolean }
 
 /** A step as the item stands: met, the one it stands at, not reached yet, or passed with its requirement unmet. */
 export type Cell = "met" | "here" | "ahead" | "skipped";
@@ -26,13 +29,13 @@ export interface Progress { cells: { id: string; cell: Cell }[]; here: string | 
 export function progressOf(steps: readonly ProgressStep[], met: ReadonlySet<string>, running: ReadonlySet<string> = new Set()): Progress {
   const work = steps.filter((s) => !s.final);
   let furthest = -1;
-  work.forEach((s, i) => { if (met.has(s.id)) furthest = i; });
-  const at = work.findIndex((s, i) => i > furthest && !met.has(s.id));
+  work.forEach((s, i) => { if (met.has(s.id) && s.background !== true) furthest = i; });
+  const at = work.findIndex((s, i) => i > furthest && !met.has(s.id) && s.background !== true);
   const here = at < 0 ? null : (work[at] as ProgressStep);
   const cells = steps.map((s) => {
     if (s.final) return { id: s.id, cell: (here === null ? "met" : "ahead") as Cell };
     const i = work.indexOf(s);
-    const cell: Cell = met.has(s.id) ? "met" : i === at ? "here" : i < furthest ? "skipped" : "ahead";
+    const cell: Cell = met.has(s.id) ? "met" : i === at ? "here" : i < furthest && s.background !== true ? "skipped" : "ahead";
     return { id: s.id, cell };
   });
   if (here === null) return { cells, here: null, whose: "done" };

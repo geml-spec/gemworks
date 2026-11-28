@@ -47,6 +47,8 @@ import type { LabelledPrompt } from '../dist/core/corrections.js'
 import { ARTIFACT_TOOL, isMadeForPeople } from '../dist/core/artifact-tool.js'
 import { ASK_PROMPT, ASK_TOOL, askedOf } from '../dist/core/ask-tool.js'
 import { processGaps } from '../dist/core/audit.js'
+import { critiqueBrief, critiqueDue, findingsOf, FINDINGS_TOOL, readFindings } from '../dist/core/critique.js'
+import { lensesFor, type Lens } from '../dist/core/lenses.js'
 import { COACH_FLOWS, coachBand, goneOnAfterTurn, itemProgress, readCoachFlow, stripText, turnItem, turnWords, WORK_REMINDER, WORK_TOOL, workContext, workEvents, workItemsOf, workPrompt } from '../dist/shell/coach.js'
 import type { CoachFlow, CoachFocus, Doing, GoneOn, WorkGroup, WorkItem } from '../dist/shell/coach.js'
 import { memoryMoveContext, PRACTICE_PROMPT, PRACTICE_TOOL, practiceAnswer, practiceContext } from '../dist/hosts/claude-code/practice.js'
@@ -237,6 +239,8 @@ const coachFocusAtom = atom({ plugin: 'gemworks', key: 'coachFocus' } as const, 
 const workOpenAtom = atom({ plugin: 'gemworks', key: 'workOpen' } as const, [] as string[])
 /** Every layer's practices (core/practices.ts) and whether the project's memory was moved in; null until read. */
 const practicesAtom = atom({ plugin: 'gemworks', key: 'practices' } as const, null as GemworksJson)
+const lensesAtom = atom({ plugin: 'gemworks', key: 'lenses' } as const, null as GemworksJson)
+const critiqueToldAtom = atom({ plugin: 'gemworks', key: 'critiqueTold' } as const, [] as string[])
 /** Presses said into the conversation as the person's, waiting to enter it (pressedEntered). */
 const pressedAtom = atom({ plugin: 'gemworks', key: 'pressed' } as const, [] as { text: string; decisions: string[] }[])
 /** The person's ledger of corrections as the flow tab shows it (protocol.ts CorrectionsView); null until read. */
@@ -1078,6 +1082,63 @@ async function loadPractices($: EngineInterface): Promise<void> {
 /** The practices as read so far: what a drawing uses. */
 async function practicesKept($: EngineInterface): Promise<{ list: Practice[]; memoryMoved: boolean } | null> {
   return (await read($, practicesAtom)) as unknown as { list: Practice[]; memoryMoved: boolean } | null
+}
+
+/** The critique's lenses, from the bridge, read once a session; none when it does not answer. */
+async function lensesKept($: EngineInterface): Promise<Lens[]> {
+  const kept = (await read($, lensesAtom)) as unknown as Lens[] | null
+  if (kept !== null) return kept
+  const res = await bridge($, { op: 'lenses' }).catch(() => undefined)
+  if (res === undefined || !res.ok || res.lenses === undefined) return []
+  // None read is not kept: a catalog the bridge could not find is looked for again on the next prompt that needs it.
+  if (res.lenses.length > 0) await update($, lensesAtom, () => res.lenses as unknown as GemworksJson)
+  return res.lenses
+}
+
+/**
+ * The work items of this session whose critique is due and that the model was not told of yet: the brief for each,
+ * told once (core/critique.ts). A flow with no lenses has nothing to run.
+ */
+async function critiqueContext($: EngineInterface): Promise<string[]> {
+  const me = await $.session.id().catch(() => '')
+  const sessions = ((await read($, projectSessionsAtom)) as unknown as SessionSummary[] | null) ?? []
+  const flows = await coachFlows($)
+  const told = ((await read($, critiqueToldAtom)) as string[] | null) ?? []
+  const due = (await workItems($)).filter((i) => i.session === me && !told.includes(i.id)).filter((i) => {
+    const flow = flows.find((f) => f.name === i.flow)
+    return flow !== undefined && critiqueDue(i, flow, findingsOf(sessions, i.id) !== undefined)
+  })
+  if (due.length === 0) return []
+  const lenses = await lensesKept($)
+  const out: string[] = []
+  const briefed: string[] = []
+  for (const i of due) {
+    const mine = lensesFor(lenses, i.flow)
+    if (mine.length > 0) { out.push(critiqueBrief(i, mine)); briefed.push(i.id) }
+  }
+  // Told only of what went out: with no lenses read (the bridge did not answer), it is told on a later prompt.
+  if (briefed.length > 0) await update($, critiqueToldAtom, () => [...told, ...briefed])
+  return out
+}
+
+/** The findings tool: a work item's critique handed back, into this session's log; its sign-off sheet lists them. */
+async function recordFindings($: EngineInterface, event: unknown): Promise<ToolCallResult> {
+  if ((event as { agentId?: string }).agentId !== undefined) return { result: 'Not recorded: the main conversation hands the critique back, once its lenses are merged and checked.' }
+  if ((await read($, sessionsDirAtom)) === null) return { result: 'Nothing recorded: this project has no shared session record yet (gemworks has not read the repository).' }
+  const flows = await coachFlows($)
+  const items = await workItems($)
+  const at = await nowIso($)
+  let read_: ReturnType<typeof readFindings> = { errors: [] }
+  await appendOwn($, (so) => {
+    read_ = readFindings(toolArgs(event as Record<string, unknown>), items, flows, at, currentTurn(so))
+    return read_.event !== undefined ? [read_.event] : []
+  })
+  const e = read_.event
+  if (e === undefined) return { result: `Nothing recorded: ${read_.errors.join('; ')}.` }
+  await loadProjectSessions($)
+  signoffAfter($, [e.item])
+  const count = (s: string): number => e.findings.filter((f) => f.severity === s).length
+  return { result: `Recorded ${e.findings.length} findings for #${e.item} (must ${count('must')}, should ${count('should')}, taste ${count('taste')}); its sign-off sheet lists them for the person to triage.${read_.errors.length > 0 ? ` Left out: ${read_.errors.join('; ')}.` : ''}` }
 }
 
 // ---- the ledger of corrections (core/corrections.ts): labelled and put in themes by the session's own model ----------
@@ -2956,6 +3017,7 @@ export const register: Register = (on) => {
     await registerOne($, ARTIFACT_TOOL.name, () => $.tool.register({ name: ARTIFACT_TOOL.name, description: ARTIFACT_TOOL.description, inputSchema: ARTIFACT_TOOL.inputSchema as unknown as Record<string, unknown>, isDeferred: false }))
     await registerOne($, ASK_TOOL.name, () => $.tool.register({ name: ASK_TOOL.name, description: ASK_TOOL.description, inputSchema: ASK_TOOL.inputSchema as unknown as Record<string, unknown>, isDeferred: false }))
     await registerOne($, WORK_TOOL.name, () => $.tool.register({ name: WORK_TOOL.name, description: WORK_TOOL.description, inputSchema: WORK_TOOL.inputSchema as unknown as Record<string, unknown>, isDeferred: false }))
+    await registerOne($, FINDINGS_TOOL.name, () => $.tool.register({ name: FINDINGS_TOOL.name, description: FINDINGS_TOOL.description, inputSchema: FINDINGS_TOOL.inputSchema as unknown as Record<string, unknown>, isDeferred: false }))
     await registerOne($, PRACTICE_TOOL.name, () => $.tool.register({ name: PRACTICE_TOOL.name, description: PRACTICE_TOOL.description, inputSchema: PRACTICE_TOOL.inputSchema as unknown as Record<string, unknown>, isDeferred: false }))
     await registerOne($, PROPOSE_TOOL.name, () => $.tool.register({ name: PROPOSE_TOOL.name, description: PROPOSE_TOOL.description, inputSchema: PROPOSE_TOOL.inputSchema as unknown as Record<string, unknown>, isDeferred: false }))
     await registerOne($, RULE_TOOL.name, () => $.tool.register({ name: RULE_TOOL.name, description: RULE_TOOL.description, inputSchema: RULE_TOOL.inputSchema as unknown as Record<string, unknown>, isDeferred: false }))
@@ -3043,7 +3105,7 @@ export const register: Register = (on) => {
     if (e.agentId === undefined && (CLAUDE_CODE_TOOLS.write.includes(tool) || CLAUDE_CODE_TOOLS.run.includes(tool) || tool === 'Artifact' || tool === `mcp__gemworks__${ASK_TOOL.name}`)) turnActed = true
     // How often each tool is used: every call is noted under its day as it starts, by the key the dictionary would give it, gemworks's own too.
     await noteUsage($, tool, toolArgs(e as unknown as Record<string, unknown>))
-    if (isOwnTool(tool) || tool === `mcp__gemworks__${NOTE_TOOL.name}` || tool === `mcp__gemworks__${ARTIFACT_TOOL.name}` || tool === `mcp__gemworks__${ASK_TOOL.name}` || tool === `mcp__gemworks__${WORK_TOOL.name}` || tool === `mcp__gemworks__${PRACTICE_TOOL.name}` || tool === `mcp__gemworks__${PROPOSE_TOOL.name}` || tool === `mcp__gemworks__${RULE_TOOL.name}`) return next(e)
+    if (isOwnTool(tool) || tool === `mcp__gemworks__${NOTE_TOOL.name}` || tool === `mcp__gemworks__${ARTIFACT_TOOL.name}` || tool === `mcp__gemworks__${ASK_TOOL.name}` || tool === `mcp__gemworks__${WORK_TOOL.name}` || tool === `mcp__gemworks__${FINDINGS_TOOL.name}` || tool === `mcp__gemworks__${PRACTICE_TOOL.name}` || tool === `mcp__gemworks__${PROPOSE_TOOL.name}` || tool === `mcp__gemworks__${RULE_TOOL.name}`) return next(e)
     // A rule the person made holds a call while the step it requires is unmet; an outward action not let through is asked
     // about (outward.tsx); a check that fails lets the call through.
     try {
@@ -3174,6 +3236,7 @@ export const register: Register = (on) => {
   on('tool.call', { tool: 'mcp__gemworks__artifact' }, ($, e) => recordArtifact($, e)).catch(() => ({ result: 'gemworks could not record that' }))
   on('tool.call', { tool: 'mcp__gemworks__ask' }, ($, e) => registerAsk($, e)).catch(() => ({ result: 'gemworks could not register that' }))
   on('tool.call', { tool: 'mcp__gemworks__work' }, ($, e) => recordWork($, e)).catch(() => ({ result: 'gemworks could not record that' }))
+  on('tool.call', { tool: 'mcp__gemworks__findings' }, ($, e) => recordFindings($, e)).catch(() => ({ result: 'gemworks could not record that' }))
   on('tool.call', { tool: 'mcp__gemworks__practice' }, ($, e) => recordPractices($, e)).catch(() => ({ result: 'gemworks could not record that' }))
   on('tool.call', { tool: 'mcp__gemworks__propose' }, ($, e) => recordProposals($, e)).catch(() => ({ result: 'gemworks could not record that' }))
   on('tool.call', { tool: 'mcp__gemworks__rule' }, ($, e) => recordRule($, e)).catch(() => ({ result: 'gemworks could not record that' }))
@@ -3259,6 +3322,8 @@ export const register: Register = (on) => {
     const news = [...(await prefaceFor($)), ...(person ? [...(await attentionOnPrompt($, e.text)), ...(await sessionsOnPrompt($, heard).catch(() => [] as string[]))] : [])]
     // The work items on the way, by id, so the turn's report updates them rather than reporting them anew.
     try { news.push(...workContext(await workItems($), await coachFlows($))) } catch { /* the model reports them anew */ }
+    // A work item whose critique is due: the model is told once to run its lenses in the background.
+    try { news.push(...(await critiqueContext($))) } catch { /* the critique waits for the next prompt */ }
     // The practices of the step this session's work item stands at; on a project's first start, the ask to move its memory onto the steps.
     try {
       const kept = await practicesKept($)

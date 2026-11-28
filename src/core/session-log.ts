@@ -37,7 +37,22 @@ export type SessionEvent =
    * A question the turn ends with, as the model registered it (the ask tool) on a host with no status band: what the
    * GEML board lists under 等你 until the session's next prompt, which answers it or leaves it for the model to ask again.
    */
-  | { t: "ask"; turn: number; at: string; question: string; options: string[]; recommended?: string; item?: string };
+  | { t: "ask"; turn: number; at: string; question: string; options: string[]; recommended?: string; item?: string }
+  /**
+   * A work item's critique handed back (the findings tool, core/critique.ts): the findings its lenses raised, merged and
+   * checked. The newest of an item, in any session, is its critique as it stands.
+   */
+  | { t: "findings"; turn: number; at: string; item: string; findings: FindingRecord[] };
+
+/** A finding as the record keeps it (core/critique.ts Finding). */
+export interface FindingRecord { id: string; severity: "must" | "should" | "taste"; title: string; why: string; where?: string; fix?: string; lenses: string[] }
+
+const isFinding = (v: unknown): v is FindingRecord => {
+  if (typeof v !== "object" || v === null) return false;
+  const f = v as Record<string, unknown>;
+  return typeof f["id"] === "string" && (f["severity"] === "must" || f["severity"] === "should" || f["severity"] === "taste") && typeof f["title"] === "string" && typeof f["why"] === "string"
+    && (f["where"] === undefined || typeof f["where"] === "string") && (f["fix"] === undefined || typeof f["fix"] === "string") && Array.isArray(f["lenses"]) && f["lenses"].every((l) => typeof l === "string");
+};
 
 /**
  * Whose a decision is: `person` — their press, or their own words (`said`) found in a prompt they typed in the session
@@ -111,6 +126,7 @@ function isEvent(v: unknown): v is SessionEvent {
     case "item": return typeof e["turn"] === "number" && ["id", "flow", "title", "state", "needs", "goal"].every((k) => typeof e[k] === "string")
       && (e["status"] === "open" || e["status"] === "held" || e["status"] === "done" || e["status"] === "dropped")
       && (e["met"] === undefined || (Array.isArray(e["met"]) && e["met"].every(isMetStep))) && (e["next"] === undefined || typeof e["next"] === "string");
+    case "findings": return typeof e["turn"] === "number" && typeof e["item"] === "string" && Array.isArray(e["findings"]) && e["findings"].every(isFinding);
     default: return false;
   }
 }
@@ -204,6 +220,8 @@ export interface SessionSummary {
   items?: Extract<SessionEvent, { t: "item" }>[];
   /** The questions its last turn ended with (the ask tool, on a host with no status band); gone at its next prompt. */
   asks?: Extract<SessionEvent, { t: "ask" }>[];
+  /** The critiques it handed back, the newest of each item. */
+  findings?: Extract<SessionEvent, { t: "findings" }>[];
 }
 
 /** A log read as one session; undefined for a log with no session line. */
@@ -255,6 +273,7 @@ export function summarize(events: readonly SessionEvent[]): SessionSummary | und
         tn.moved = [...(tn.moved ?? []).filter((x) => x.id !== e.id), move];
         break;
       }
+      case "findings": s.findings = [...(s.findings ?? []).filter((x) => x.item !== e.item), e]; break;
     }
   }
   // An earlier decision is the person's press when its words are one of their prompts; a model's note otherwise.

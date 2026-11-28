@@ -9,9 +9,10 @@ import { itemProgress, type CoachFlow, type WorkItem } from "./work.js";
 /**
  * How a step falls short: `no-evidence`, `unseen` (the evidence names no run this session saw), `failed` (the run it
  * names ended non-zero), `unheard` (the person's words not found), `skipped` (behind a later step met), `unfinished`
- * (after the furthest step met, on an item closed as done).
+ * (after the furthest step met, on an item closed as done), `pending` (a background step — the critique — not met
+ * when the item closed: its findings not back, or not all triaged).
  */
-export type GapKind = "no-evidence" | "unseen" | "failed" | "unheard" | "skipped" | "unfinished";
+export type GapKind = "no-evidence" | "unseen" | "failed" | "unheard" | "skipped" | "unfinished" | "pending";
 
 /** A step that falls short, and how. */
 export interface ProcessGap { step: string; kind: GapKind }
@@ -35,7 +36,9 @@ export function processGaps(item: Pick<WorkItem, "met" | "status">, flow: CoachF
   for (const s of flow.states.filter((x) => !x.final)) {
     const m = item.met.find((x) => x.step === s.id);
     const cell = p.cells.find((c) => c.id === s.id)?.cell;
-    const kind = m !== undefined ? metGap(m, s.judge) : cell === "skipped" ? "skipped" : item.status === "done" ? "unfinished" : undefined;
+    const closed = item.status === "done" || p.whose === "done";
+    // A background step is met by gemworks itself (every finding back and triaged): nothing to doubt about it.
+    const kind = m !== undefined ? (s.background === true ? undefined : metGap(m, s.judge)) : s.background === true ? (closed ? "pending" : undefined) : cell === "skipped" ? "skipped" : closed ? "unfinished" : undefined;
     if (kind !== undefined) out.push({ step: s.id, kind });
   }
   return out;

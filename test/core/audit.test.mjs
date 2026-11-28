@@ -61,3 +61,33 @@ test("the work tool records whether a step the person judges was met with words 
   // No prompts given (the command line's path): nothing claimed either way.
   assert.equal(confirm(report("好了", undefined)).heard, undefined);
 });
+
+// The critique step: a background step, met by gemworks once every finding is back and triaged, never by the model.
+const DOCS = {
+  name: "docs", title: "docs", edges: [],
+  states: [state("write", "model"), state("tryout", "model"), { ...state("critique", "fact"), background: true }, state("confirm", "you"), { ...state("done", "model"), final: true }],
+};
+
+test("a background step never holds the item: unmet, the item goes on to 你确认 and closes; closed without it, the audit says pending", async () => {
+  const { itemProgress } = await import("../../dist/core/work.js");
+  const p = itemProgress({ met: [met("write"), met("tryout")] }, DOCS);
+  assert.equal(p.here, "confirm");
+  assert.equal(p.cells.find((c) => c.id === "critique").cell, "ahead", "not skipped, not where it stands");
+  const closed = { status: "done", met: [met("write"), met("tryout"), met("confirm", { pressed: true })] };
+  assert.equal(itemProgress(closed, DOCS).whose, "done");
+  assert.deepEqual(kinds(processGaps(closed, DOCS)), ["critique:pending"]);
+  assert.deepEqual(processGaps({ status: "open", met: [met("write")] }, DOCS), [], "on its way: nothing owed yet");
+  // Met by gemworks: no doubt about its grounds.
+  assert.deepEqual(processGaps({ ...closed, met: [...closed.met, met("critique")] }, DOCS), []);
+});
+
+test("the model never meets a background step, and its report never takes back one gemworks met", () => {
+  const report = (items, was = []) => workEvents({ items }, [DOCS], was, AT, 2, (n) => `id${n}`).events[0];
+  const named = report([{ title: "x", flow: "docs", met: ["write", "tryout", "critique"] }]);
+  assert.deepEqual(named.met.map((m) => m.step), ["write", "tryout"]);
+  const all = report([{ title: "x", flow: "docs", met: ["done"], said: "行" }]);
+  assert.ok(!all.met.some((m) => m.step === "critique"), "naming the end meets every step but the background one");
+  const was = [{ id: "d1", flow: "docs", title: "x", state: "confirm", needs: "", goal: "", status: "open", at: AT, session: "s", next: "", met: [met("write"), met("tryout"), met("critique")] }];
+  const again = report([{ id: "d1", title: "x", flow: "docs", met: ["write", "tryout"] }], was);
+  assert.deepEqual(again.met.map((m) => m.step), ["write", "tryout", "critique"]);
+});

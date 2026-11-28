@@ -178,6 +178,10 @@ declare module 'claude-code' {
       workOpen: string[]
       /** Every layer's practices (core/practices.ts) and whether the project's memory was moved in; null until read. */
       practices: GemworksJson
+      /** The critique's lenses, every layer made one (core/lenses.ts); null until read. */
+      lenses: GemworksJson
+      /** The work items this session told the model to critique (their ids): told once, not at every prompt. */
+      critiqueTold: string[]
       /** The person's ledger of corrections as the flow tab shows it (protocol.ts CorrectionsView); null until read. */
       corrections: GemworksJson
       /** Whether this session was asked to move the project's memory onto the steps. */

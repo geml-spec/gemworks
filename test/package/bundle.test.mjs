@@ -36,6 +36,13 @@ test("the bundle, run from the plugin's dist/, says the parser's own version, no
   assert.deepEqual(answer.shell?.versions, { gemworks, parser }, r.stderr);
 });
 
+test("the bundle, run from the plugin's dist/, finds the files shipped beside it: the lens catalog", () => {
+  const dir = mkdtempSync(join(tmpdir(), "gemworks-bundle-"));
+  const r = spawnSync(process.execPath, [join(DIST, "gemworks.mjs"), "hook"], { cwd: dir, encoding: "utf8", input: `${JSON.stringify({ v: 1, op: "lenses", root: dir })}\n`, env: { ...process.env, HOME: dir, USERPROFILE: dir } });
+  const answer = JSON.parse(r.stdout.trim().split("\n").pop());
+  assert.deepEqual(answer.lenses?.filter((l) => l.flow === "docs").map((l) => l.id), ["docs-audience", "docs-style", "docs-facts"], r.stderr);
+});
+
 test("the bundle's files import only Node's built-ins and each other", () => {
   const IMPORT = /(?:^|[\s;])(?:import|export)\s[^;]*?from\s*["']([^"']+)["']|(?:^|[\s;])import\s*\(?\s*["']([^"']+)["']/gm;
   for (const file of FILES) {

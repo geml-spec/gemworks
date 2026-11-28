@@ -10,7 +10,7 @@ import { artifactsOfItem } from "./artifacts.js";
 import { literal, SAY_ZH, type Say } from "./board-page.js";
 import type { Judge } from "./progress.js";
 import { processGaps, type GapKind } from "./audit.js";
-import type { MetStep } from "./session-log.js";
+import type { FindingRecord, MetStep } from "./session-log.js";
 import { itemProgress, type CoachFlow, type WorkItem } from "./work.js";
 
 /** A commit made in the turns that worked on the item. */
@@ -32,7 +32,11 @@ export interface SignoffInput {
   t?: Say;
   /** The artifact name the sheet itself is kept under: left out of its own list. */
   self?: string;
+  /** The item's critique handed back (core/critique.ts), when it has been. */
+  findings?: readonly FindingRecord[];
 }
+
+const SEVERITY_WORDS: Record<FindingRecord["severity"], string> = { must: "必须改", should: "建议改", taste: "品味之争" };
 
 const JUDGE_WORDS: Record<Judge, string> = { fact: "事实", you: "你判", model: "模型判" };
 
@@ -65,6 +69,7 @@ function gapWords(kind: GapKind, m: MetStep | undefined, t: Say): string {
     case "unheard": return t("模型说是你的原话，在你的提示里没找到");
     case "skipped": return t("跳过了：后面的步骤过了，这一步没过");
     case "unfinished": return t("没走到这一步就报了完成");
+    case "pending": return t("会审还没挑完");
   }
 }
 
@@ -105,6 +110,20 @@ export function signoffPage(i: SignoffInput): string {
     for (const g of gaps) {
       const s = steps.find((x) => x.id === g.step);
       out.push(`- ${t("「{0}」：{1}", literal(s?.title ?? g.step), gapWords(g.kind, item.met.find((m) => m.step === g.step), t))}`);
+    }
+  }
+  // The critique handed back: each finding, for the person to triage (they are not triaged here yet).
+  if (i.findings !== undefined) {
+    out.push("", `# ${t("会审")} {#critique}`, "");
+    if (i.findings.length === 0) out.push(t("各视角没挑出站得住的问题。"));
+    else {
+      out.push("=== table {#critique-table}", `| ${t("严重程度")} | ${t("问题")} | ${t("为什么")} | ${t("视角")} | ${t("处理")} |`, "|---|---|---|---|---|");
+      for (const f of i.findings) {
+        const what = f.where !== undefined ? `${literal(f.title)}（${literal(f.where)}）` : literal(f.title);
+        const why = f.fix !== undefined ? `${literal(f.why.replace(/[。；;.]+$/u, ""))}${t("；")}${t("怎么改：{0}", literal(f.fix))}` : literal(f.why);
+        out.push(`| ${t(SEVERITY_WORDS[f.severity])} | ${what} | ${why} | ${f.lenses.map(literal).join(" · ")} | ${t("待你挑")} |`);
+      }
+      out.push("===");
     }
   }
   out.push("", `# ${t("每一步怎么过的")} {#steps}`, "", "=== table {#steps-table}",

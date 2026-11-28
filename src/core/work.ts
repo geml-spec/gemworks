@@ -17,7 +17,7 @@ export const COACH_FLOWS = ["design", "feature", "bugfix", "optimize", "incident
  * A state: its words, what it needs to be left (its `description`), who judges that, what the step prevents, and for a
  * step the person judges the two words of its buttons (null: 好了 / 没好).
  */
-export interface CoachState { id: string; title: string; need: string; final: boolean; judge: Judge; prevents: string; answers: readonly [string, string] | null; expires?: boolean }
+export interface CoachState { id: string; title: string; need: string; final: boolean; judge: Judge; prevents: string; answers: readonly [string, string] | null; expires?: boolean; background?: boolean }
 /** A way between states; `back` when it does not go on to the next state in order (a way back, drawn dashed). */
 export interface CoachEdge { from: string; to: string; label: string; back: boolean }
 /** A step of the shipped flow that a project's own flow lacks: what it is, and the project's step it would come back after. */
@@ -62,7 +62,8 @@ export function readCoachFlow(name: string, text: string, reference?: CoachFlow)
     const ref = reference?.states.find((r) => r.id === id);
     const judge = JUDGES.find((j) => j === s["judge"]) ?? ref?.judge ?? "model";
     const expires = s["expires"] === true || (s["expires"] === undefined && ref?.expires === true);
-    return [{ id, title: str(s["title"]) || id, need: str(s["description"]), final: s["final"] === true, judge, prevents: str(s["prevents"]) || ref?.prevents || "", answers: pair(s["answers"]) ?? ref?.answers ?? null, ...(expires ? { expires: true } : {}) }];
+    const background = s["background"] === true || (s["background"] === undefined && ref?.background === true);
+    return [{ id, title: str(s["title"]) || id, need: str(s["description"]), final: s["final"] === true, judge, prevents: str(s["prevents"]) || ref?.prevents || "", answers: pair(s["answers"]) ?? ref?.answers ?? null, ...(expires ? { expires: true } : {}), ...(background ? { background: true } : {}) }];
   });
   if (states.length === 0) return undefined;
   const at = (id: string): number => states.findIndex((s) => s.id === id);
@@ -208,6 +209,8 @@ export function workEvents(args: Record<string, unknown>, flows: readonly CoachF
       if (unknown !== undefined) { errors.push(`item ${n + 1}: ${flow.name} has no step "${str(unknown)}" (${ids})`); return; }
       const steps = x["met"].map((m) => stepNamed(str(m)) as CoachState);
       named = steps.some((s) => s.final) ? flow.states.filter((s) => !s.final) : steps;
+      // A background step (the critique) is gemworks's to meet, never the model's: named, it is passed over.
+      named = named.filter((s) => s.background !== true);
     } else if (str(x["state"]) !== "") {
       const state = stepNamed(str(x["state"]));
       if (state === undefined) { errors.push(`item ${n + 1}: ${flow.name} has no state "${str(x["state"])}" (${ids})`); return; }
@@ -217,7 +220,9 @@ export function workEvents(args: Record<string, unknown>, flows: readonly CoachF
     const title = str(x["title"]).trim() || was?.title || "";
     if (title === "") { errors.push(`item ${n + 1} has no title`); return; }
     const before = was?.met ?? [];
-    const metIds = [...new Set(named !== undefined ? named.map((s) => s.id) : before.map((m) => m.step))];
+    // A background step met before stays met whatever the model lists: its report never takes it back.
+    const kept = before.filter((m) => stepNamed(m.step)?.background === true).map((m) => m.step);
+    const metIds = [...new Set(named !== undefined ? [...named.map((s) => s.id), ...kept] : before.map((m) => m.step))];
     const said = str(x["said"]).trim();
     // A step met before that the flow no longer has (the flow changed since): kept as it was, never judged again.
     const theirs = metIds.map(stepNamed).filter((s): s is CoachState => s !== undefined && s.judge === "you" && !before.some((m) => m.step === s.id));

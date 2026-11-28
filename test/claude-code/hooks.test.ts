@@ -431,7 +431,7 @@ test('real event order: session start, a test run moves the stage, the board mov
   await start($, on)
   expect(w.sent.map((r) => r.op), 'the board the inbox is built from is read at the start; the ledger, for the practice reminders').toEqual(['status', 'refresh', 'board', 'attention', 'corrections'])
   expect(w.sent[0]).toMatchObject({ v: 1, root: ROOT })
-  expect(w.registered).toEqual(['status', 'move', 'set', 'note', 'artifact', 'ask', 'work', 'practice', 'propose', 'rule'])
+  expect(w.registered).toEqual(['status', 'move', 'set', 'note', 'artifact', 'ask', 'work', 'findings', 'practice', 'propose', 'rule'])
 
   const tests = await $.tool.call({ tool: 'Bash', tool_use_id: 'b1', command: 'npm test' })
   expect(w.sent.at(-1)).toMatchObject({ op: 'after', tool: 'Bash', callId: 'b1', exitCode: 0, isError: false, gitOperation: false, input: { command: 'npm test' } })
@@ -671,7 +671,7 @@ test('a registration the engine refuses: the start goes on, and the band says wh
   w.refuse = { set: 'a tool named set is already registered' }
   await start($, on)
   expect(w.sent.map((r) => r.op)).toEqual(['status', 'refresh', 'board', 'attention', 'corrections'])
-  expect(w.registered).toEqual(['status', 'move', 'note', 'artifact', 'ask', 'work', 'practice', 'propose', 'rule'])
+  expect(w.registered).toEqual(['status', 'move', 'note', 'artifact', 'ask', 'work', 'findings', 'practice', 'propose', 'rule'])
   expect(await bandText($, 'terminal', 400)).toMatch(/^» gemworks：没有注册上 set（[^（]*already registered[^）]*） \[看板\]$/)
 })
 

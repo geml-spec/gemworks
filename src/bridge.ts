@@ -35,6 +35,7 @@ import { updateOutline, type OutlineEntry } from "./store/outline.js";
 import { copyPath, artifactsDir, forgetFiles, isUnder, readArtifactRows, recordBytes, recordFile, recordLink, syncDocs, syncWritten } from "./store/artifacts.js";
 import { deleteMemory, memoryDir, readMemory, setMemoryHook } from "./store/memory.js";
 import { changePractice, readPractices, sharePractices, writePractices } from "./store/practices.js";
+import { readLenses } from "./store/lenses.js";
 import type { Practice } from "./core/practices.js";
 import { readLedger, updateLedger } from "./store/corrections.js";
 import { addPrompts, applyChecks, applyThemes, claimThemes, dismiss, flowless, isCorrection, ledgerCards, linkKey, localDay, practiceCounts, unchecked, unthemed, type Ledger } from "./core/corrections.js";
@@ -863,6 +864,7 @@ function answer(req: BridgeRequest): BridgeResponse {
     const { practices, memoryMoved } = readPractices(root);
     return { v: 1, ok: true, shell: shellAt(req), practices: { list: practices, memoryMoved } };
   }
+  if (req.op === "lenses") return { v: 1, ok: true, shell: shellAt(req), lenses: readLenses(root) };
   // The outward actions let through: the project's dictionary, with a workflow or none.
   if (req.op === "outward") {
     return { v: 1, ok: true, shell: shellAt(req), outward: outwardAllowed(root, { ...(req.allow !== undefined ? { allow: req.allow } : {}), ...(req.forget !== undefined ? { forget: req.forget } : {}) }) };

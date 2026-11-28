@@ -13,6 +13,7 @@ import type { AttentionFacts } from "./attention.js";
 import type { HostInfo } from "./env.js";
 import type { MemoryList } from "../store/memory.js";
 import type { Practice } from "../core/practices.js";
+import type { Lens } from "../core/lenses.js";
 import type { LabelledPrompt, LedgerCard, PracticeCount, Theme, ThemeAnswer, ToCheck, WorkKind } from "../core/corrections.js";
 import type { QueuedMessage } from "../core/transcript.js";
 import type { Transcript } from "../core/transcript.js";
@@ -114,6 +115,8 @@ export type BridgeOp =
   | { op: "memory-delete"; file: string; transcripts?: string }
   /** Every layer's practices (store/practices.ts). */
   | { op: "practices" }
+  /** The critique's lenses, every layer made one (store/lenses.ts). */
+  | { op: "lenses" }
   /** Practices the hooks module checked (core/practices.ts newPractices), written into their layers; `memory` marks the project's memory moved in. */
   | { op: "practice-add"; practices: Practice[]; memory?: boolean }
   /** One practice taken out (a tombstone), moved between the person's and the project's layers, or made one for every flow and step (`everywhere`). */
@@ -355,6 +358,8 @@ export type BridgeResponse =
       memory?: MemoryList;
       /** practices, practice-add and practice-set: every layer's practices as they now stand, and whether the project's memory was moved in. */
       practices?: { list: Practice[]; memoryMoved: boolean };
+      /** lenses: the critique's lenses, every layer made one. */
+      lenses?: Lens[];
       /** made: every artifact the project's work made. */
       made?: MadeAll;
       /** corrections and the ops that change the ledger: what the flow tab shows of it. */
@@ -396,7 +401,7 @@ export function unreadableText(exitCode: number, stderr: string, pluginRoot: str
   return `gemworks：桥接的应答无法解析（退出码 ${exitCode}${said ? `：${said}` : ""}）`;
 }
 
-const OPS = new Set(["status", "refresh", "before", "after", "verb", "learn", "mark", "advance", "pause", "resume", "rollback", "new-item", "bind", "use", "add", "import", "board", "made", "attention", "export", "artifacts", "artifact", "backfill-list", "backfill-one", "signoff", "turn-ids", "memory", "memory-set", "memory-delete", "practices", "practice-add", "practice-set", "practice-share", "corrections", "corrections-add", "corrections-themes", "corrections-dismiss", "corrections-check", "outward"]);
+const OPS = new Set(["status", "refresh", "before", "after", "verb", "learn", "mark", "advance", "pause", "resume", "rollback", "new-item", "bind", "use", "add", "import", "board", "made", "attention", "export", "artifacts", "artifact", "backfill-list", "backfill-one", "signoff", "turn-ids", "memory", "memory-set", "memory-delete", "practices", "lenses", "practice-add", "practice-set", "practice-share", "corrections", "corrections-add", "corrections-themes", "corrections-dismiss", "corrections-check", "outward"]);
 const EXPORT_KINDS = new Set(["journal", "workflow", "text"]);
 const EXPORT_FORMATS = new Set(["geml", "md", "json"]);
 const VERBS = new Set(["status", "move", "set"]);
