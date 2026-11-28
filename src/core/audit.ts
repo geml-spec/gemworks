@@ -1,0 +1,42 @@
+// The process audit: where a work item's flow acceptance falls short of what each step's judge asks for. A fact step
+// met with no evidence, with evidence for a command this session never saw, or for a run that failed; a step the person
+// judges met with words not found in their prompts; a step left behind a later one met; a closed item's steps after the
+// furthest met. It is the expert critique's one lens that needs no model (docs/critique.zh.md §3.3): it reports, and
+// never refuses a report — the light flows remind, they do not hold. Pure.
+import type { MetStep } from "./session-log.js";
+import { itemProgress, type CoachFlow, type WorkItem } from "./work.js";
+
+/**
+ * How a step falls short: `no-evidence`, `unseen` (the evidence names no run this session saw), `failed` (the run it
+ * names ended non-zero), `unheard` (the person's words not found), `skipped` (behind a later step met), `unfinished`
+ * (after the furthest step met, on an item closed as done).
+ */
+export type GapKind = "no-evidence" | "unseen" | "failed" | "unheard" | "skipped" | "unfinished";
+
+/** A step that falls short, and how. */
+export interface ProcessGap { step: string; kind: GapKind }
+
+/** How a met step falls short of what its judge asks for; undefined when it does not. */
+function metGap(m: MetStep, judge: string): GapKind | undefined {
+  if (judge === "fact") {
+    if (m.evidence === undefined || m.evidence === "") return "no-evidence";
+    if (m.seen === undefined) return "unseen";
+    return m.seen.exit !== 0 ? "failed" : undefined;
+  }
+  // A press is the person's own act; words never checked (a record from before the check) claim nothing either way.
+  if (judge === "you" && m.pressed !== true && m.heard === false) return "unheard";
+  return undefined;
+}
+
+/** The item's gaps, in the flow's order of steps. A step met that the flow no longer has is left out. */
+export function processGaps(item: Pick<WorkItem, "met" | "status">, flow: CoachFlow): ProcessGap[] {
+  const p = itemProgress(item, flow);
+  const out: ProcessGap[] = [];
+  for (const s of flow.states.filter((x) => !x.final)) {
+    const m = item.met.find((x) => x.step === s.id);
+    const cell = p.cells.find((c) => c.id === s.id)?.cell;
+    const kind = m !== undefined ? metGap(m, s.judge) : cell === "skipped" ? "skipped" : item.status === "done" ? "unfinished" : undefined;
+    if (kind !== undefined) out.push({ step: s.id, kind });
+  }
+  return out;
+}

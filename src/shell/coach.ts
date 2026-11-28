@@ -10,6 +10,7 @@
 // loader checks it). The work-item model itself is core/work.ts. Pure.
 import type { Cell, Judge, Progress } from "../core/progress.js";
 import type { MetStep, SessionSummary, SessionTurn, TurnMove } from "../core/session-log.js";
+import { processGaps } from "../core/audit.js";
 import { isNew, type Practice } from "../core/practices.js";
 import type { LedgerCard, PracticeCount, Quote } from "../core/corrections.js";
 import type { Asked } from "../core/ask-tool.js";
@@ -486,7 +487,12 @@ export function manualRows(items: readonly WorkItem[], flows: readonly CoachFlow
       ], t));
     }
     const went = items.filter((i) => i.flow === f.name);
-    if (went.length > 0) rows.push({ kind: "text", text: t("走过 {0} 件 · {1} 件走完", went.length, went.filter((i) => i.status === "done").length), tone: "dim" });
+    if (went.length > 0) {
+      // The process audit's count: the items closed short of what their steps' judges ask for (their sheets list how).
+      const closed = went.filter((i) => i.status === "done");
+      const short = closed.filter((i) => processGaps(i, f).length > 0).length;
+      rows.push({ kind: "text", text: short > 0 ? t("走过 {0} 件 · {1} 件走完 · {2} 件有差距", went.length, closed.length, short) : t("走过 {0} 件 · {1} 件走完", went.length, closed.length), tone: "dim" });
+    }
     // The work on its way through this flow, each where it stands and with the person's presses, as the work items tab
     // lists it; the work put aside, counted.
     const going = open.filter((i) => i.flow === f.name).sort((a, b) => (a.at < b.at ? 1 : -1)).map((i) => place(i, [f], o.work ?? {}));

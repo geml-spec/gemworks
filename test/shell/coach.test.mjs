@@ -163,6 +163,14 @@ test("the work items tab: an item whose flow cannot be read still shows, with no
   assert.equal(workRows(many, flows, t, { open: ["you"] }).filter((r) => r.kind === "work").length, 60);
 });
 
+test("the flow tab counts the items closed short of what their steps' judges ask for: the process audit's gaps", () => {
+  // One closed with every step met and a press for 你确认, one reported done with nothing met at all.
+  const whole = item({ id: "w1", status: "done", met: [m("reproduce"), m("rootcause"), m("failtest"), m("fix"), { ...m("verify"), evidence: "`npm test`", seen: { command: "npm test", exit: 0, at: "2026-10-23T08:00:00Z" } }, { ...m("confirm"), pressed: true }] });
+  const empty = item({ id: "e1", status: "done", met: [] });
+  const rows = manualRows([item({}), whole, empty], flows, [], t, { focus: null, expanded: null });
+  assert.deepEqual(rows.filter((r) => r.kind === "text" && r.text.startsWith("走过")).map((r) => r.text), ["走过 3 件 · 2 件走完 · 1 件有差距"]);
+});
+
 test("the flow tab's manual: each flow with items on the way, the focused first; its steps with who judges and what each prevents, the focused item's step marked, the ways back", () => {
   const items = [item({}), item({ id: "b2", title: "工具页对齐", at: "2026-10-23T09:00:00Z" }), item({ id: "c3", flow: "design", title: "流程改成教练", met: [m("discuss")], at: "2026-10-23T11:00:00Z" })];
   const rows = manualRows(items, flows, [], t, { focus: { flow: "bugfix", id: "b2" }, expanded: null });

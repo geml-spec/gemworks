@@ -51,9 +51,10 @@ export type ItemStatus = "open" | "held" | "done" | "dropped";
 /**
  * A step whose leave requirement is met: when, in which turn, and how — a step the person judges by their words or
  * their press (`said` then holds the button's words); a fact step by what proves it as the model gave it
- * (`evidence`), and the run this session saw that matches it (`seen`).
+ * (`evidence`), and the run this session saw that matches it (`seen`). `heard`: whether the words the model gave for a
+ * step the person judges were found in the person's prompts (left out where they were never checked).
  */
-export interface MetStep { step: string; at: string; turn: number; said?: string; pressed?: boolean; evidence?: string; seen?: SeenRun }
+export interface MetStep { step: string; at: string; turn: number; said?: string; pressed?: boolean; heard?: boolean; evidence?: string; seen?: SeenRun }
 
 /** A command this session ran and how it ended: what a fact step's evidence is checked against. */
 export interface SeenRun { command: string; exit: number; at: string }
@@ -69,7 +70,7 @@ const isMetStep = (v: unknown): v is MetStep => {
   const m = v as Record<string, unknown>;
   const text = (k: string): boolean => m[k] === undefined || typeof m[k] === "string";
   return typeof m["step"] === "string" && typeof m["at"] === "string" && typeof m["turn"] === "number"
-    && text("said") && (m["pressed"] === undefined || typeof m["pressed"] === "boolean") && text("evidence") && (m["seen"] === undefined || isSeenRun(m["seen"]));
+    && text("said") && (m["pressed"] === undefined || typeof m["pressed"] === "boolean") && (m["heard"] === undefined || typeof m["heard"] === "boolean") && text("evidence") && (m["seen"] === undefined || isSeenRun(m["seen"]));
 };
 
 const safe = (s: string) => s.replace(/[^A-Za-z0-9._-]+/g, "-");

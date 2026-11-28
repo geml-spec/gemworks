@@ -8,7 +8,7 @@
 // a `geml-statechart/v1` document; its diagram block's JSON is read here as it
 // stands. Pure: the hosts draw them (the Claude Code board, the GEML board).
 import { progressOf, type Judge, type Progress } from "./progress.js";
-import type { ItemStatus, MetStep, SeenRun, SessionEvent, SessionSummary } from "./session-log.js";
+import { saidByPerson, type ItemStatus, type MetStep, type SeenRun, type SessionEvent, type SessionSummary } from "./session-log.js";
 
 /** The light flows, by file name: the bundled `coach/<name>.geml`, or the project's own `.geml/coach/<name>.geml`. */
 export const COACH_FLOWS = ["design", "feature", "bugfix", "optimize", "incident", "review", "research", "refactor", "docs", "analysis"] as const;
@@ -185,9 +185,11 @@ export function workContext(items: readonly WorkItem[], flows: readonly CoachFlo
  * the person judges, newly met, needs their words in `said`. Every step met, or
  * a final one named, finishes the item; an id must be one on the way. `newId`
  * names a new item. A fact step newly met keeps the item's `evidence` and the
- * run of `runs` (this session's, oldest first) it names.
+ * run of `runs` (this session's, oldest first) it names. A step the person
+ * judges, newly met by their words, records whether those words are found in
+ * `prompts` (the person's in this session); given none, it records nothing.
  */
-export function workEvents(args: Record<string, unknown>, flows: readonly CoachFlow[], items: readonly WorkItem[], at: string, turn: number, newId: (n: number) => string, runs: readonly SeenRun[] = []): { events: ItemEvent[]; errors: string[] } {
+export function workEvents(args: Record<string, unknown>, flows: readonly CoachFlow[], items: readonly WorkItem[], at: string, turn: number, newId: (n: number) => string, runs: readonly SeenRun[] = [], prompts?: readonly string[]): { events: ItemEvent[]; errors: string[] } {
   const given = Array.isArray(args["items"]) ? args["items"] : [];
   const events: ItemEvent[] = [];
   const errors: string[] = [];
@@ -225,7 +227,7 @@ export function workEvents(args: Record<string, unknown>, flows: readonly CoachF
     const seen = evidence !== "" ? seenIn(evidence, runs) : undefined;
     const met = metIds.map((s) => before.find((m) => m.step === s) ?? {
       step: s, at, turn,
-      ...(theirs.some((t) => t.id === s) ? { said } : {}),
+      ...(theirs.some((t) => t.id === s) ? { said, ...(prompts !== undefined ? { heard: saidByPerson(said, prompts) } : {}) } : {}),
       ...(facts.includes(s) && evidence !== "" ? { evidence, ...(seen !== undefined ? { seen } : {}) } : {}),
     });
     const p = itemProgress({ met }, flow);

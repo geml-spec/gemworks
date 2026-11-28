@@ -46,6 +46,7 @@ import { checkRequest, flowRequest, labelRequest, linkKey, promptId, readChecks,
 import type { LabelledPrompt } from '../dist/core/corrections.js'
 import { ARTIFACT_TOOL, isMadeForPeople } from '../dist/core/artifact-tool.js'
 import { ASK_PROMPT, ASK_TOOL, askedOf } from '../dist/core/ask-tool.js'
+import { processGaps } from '../dist/core/audit.js'
 import { COACH_FLOWS, coachBand, goneOnAfterTurn, itemProgress, readCoachFlow, stripText, turnItem, turnWords, WORK_REMINDER, WORK_TOOL, workContext, workEvents, workItemsOf, workPrompt } from '../dist/shell/coach.js'
 import type { CoachFlow, CoachFocus, Doing, GoneOn, WorkGroup, WorkItem } from '../dist/shell/coach.js'
 import { memoryMoveContext, PRACTICE_PROMPT, PRACTICE_TOOL, practiceAnswer, practiceContext } from '../dist/hosts/claude-code/practice.js'
@@ -1251,7 +1252,7 @@ async function recordWork($: EngineInterface, event: unknown): Promise<ToolCallR
   await appendOwn($, (so) => {
     // A failure says what failed: the log not written is no reason to blame the model's list.
     try {
-      const r = workEvents(toolArgs(event as Record<string, unknown>), flows, items, at, currentTurn(so), (n) => `${stamp}${n}`, runs)
+      const r = workEvents(toolArgs(event as Record<string, unknown>), flows, items, at, currentTurn(so), (n) => `${stamp}${n}`, runs, personPrompts(so))
       errors = r.errors
       made = r.events
       return r.events
@@ -1266,7 +1267,13 @@ async function recordWork($: EngineInterface, event: unknown): Promise<ToolCallR
   await loadProjectSessions($)
   signoffAfter($, made.flatMap((e) => (e.t === 'item' ? [e.id] : [])))
   const said = made.map((e) => (e.t === 'item' ? `#${e.id} «${e.title}» (${e.flow}: ${e.state}${e.status !== 'open' ? `, ${e.status}` : ''})` : '')).join('; ')
-  return { result: `Recorded ${said}.${errors.length > 0 ? ` Left out: ${errors.join('; ')}.` : ''}` }
+  // The process audit, told back: an item closed short of what its steps' judges ask for is recorded all the same.
+  const short = made.flatMap((e) => {
+    const flow = e.t === 'item' && e.status === 'done' ? flows.find((f) => f.name === e.flow) : undefined
+    const gaps = e.t === 'item' && flow !== undefined ? processGaps({ met: e.met ?? [], status: e.status }, flow) : []
+    return gaps.length > 0 && e.t === 'item' ? [`#${e.id} closed with gaps (${gaps.map((g) => `${g.step} ${g.kind}`).join(', ')}): its sign-off sheet lists them`] : []
+  })
+  return { result: `Recorded ${said}.${short.length > 0 ? ` ${short.join('; ')}.` : ''}${errors.length > 0 ? ` Left out: ${errors.join('; ')}.` : ''}` }
 }
 
 /** The sign-off sheets of these work items written again (store/signoffs.ts), in the person's language; nothing waits on it. */

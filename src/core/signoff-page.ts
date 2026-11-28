@@ -9,6 +9,7 @@ import type { ArtifactRow } from "./artifacts.js";
 import { artifactsOfItem } from "./artifacts.js";
 import { literal, SAY_ZH, type Say } from "./board-page.js";
 import type { Judge } from "./progress.js";
+import { processGaps, type GapKind } from "./audit.js";
 import type { MetStep } from "./session-log.js";
 import { itemProgress, type CoachFlow, type WorkItem } from "./work.js";
 
@@ -42,7 +43,7 @@ const quoted = (text: string): string => text.replace(/"/g, "'").replace(/[\r\n]
 function grounds(m: MetStep, judge: Judge, t: Say, clock: (iso: string) => string): string {
   if (judge === "you") {
     if (m.pressed === true) return m.said !== undefined && m.said !== "" ? t("你按了「{0}」", literal(m.said)) : t("你按了确认");
-    if (m.said !== undefined && m.said !== "") return t("你的原话：「{0}」", literal(m.said));
+    if (m.said !== undefined && m.said !== "") return m.heard === false ? t("模型说你说过「{0}」，在你的提示里没找到", literal(m.said)) : t("你的原话：「{0}」", literal(m.said));
     return t("记为已过");
   }
   if (judge === "fact") {
@@ -53,6 +54,18 @@ function grounds(m: MetStep, judge: Judge, t: Say, clock: (iso: string) => strin
     return `${t("模型给的凭据：{0}", literal(m.evidence))}${t("；")}${seen}`;
   }
   return t("模型在第 {0} 轮报告做完", m.turn);
+}
+
+/** How a step falls short, in the person's words (audit.ts). */
+function gapWords(kind: GapKind, m: MetStep | undefined, t: Say): string {
+  switch (kind) {
+    case "no-evidence": return t("事实步没有凭据，只有模型的报告");
+    case "unseen": return t("凭据里的命令本会话没看到");
+    case "failed": return t("凭据里的命令退出码是 {0}", m?.seen?.exit ?? "");
+    case "unheard": return t("模型说是你的原话，在你的提示里没找到");
+    case "skipped": return t("跳过了：后面的步骤过了，这一步没过");
+    case "unfinished": return t("没走到这一步就报了完成");
+  }
 }
 
 /** The page. */
@@ -78,12 +91,22 @@ export function signoffPage(i: SignoffInput): string {
     `# ${t("结论")} {#verdict}`,
     "",
   ];
+  const gaps = processGaps(item, flow);
+  const passed = steps.filter((s) => item.met.some((m) => m.step === s.id)).length;
   const verdict = done
-    ? t("已完成：{0} 步都过了。", steps.filter((s) => item.met.some((m) => m.step === s.id)).length)
+    ? gaps.length === 0 && passed === steps.length ? t("已完成：{0} 步都过了。", passed) : t("已完成：{0} 步里过了 {1} 步，有 {2} 处差距，见下。", steps.length, passed, gaps.length)
     : item.status === "dropped" ? t("已放下。")
       : t("{0}：停在「{1}」。", status, literal(here?.title ?? item.state));
   out.push(`${verdict}${item.needs !== "" ? t("还记着：{0}", literal(item.needs)) : ""}`);
   if (item.goal !== "") out.push("", t("目标：{0}", literal(item.goal)));
+  // The process audit: what each step's judge asks for and did not get. It reports; nothing was refused for it.
+  if (gaps.length > 0) {
+    out.push("", `# ${t("差距")} {#gaps}`, "");
+    for (const g of gaps) {
+      const s = steps.find((x) => x.id === g.step);
+      out.push(`- ${t("「{0}」：{1}", literal(s?.title ?? g.step), gapWords(g.kind, item.met.find((m) => m.step === g.step), t))}`);
+    }
+  }
   out.push("", `# ${t("每一步怎么过的")} {#steps}`, "", "=== table {#steps-table}",
     `| ${t("步骤")} | ${t("谁判")} | ${t("凭什么")} | ${t("时间")} |`, "|---|---|---|---|");
   for (const s of steps) {

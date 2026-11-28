@@ -95,6 +95,34 @@ test("the sheet: each step, who judged it, on what grounds and when; what the wo
   assert.ok(!/[一-鿿]/.test(english.replace(/导出|粗|截图待补|跳过不留文件|样式页|行|好了/g, "")), "no Chinese of the sheet's own in English");
 });
 
+test("the process audit on the sheet: a closed item that falls short says how many steps passed and lists each gap — and it parses", () => {
+  const root = gitRepo();
+  const flows = flowsOf(root);
+  const zh = wordsFor("zh");
+  const feature = flowsIn(flows, zh).find((f) => f.name === "feature");
+  const base = { id: "g1", flow: "feature", title: "一步没走", state: "mockup", needs: "", goal: "", status: "done", at: AT, session: "s", next: "" };
+  // Reported done with nothing met: every step unfinished, and no «all steps passed».
+  const none = signoffPage({ item: { ...base, met: [] }, flow: feature, opened: AT, commits: [], artifacts: [], clock, day, t: zh });
+  assert.deepEqual(errorsOf(none), []);
+  assert.ok(none.includes("已完成：4 步里过了 0 步，有 4 处差距，见下。"), none);
+  assert.ok(none.includes("# 差距 {#gaps}") && none.includes("- 「样稿」：没走到这一步就报了完成"));
+  assert.ok(!none.includes("都过了"));
+  // A failed run, and words the person never gave.
+  const met = [
+    { step: "mockup", at: AT, turn: 1, said: "看着行", heard: false },
+    { step: "build", at: AT, turn: 2 },
+    { step: "verify", at: AT, turn: 3, evidence: "`npm test`", seen: { command: "npm test", exit: 1, at: AT } },
+    { step: "confirm", at: AT, turn: 4, pressed: true },
+  ];
+  const short = signoffPage({ item: { ...base, met }, flow: feature, opened: AT, commits: [], artifacts: [], clock, day, t: zh });
+  assert.ok(short.includes("已完成：4 步里过了 4 步，有 2 处差距，见下。"));
+  assert.ok(short.includes("- 「样稿」：模型说是你的原话，在你的提示里没找到") && short.includes("- 「验证」：凭据里的命令退出码是 1"));
+  assert.ok(short.includes("| 样稿 | 你判 | 模型说你说过「看着行」，在你的提示里没找到 |"));
+  const en = signoffPage({ item: { ...base, met }, flow: flowsIn(flows, wordsFor("en")).find((f) => f.name === "feature"), opened: AT, commits: [], artifacts: [], clock, day, t: wordsFor("en") });
+  assert.deepEqual(errorsOf(en), []);
+  assert.ok(en.includes("Done: 4 of 4 steps passed, 2 gaps below.") && en.includes("# Gaps {#gaps}"));
+});
+
 test("the work tool writes the item's sheet; a commit of its turns is on it; done, it goes among the item's artifacts once", () => {
   const root = gitRepo();
   const first = recordWork(root, "codex", "cx1", { items: [{ title: "导出跳过", flow: "feature", met: ["mockup"], said: "行", needs: "实现" }] }, AT);
