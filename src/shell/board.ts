@@ -14,7 +14,8 @@ import { MADE_VIEW, madeTabRows, type ItemWords, type MadeView } from "./made.js
 import { promptLine, promptTail, type PromptRecord } from "./sessions.js";
 import { promptShown } from "../core/transcript.js";
 import type { SessionSummary } from "../core/session-log.js";
-import { manualRows, workRows, type CoachFlow, type CoachFocus, type Doing, type GoneOn, type ManualOptions, type WorkGroup, type WorkItem } from "./coach.js";
+import { pendingTriage } from "../core/critique.js";
+import { manualRows, workRows, type TriageView, type CoachFlow, type CoachFocus, type Doing, type GoneOn, type ManualOptions, type WorkGroup, type WorkItem } from "./coach.js";
 import type { Cell, Judge } from "../core/progress.js";
 import type { Practice } from "../core/practices.js";
 import type { Proposal, Rule } from "./growth.js";
@@ -50,6 +51,16 @@ export function tabs(t: T = ZH, ids: readonly BoardTab[] = TAB_IDS): { id: Board
 
 /** What a field's text means when submitted. */
 export type InputField = "add-tool" | "import-workflow" | "tool-search" | "new-use" | "memory-hook" | "import-reference";
+
+/** A severity's findings in a critique's block: its heading (words, colour, the press that folds it) and, open, its findings. */
+export interface TriageGroup { key: string; text: string; tone: Tone; open: boolean; fold: Pressable; findings: FindingLine[] }
+
+/**
+ * A finding to triage: its title whole (wrapped in its column), a press on it opening `detail` under it (why, where, how
+ * to fix) and closing it; its lenses in a column `lensWidth` cells wide; 收 / 不收 / 以后 each `width` cells wide, the one
+ * chosen `on`.
+ */
+export interface FindingLine { key: string; title: string; lenses: string; lensWidth: number; options: { press: Pressable; on: boolean; width: number }[]; toggle: Pressable; detail?: string[] }
 
 export type BoardRow =
   | { kind: "text"; text: string; tone: Tone }
@@ -121,6 +132,13 @@ export type BoardRow =
   /** A prompt of the session (the sessions tab): its time, its first line, what its turn did, and the press that opens or closes its menu. */
   /** `open`: unfolded under it; `fold`: it folds and unfolds on its press, which a triangle before the time says; `icons`: the presses at its right end, each a glyph (the scroll to it, where the conversation scrolls). */
   | { kind: "turn"; key: string; at: string; text: string; did: string; open: boolean; action: BoardAction; fold?: true; icons?: { glyph: Glyph; button: Pressable }[]; check?: boolean | null; checkLabel?: string }
+  /**
+   * A work item's critique waiting on the person (coach.ts triageRows), sketch A of 2026-11-29, drawn as one block under
+   * its item: a line — how many it raised, how many of each severity (`tone` its colour), its presses (收起 ▴, or 逐条看 ▾
+   * and 全按推荐 folded); unfolded, a heading per severity that folds its findings, each finding a line (finding.ts
+   * FindingLine), and 确定 at the end.
+   */
+  | { kind: "critique"; key: string; text: string; counts: { word: string; n: number; tone: Tone }[]; actions: Pressable[]; groups: TriageGroup[]; confirm?: Pressable }
   /** A row's menu, opened by a press on it: a short column of entries under it. */
   | { kind: "menu"; key: string; items: Pressable[] }
   /** Running text shown whole: a turn's prompt, its answer (Markdown, where the surface draws it). */
@@ -325,7 +343,7 @@ export interface PaneInput {
   /** The state the flow tab shows below its picture, or null for the current one. */
   flowState: string | null;
   /** The coach (coach.ts): the work items the sessions reported, the light flows, and the item whose arrow was pressed. */
-  coach?: { items: readonly WorkItem[]; flows: readonly CoachFlow[]; focus: CoachFocus | null; asks?: readonly Asked[]; own?: string; open?: readonly WorkGroup[]; practices?: readonly Practice[]; expanded?: readonly string[] | null; anywhereFrom?: number; menu?: string | null; unfolded?: string | null; sessions?: readonly SessionSummary[]; proposals?: readonly Proposal[]; rules?: readonly Rule[]; skipped?: readonly { flow: string; step: string; skipped: number }[]; gone?: readonly GoneOn[]; doing?: Doing | null; ledger?: ManualOptions["ledger"] };
+  coach?: { items: readonly WorkItem[]; flows: readonly CoachFlow[]; focus: CoachFocus | null; asks?: readonly Asked[]; own?: string; open?: readonly WorkGroup[]; practices?: readonly Practice[]; expanded?: readonly string[] | null; anywhereFrom?: number; menu?: string | null; unfolded?: string | null; sessions?: readonly SessionSummary[]; proposals?: readonly Proposal[]; rules?: readonly Rule[]; skipped?: readonly { flow: string; step: string; skipped: number }[]; gone?: readonly GoneOn[]; doing?: Doing | null; ledger?: ManualOptions["ledger"]; triageView?: TriageView };
   /** Whether the flow tab lists the workflows to switch to; and those workflows, once read. */
   switching: boolean;
   workflows: { bundled: string[]; installed: string[] } | null;
@@ -409,7 +427,7 @@ export function paneRows(o: PaneInput): BoardRow[] {
   const suggestions = o.board !== null ? [...toolSuggestions(o.board, o.usage, o.dismissed, t), ...ciSuggestions(o.board, o.shell?.units ?? [], o.dismissed, t)] : [];
   // The work items on the way lead the work items tab; their flows, the flow tab (neither needs the board).
   const work = o.coach !== undefined && o.tab === "items"
-    ? workRows(o.coach.items, o.coach.flows, t, { asks: o.coach.asks ?? [], ...(o.coach.own !== undefined ? { own: o.coach.own } : {}), ...(o.coach.open !== undefined ? { open: o.coach.open } : {}), ...(o.coach.unfolded !== undefined ? { unfolded: o.coach.unfolded } : {}), ...(o.coach.sessions !== undefined ? { sessions: o.coach.sessions } : {}), ...(o.coach.gone !== undefined ? { gone: o.coach.gone } : {}), ...(o.coach.doing !== undefined ? { doing: o.coach.doing } : {}), ...(o.madeAll != null ? { made: o.madeAll.entries } : {}), ...(o.now !== undefined ? { now: o.now } : {}) })
+    ? workRows(o.coach.items, o.coach.flows, t, { asks: o.coach.asks ?? [], ...(o.coach.own !== undefined ? { own: o.coach.own } : {}), ...(o.coach.open !== undefined ? { open: o.coach.open } : {}), ...(o.coach.unfolded !== undefined ? { unfolded: o.coach.unfolded } : {}), ...(o.coach.sessions !== undefined ? { sessions: o.coach.sessions, triage: pendingTriage(o.coach.sessions, o.coach.items) } : {}), ...(o.coach.triageView !== undefined ? { triageView: o.coach.triageView } : {}), ...(o.coach.gone !== undefined ? { gone: o.coach.gone } : {}), ...(o.coach.doing !== undefined ? { doing: o.coach.doing } : {}), ...(o.madeAll != null ? { made: o.madeAll.entries } : {}), ...(o.now !== undefined ? { now: o.now } : {}) })
     : [];
   const coached = o.coach !== undefined && o.tab === "flow"
     ? manualRows(o.coach.items, o.coach.flows, o.coach.practices ?? [], t, { focus: o.coach.focus, expanded: o.coach.expanded ?? null, menu: o.coach.menu ?? null, ...(o.coach.anywhereFrom !== undefined ? { anywhereFrom: o.coach.anywhereFrom } : {}),

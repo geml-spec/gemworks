@@ -47,8 +47,8 @@ import type { LabelledPrompt } from '../dist/core/corrections.js'
 import { ARTIFACT_TOOL, isMadeForPeople } from '../dist/core/artifact-tool.js'
 import { ASK_PROMPT, ASK_TOOL, askedOf } from '../dist/core/ask-tool.js'
 import { processGaps } from '../dist/core/audit.js'
-import { critiqueBrief, critiqueDue, findingsOf, FINDINGS_TOOL, readFindings } from '../dist/core/critique.js'
-import { lensesFor, type Lens } from '../dist/core/lenses.js'
+import { FINDINGS_TOOL, pendingTriage } from '../dist/core/critique.js'
+import type { PendingTriage, Verdict } from '../dist/core/critique.js'
 import { COACH_FLOWS, coachBand, goneOnAfterTurn, itemProgress, readCoachFlow, stripText, turnItem, turnWords, WORK_REMINDER, WORK_TOOL, workContext, workEvents, workItemsOf, workPrompt } from '../dist/shell/coach.js'
 import type { CoachFlow, CoachFocus, Doing, GoneOn, WorkGroup, WorkItem } from '../dist/shell/coach.js'
 import { memoryMoveContext, PRACTICE_PROMPT, PRACTICE_TOOL, practiceAnswer, practiceContext } from '../dist/hosts/claude-code/practice.js'
@@ -94,6 +94,7 @@ import { langOf, wordsFor } from '../dist/shell/text.js'
 import type { T } from '../dist/shell/text.js'
 import { act } from './act.tsx'
 import { drawHeading, drawJudges, drawPractice, drawPracticeBlock, drawPresses, drawStep } from './manual.tsx'
+import { critiqueContext, drawCritique, recordFindings, waitingTriage } from './critique.tsx'
 import { loadOutward, outwardHold, outwardKept } from './outward.tsx'
 import { artifactsOnTurn, noteOnlineDocs, publishedArtifact, recordArtifact, uploadsOnPrompt } from './artifacts.tsx'
 
@@ -239,8 +240,6 @@ const coachFocusAtom = atom({ plugin: 'gemworks', key: 'coachFocus' } as const, 
 const workOpenAtom = atom({ plugin: 'gemworks', key: 'workOpen' } as const, [] as string[])
 /** Every layer's practices (core/practices.ts) and whether the project's memory was moved in; null until read. */
 const practicesAtom = atom({ plugin: 'gemworks', key: 'practices' } as const, null as GemworksJson)
-const lensesAtom = atom({ plugin: 'gemworks', key: 'lenses' } as const, null as GemworksJson)
-const critiqueToldAtom = atom({ plugin: 'gemworks', key: 'critiqueTold' } as const, [] as string[])
 /** Presses said into the conversation as the person's, waiting to enter it (pressedEntered). */
 const pressedAtom = atom({ plugin: 'gemworks', key: 'pressed' } as const, [] as { text: string; decisions: string[] }[])
 /** The person's ledger of corrections as the flow tab shows it (protocol.ts CorrectionsView); null until read. */
@@ -253,6 +252,10 @@ const manualMenuAtom = atom({ plugin: 'gemworks', key: 'manualMenu' } as const, 
 const manualAnywhereAtom = atom({ plugin: 'gemworks', key: 'manualAnywhere' } as const, 0 as number)
 /** The work item unfolded under its row on the work items tab (its history). */
 const workUnfoldedAtom = atom({ plugin: 'gemworks', key: 'workUnfolded' } as const, null as string | null)
+const triageFoldedAtom = atom({ plugin: 'gemworks', key: 'triageFolded' } as const, [] as string[])
+const triageGroupsFoldedAtom = atom({ plugin: 'gemworks', key: 'triageGroupsFolded' } as const, [] as string[])
+const triageChoicesAtom = atom({ plugin: 'gemworks', key: 'triageChoices' } as const, null as GemworksJson)
+const triageDetailsAtom = atom({ plugin: 'gemworks', key: 'triageDetails' } as const, [] as string[])
 /** The 好，做吧 the person pressed, on their way until their own turn ends (coach.ts GoneOn). */
 const goneOnAtom = atom({ plugin: 'gemworks', key: 'goneOn' } as const, [] as GemworksJson)
 const goneOnKept = async ($: EngineInterface): Promise<GoneOn[]> => ((await read($, goneOnAtom)) as unknown as GoneOn[] | null) ?? []
@@ -1084,62 +1087,8 @@ async function practicesKept($: EngineInterface): Promise<{ list: Practice[]; me
   return (await read($, practicesAtom)) as unknown as { list: Practice[]; memoryMoved: boolean } | null
 }
 
-/** The critique's lenses, from the bridge, read once a session; none when it does not answer. */
-async function lensesKept($: EngineInterface): Promise<Lens[]> {
-  const kept = (await read($, lensesAtom)) as unknown as Lens[] | null
-  if (kept !== null) return kept
-  const res = await bridge($, { op: 'lenses' }).catch(() => undefined)
-  if (res === undefined || !res.ok || res.lenses === undefined) return []
-  // None read is not kept: a catalog the bridge could not find is looked for again on the next prompt that needs it.
-  if (res.lenses.length > 0) await update($, lensesAtom, () => res.lenses as unknown as GemworksJson)
-  return res.lenses
-}
-
-/**
- * The work items of this session whose critique is due and that the model was not told of yet: the brief for each,
- * told once (core/critique.ts). A flow with no lenses has nothing to run.
- */
-async function critiqueContext($: EngineInterface): Promise<string[]> {
-  const me = await $.session.id().catch(() => '')
-  const sessions = ((await read($, projectSessionsAtom)) as unknown as SessionSummary[] | null) ?? []
-  const flows = await coachFlows($)
-  const told = ((await read($, critiqueToldAtom)) as string[] | null) ?? []
-  const due = (await workItems($)).filter((i) => i.session === me && !told.includes(i.id)).filter((i) => {
-    const flow = flows.find((f) => f.name === i.flow)
-    return flow !== undefined && critiqueDue(i, flow, findingsOf(sessions, i.id) !== undefined)
-  })
-  if (due.length === 0) return []
-  const lenses = await lensesKept($)
-  const out: string[] = []
-  const briefed: string[] = []
-  for (const i of due) {
-    const mine = lensesFor(lenses, i.flow)
-    if (mine.length > 0) { out.push(critiqueBrief(i, mine)); briefed.push(i.id) }
-  }
-  // Told only of what went out: with no lenses read (the bridge did not answer), it is told on a later prompt.
-  if (briefed.length > 0) await update($, critiqueToldAtom, () => [...told, ...briefed])
-  return out
-}
-
-/** The findings tool: a work item's critique handed back, into this session's log; its sign-off sheet lists them. */
-async function recordFindings($: EngineInterface, event: unknown): Promise<ToolCallResult> {
-  if ((event as { agentId?: string }).agentId !== undefined) return { result: 'Not recorded: the main conversation hands the critique back, once its lenses are merged and checked.' }
-  if ((await read($, sessionsDirAtom)) === null) return { result: 'Nothing recorded: this project has no shared session record yet (gemworks has not read the repository).' }
-  const flows = await coachFlows($)
-  const items = await workItems($)
-  const at = await nowIso($)
-  let read_: ReturnType<typeof readFindings> = { errors: [] }
-  await appendOwn($, (so) => {
-    read_ = readFindings(toolArgs(event as Record<string, unknown>), items, flows, at, currentTurn(so))
-    return read_.event !== undefined ? [read_.event] : []
-  })
-  const e = read_.event
-  if (e === undefined) return { result: `Nothing recorded: ${read_.errors.join('; ')}.` }
-  await loadProjectSessions($)
-  signoffAfter($, [e.item])
-  const count = (s: string): number => e.findings.filter((f) => f.severity === s).length
-  return { result: `Recorded ${e.findings.length} findings for #${e.item} (must ${count('must')}, should ${count('should')}, taste ${count('taste')}); its sign-off sheet lists them for the person to triage.${read_.errors.length > 0 ? ` Left out: ${read_.errors.join('; ')}.` : ''}` }
-}
+/** An item's findings waiting on the person (critique.tsx), for act.tsx. */
+async function triageOf($: EngineInterface, id: string): Promise<PendingTriage | undefined> { return waitingTriage($, id) }
 
 // ---- the ledger of corrections (core/corrections.ts): labelled and put in themes by the session's own model ----------
 
@@ -2397,6 +2346,7 @@ function drawRow($: EngineInterface, els: Els, row: BoardRow, i: number, toolWid
     )
     case 'judges': return drawJudges(els, row, i)
     case 'presses': return drawPresses($, els, row)
+    case 'critique': return drawCritique($, els, row)
     case 'card': return (
       <Box key={row.key} flexDirection="column" borderStyle="round" borderDimColor paddingX={1}>
         <Box gap={1}>
@@ -2536,7 +2486,7 @@ function drawRow($: EngineInterface, els: Els, row: BoardRow, i: number, toolWid
     // A work item on the way: its flow's word, its name and the arrow to its flow; its steps as cells (one line of marks
     // where no pictures are drawn); what it needs or what comes next, and the presses that are the person's.
     case 'work': return (
-      <Box key={row.key} flexDirection="column" paddingX={1}>
+      <Box key={row.key} flexDirection="column" paddingX={1} {...(els.Svg !== undefined ? { marginTop: 'xs' } : {})}>
         <Box gap={1}>
           {row.tag !== '' && <Text {...toneProps(row.flow === 'bugfix' ? 'error' : row.flow === 'design' ? 'warning' : 'success')}>{els.Svg !== undefined ? row.tag : `[${row.tag}]`}</Text>}
           <Box flexShrink={1} minWidth={0}>{row.open !== undefined ? <Button key={row.open.key} plain label={row.title} onPress={press($, row.open.action)} /> : <Text wrap="truncate-end">{row.title}</Text>}</Box>
@@ -2943,6 +2893,7 @@ async function tabRows($: EngineInterface, e: { surface: string; props: { bodyCo
       own: await $.session.id().catch(() => ''), open: ((await read($, workOpenAtom)) ?? []) as WorkGroup[],
       practices: (await practicesKept($))?.list ?? [], expanded: (await read($, manualExpandedAtom)) as string[] | null, menu: (await read($, manualMenuAtom)) as string | null,
       anywhereFrom: Number((await read($, manualAnywhereAtom)) ?? 0) || 0,
+      triageView: { folded: ((await read($, triageFoldedAtom)) as string[] | null) ?? [], groupsFolded: ((await read($, triageGroupsFoldedAtom)) as string[] | null) ?? [], choices: ((await read($, triageChoicesAtom)) as unknown as Record<string, Verdict> | null) ?? {}, details: ((await read($, triageDetailsAtom)) as string[] | null) ?? [] },
       unfolded: (await read($, workUnfoldedAtom)) as string | null, sessions: ((await read($, projectSessionsAtom)) as unknown as SessionSummary[] | null) ?? [],
       proposals: await proposalsKept($), rules: await rulesKept($), skipped: skippedSteps(await workItems($), await coachFlowsKept($), await proposalsKept($)),
       gone: await goneOnKept($), doing: await doingKept($),
@@ -3511,6 +3462,12 @@ export const register: Register = (on) => {
     // (their flows unfolded), and the proposals waiting.
     let proposed: Pressable | undefined
     let learned: Pressable | undefined
+    // The critiques' findings waiting on the person's word: a press that opens the work items tab, where they are triaged.
+    let critiqued: Pressable | undefined
+    try {
+      const left = pendingTriage(((await read($, projectSessionsAtom)) as unknown as SessionSummary[] | null) ?? [], await workItems($)).reduce((n, x) => n + x.left.length, 0)
+      if (left > 0) critiqued = { key: 'band-critique', label: t('会审：{0} 条待你挑', left), action: { op: 'open-board', tab: 'items' } }
+    } catch { /* nothing said of it */ }
     try {
       const nowAt = await nowIso($)
       const openProposals = (await proposalsKept($)).filter((p) => p.status === 'open')
@@ -3541,7 +3498,7 @@ export const register: Register = (on) => {
     const reserve = [...options, ...tail].reduce((w, b) => w + (b.key === 'board' && Svg !== undefined ? 4 : cellWidth(b.label) + 5), 0) + (at !== '' ? cellWidth(at) + 1 : 0) + (capture !== undefined ? 4 : 0)
     const lead = 2 + (view.verb !== '' ? cellWidth(view.verb) + 1 : 0)
     // What grew (新学到, 提议) counts in the line's width too.
-    const sides = (learned !== undefined ? cellWidth(learned.label) + 1 : 0) + (proposed !== undefined ? cellWidth(proposed.label) + 1 : 0)
+    const sides = (critiqued !== undefined ? cellWidth(critiqued.label) + 1 : 0) + (learned !== undefined ? cellWidth(learned.label) + 1 : 0) + (proposed !== undefined ? cellWidth(proposed.label) + 1 : 0)
     const roomAll = columns - reserve - lead - sides
     // Words that do not fit beside their options go on rows of their own, the options on a row under them: a question
     // always did, and so does a line with options (等你 and its 好了 / 没好), never squeezed to a character a row.
@@ -3549,8 +3506,8 @@ export const register: Register = (on) => {
     const rows = question !== undefined ? cellWidth(question) > roomAll : options.length > 0 && cellWidth(lineWords) > roomAll
     // What grew goes where it does not fit (the flow tab lists both): on the options' row, or beside the one thing
     // where that would leave it fewer than ROOM_MIN cells.
-    if (rows ? reserve + sides > columns - 2 : roomAll < ROOM_MIN) { learned = undefined; proposed = undefined }
-    const room = Math.max(8, columns - reserve - lead - (learned !== undefined || proposed !== undefined ? sides : 0))
+    if (rows ? reserve + sides > columns - 2 : roomAll < ROOM_MIN) { critiqued = undefined; learned = undefined; proposed = undefined }
+    const room = Math.max(8, columns - reserve - lead - (critiqued !== undefined || learned !== undefined || proposed !== undefined ? sides : 0))
     // Whole where the room holds it; otherwise the note gets at most a third of it.
     const whole = view.note !== '' ? `${SEP}${view.note}` : ''
     const fits = cellWidth(view.title) + cellWidth(whole) <= room
@@ -3581,8 +3538,9 @@ export const register: Register = (on) => {
     const icons = shot !== false && Svg !== undefined
       ? <Box key="band-icons" flexShrink={0} gap={1} alignItems="center">{shot}{boardPress}</Box>
       : boardPress
-    const grew = (learned !== undefined || proposed !== undefined) && (
+    const grew = (critiqued !== undefined || learned !== undefined || proposed !== undefined) && (
       <Box key="band-grew" flexShrink={0} gap={1} alignItems="center">
+        {critiqued !== undefined && <Button key={critiqued.key} plain label={critiqued.label} onPress={press($, critiqued.action)}><Text {...toneProps('warning')}>{critiqued.label}</Text></Button>}
         {learned !== undefined && <Button key={learned.key} plain label={learned.label} onPress={press($, learned.action)}><Text {...toneProps('warning')}>{learned.label}</Text></Button>}
         {proposed !== undefined && <Button key={proposed.key} plain label={proposed.label} onPress={press($, proposed.action)}><Text {...toneProps('warning')}>{proposed.label}</Text></Button>}
       </Box>
@@ -3795,5 +3753,5 @@ export {
   loadGrowth, loadMade, loadMemory, loadPractices, loadProjectSessions, loadWorkflows, nowIso, openBoard,
   openDialog, openFile, otherSessionText, outwardChanged, practicesKept, press, proposalsKept, readAttention, readBoard, readPrompts,
   readSettings, reasonOf, reloadBoardLater, rulesKept, saveProposals, saveRules, sessionText, setQueued, share, startBridge,
-  storePrompts, takeOption, themeLedger, trace, turnBusy, within, words, workItems, writeOwnFlow,
+  storePrompts, takeOption, themeLedger, trace, triageOf, turnBusy, within, words, workItems, writeOwnFlow,
 }

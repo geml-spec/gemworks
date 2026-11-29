@@ -194,6 +194,14 @@ declare module 'claude-code' {
       manualAnywhere: number
       /** The work item unfolded under its row on the work items tab (its history). */
       workUnfolded: string | null
+      /** The work items whose critique's findings the person folded on the board (coach.ts TriageView); listed whole otherwise. */
+      triageFolded: string[]
+      /** The severities folded under an item, as `<item>:<severity>`. */
+      triageGroupsFolded: string[]
+      /** The word chosen on each finding before 确定, by `<item>:<finding>`; null, none chosen. */
+      triageChoices: GemworksJson
+      /** The findings whose why, where and fix are open under them, as `<item>:<finding>`. */
+      triageDetails: string[]
       /** The 好，做吧 the person pressed, on their way until their own turn ends. */
       goneOn: GemworksJson
       /** The work item the person's own turn took up (coach.ts Doing), as it stood then; null when no such turn runs. */

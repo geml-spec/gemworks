@@ -10,7 +10,7 @@ import { artifactsOfItem } from "./artifacts.js";
 import { literal, SAY_ZH, type Say } from "./board-page.js";
 import type { Judge } from "./progress.js";
 import { processGaps, type GapKind } from "./audit.js";
-import type { FindingRecord, MetStep } from "./session-log.js";
+import type { FindingRecord, MetStep, TriagePick } from "./session-log.js";
 import { itemProgress, type CoachFlow, type WorkItem } from "./work.js";
 
 /** A commit made in the turns that worked on the item. */
@@ -34,9 +34,18 @@ export interface SignoffInput {
   self?: string;
   /** The item's critique handed back (core/critique.ts), when it has been. */
   findings?: readonly FindingRecord[];
+  /** The person's word on those findings, by finding id: taken, declined, later (core/critique.ts picksOf). */
+  picks?: ReadonlyMap<string, TriagePick>;
 }
 
 const SEVERITY_WORDS: Record<FindingRecord["severity"], string> = { must: "必须改", should: "建议改", taste: "品味之争" };
+
+/** The person's word on a finding, as the sheet says it: taken or left for later with the item made of it, declined as theirs. */
+function pickWords(p: TriagePick | undefined, t: Say): string {
+  if (p === undefined) return t("待你挑");
+  const child = p.child !== undefined ? ` → #${p.child}` : "";
+  return p.verdict === "take" ? `${t("收")}${child}` : p.verdict === "later" ? `${t("以后")}${child}` : t("不收（你放过的）");
+}
 
 const JUDGE_WORDS: Record<Judge, string> = { fact: "事实", you: "你判", model: "模型判" };
 
@@ -112,7 +121,7 @@ export function signoffPage(i: SignoffInput): string {
       out.push(`- ${t("「{0}」：{1}", literal(s?.title ?? g.step), gapWords(g.kind, item.met.find((m) => m.step === g.step), t))}`);
     }
   }
-  // The critique handed back: each finding, for the person to triage (they are not triaged here yet).
+  // The critique handed back: each finding, and the person's word on it — 待你挑 until they gave it.
   if (i.findings !== undefined) {
     out.push("", `# ${t("会审")} {#critique}`, "");
     if (i.findings.length === 0) out.push(t("各视角没挑出站得住的问题。"));
@@ -121,7 +130,7 @@ export function signoffPage(i: SignoffInput): string {
       for (const f of i.findings) {
         const what = f.where !== undefined ? `${literal(f.title)}（${literal(f.where)}）` : literal(f.title);
         const why = f.fix !== undefined ? `${literal(f.why.replace(/[。；;.]+$/u, ""))}${t("；")}${t("怎么改：{0}", literal(f.fix))}` : literal(f.why);
-        out.push(`| ${t(SEVERITY_WORDS[f.severity])} | ${what} | ${why} | ${f.lenses.map(literal).join(" · ")} | ${t("待你挑")} |`);
+        out.push(`| ${t(SEVERITY_WORDS[f.severity])} | ${what} | ${why} | ${f.lenses.map(literal).join(" · ")} | ${pickWords(i.picks?.get(f.id), t)} |`);
       }
       out.push("===");
     }

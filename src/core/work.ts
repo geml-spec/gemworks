@@ -32,7 +32,7 @@ export interface CoachFlow { name: string; title: string; states: CoachState[]; 
 export type ItemEvent = Extract<SessionEvent, { t: "item" }>;
 
 /** A work item as it stands: the newest event of its id, from whichever session reported it; `met` the steps met, `next` what the model will do next. */
-export interface WorkItem { id: string; flow: string; title: string; state: string; needs: string; goal: string; status: ItemStatus; at: string; session: string; met: MetStep[]; next: string }
+export interface WorkItem { id: string; flow: string; title: string; state: string; needs: string; goal: string; status: ItemStatus; at: string; session: string; met: MetStep[]; next: string; parent?: string; finding?: string }
 
 /** Where the board looks when a work item's arrow is pressed: its flow first, the item marked. */
 export interface CoachFocus { flow: string; id: string }
@@ -115,9 +115,15 @@ export function workItemsOf(sessions: readonly SessionSummary[], flows: readonly
   for (const s of sessions) {
     for (const e of s.items ?? []) {
       const was = by.get(e.id);
-      if (was !== undefined && was.at >= e.at) continue;
+      if (was !== undefined && was.at >= e.at) {
+        // An older event read after: what it says the item was made from still holds.
+        if (was.parent === undefined && e.parent !== undefined) by.set(e.id, { ...was, parent: e.parent, ...(e.finding !== undefined ? { finding: e.finding } : {}) });
+        continue;
+      }
       const met = metOf(e, flows.find((f) => f.name === e.flow));
-      by.set(e.id, { id: e.id, flow: e.flow, title: e.title, state: e.state, needs: e.needs, goal: e.goal, status: e.status, at: e.at, session: s.id, met, next: e.next ?? "" });
+      // Made from a finding: an older event of the id says so when the newest does not (the work tool's report).
+      const parent = e.parent ?? was?.parent, finding = e.finding ?? was?.finding;
+      by.set(e.id, { id: e.id, flow: e.flow, title: e.title, state: e.state, needs: e.needs, goal: e.goal, status: e.status, at: e.at, session: s.id, met, next: e.next ?? "", ...(parent !== undefined ? { parent } : {}), ...(finding !== undefined ? { finding } : {}) });
     }
   }
   return [...by.values()].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));

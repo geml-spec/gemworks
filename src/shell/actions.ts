@@ -100,6 +100,17 @@ export type BoardAction =
   | { op: "say"; text: string; confirm?: Confirm; dismiss?: string; toast?: string; decisions?: string[] }
   /** A step of a work item the person judges, pressed (coach.ts pressEvent): `yes` meets it, no takes the item back; `label` the press's words, said when the item is this session's. */
   | { op: "work-meet"; id: string; step: string; yes: boolean; label: string }
+  /**
+   * The person's word on findings of a work item's critique (`critique` the findings event's time): each taken, declined
+   * or left for later (core/critique.ts triageEvents); 全按推荐 names every finding left, each with its recommended word.
+   */
+  | { op: "critique-pick"; item: string; critique: string; picks: { finding: string; verdict: "take" | "decline" | "later" }[] }
+  /** The board's triage (coach.ts triageRows): an item's findings unfolded or folded, a severity's findings unfolded or folded, a word chosen on a finding before 确定. */
+  | { op: "triage-open"; item: string; open: boolean }
+  | { op: "triage-group"; group: string; open: boolean }
+  | { op: "triage-choose"; item: string; finding: string; verdict: "take" | "decline" | "later" }
+  /** A finding's why, where and fix opened under it, or closed. */
+  | { op: "triage-detail"; item: string; finding: string; open: boolean }
   /** A work item put aside by the person, or taken up again. */
   | { op: "work-hold"; id: string; held: boolean }
   /** 转到本会话: another session's work item taken over by this one, which then offers its 好，做吧. */

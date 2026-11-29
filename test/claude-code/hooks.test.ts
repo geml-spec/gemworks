@@ -2112,6 +2112,101 @@ test('the coach: the model reports the steps met with the work tool; the work it
   expect(said.at(-1)).toBe('导出跳过不留 · 你确认：好了')
 })
 
+const DOCS_CRITIQUED = '=== meta\ntitle = "docs"\nprofile = "geml-statechart/v1"\n===\n\n=== diagram {#flow format=geml-statechart caption="docs"}\n{"initial":"write","states":{"write":{"title":"写","description":"写完","judge":"model"},"tryout":{"title":"照着做一遍","description":"走得通","judge":"model"},"critique":{"title":"会审","description":"挑过","judge":"fact","background":true},"confirm":{"title":"你确认","description":"你读过说行","judge":"you"},"done":{"title":"完成","final":true}},"transitions":[{"from":"write","to":"tryout"},{"from":"tryout","to":"critique"},{"from":"critique","to":"confirm"},{"from":"confirm","to":"done"}]}\n===\n'
+
+test('the critique triaged on the board: folded to one line under its item, unfolded by severity with the columns lined up, 确定 gives every word — an item made of what is taken or left for later, the critique step met', async ($, on) => {
+  const w = world(on)
+  w.sessionsDir = LOGS
+  w.files.set(`${ROOT}/.geml/coach/docs.geml`, DOCS_CRITIQUED)
+  on('prompt.submit', ($, e) => ({ text: e.text }))
+  const clock = await start($, on)
+  await clock.advance(1)
+  await $.prompt.submit({ text: '写 README', wait: false, origin: COMPOSER })
+  await $.tool.call({ tool: 'mcp__gemworks__work', tool_use_id: 'w1', items: [{ title: 'README', flow: 'docs', met: ['写', '照着做一遍'] }] })
+  const id = String(events(w.files.get(OWN_LOG)).find((x) => x.t === 'item')!['id'])
+  const back = await $.tool.call({ tool: 'mcp__gemworks__findings', tool_use_id: 'f1', item: id, findings: [
+    { severity: 'must', title: '叫法和验收单不一致', why: '验收单印的是品味之争', lenses: ['事实与上手路径'] },
+    { severity: 'taste', title: '「宿主」有翻译腔，读着别扭，这一句还特别长特别长特别长', why: '直译', lenses: ['文风遣词'] },
+  ] })
+  expect(String(back.text ?? back.result)).toMatch(/^Recorded 2 findings/)
+  await clock.settle()
+  const band = await $.ui.mount({ plugin: 'gemworks', surface: 'desktop', component: 'AbovePrompt', props: BAND })
+  expect(shown((await band.drawn()) as unknown as Drawn).join(' '), 'the band says how many wait').toMatch(/会审：2 条待你挑/)
+  await band.unmount()
+  await $.command.run({ command: 'gemworks', args: 'board items', origin: COMPOSER, presentation: PRESENTATION })
+  const mount = () => $.ui.mount({ plugin: 'gemworks', surface: 'desktop', component: 'Pane', requestId: 'gemworks-board', props: { ...PANE, bodyColumns: 120 } })
+  let pane = await mount()
+  const words = async (): Promise<string> => shown((await pane.drawn()) as unknown as Drawn).join(' ')
+  // Listed whole by default: every severity unfolded, 确定 with the words chosen.
+  expect(await words()).toMatch(/会审挑出 2 条 必须改 1 品味之争 1 \[收起 ▴\] ▾ 必须改 · 1 .*叫法和验收单不一致 事实与上手路径 收 不收 以后.*▾ 品味之争 · 1 .*翻译腔.* \[确定：收 1 · 以后 1\]/)
+  // Folded by the person: one line, no finding listed; unfolded again, as it was.
+  await pane.press({ key: `triage-${id}-open` })
+  await clock.settle()
+  await pane.unmount()
+  pane = await mount()
+  expect(await words()).toMatch(/会审挑出 2 条 必须改 1 品味之争 1 \[逐条看 ▾\] \[全按推荐\]/)
+  expect(await words()).not.toMatch(/叫法和验收单不一致/)
+  await pane.press({ key: `triage-${id}-open` })
+  await clock.settle()
+  await pane.unmount()
+  pane = await mount()
+  // Every finding's lenses in a column of one width, and its three words in cells of one width: they line up.
+  const widths: number[][] = []
+  const walk = (el: Drawn | string, inRow: number[] | null): void => {
+    if (typeof el === 'string') return
+    const key = String(keyOf(el) ?? '')
+    const row = /^triage-.*-f\d+$/.test(key) ? [] : inRow
+    if (row !== null && row !== inRow) widths.push(row)
+    if (row !== null && typeof el.props?.width === 'number') row.push(el.props.width as number)
+    for (const c of el.children ?? []) walk(c, row)
+  }
+  walk((await pane.drawn()) as unknown as Drawn, null)
+  expect(widths.length).toBe(2)
+  expect(widths[0]).toEqual(widths[1])
+  expect(widths[0]!.length, 'the lenses, then each of the three').toBe(4)
+  // The block stands apart: a line above and below it, an amber bar down its left edge; the items above it apart too.
+  const find = (el: Drawn | string, key: string): Drawn | undefined => {
+    if (typeof el === 'string') return undefined
+    if (keyOf(el) === key) return el
+    for (const c of el.children ?? []) { const f = find(c, key); if (f !== undefined) return f }
+    return undefined
+  }
+  const drawn = (await pane.drawn()) as unknown as Drawn
+  expect(find(drawn, `triage-${id}`)?.props).toMatchObject({ marginTop: 1, marginBottom: 1 })
+  expect(find(drawn, `triage-${id}-bar`), 'the bar where the surface draws pictures').toBeDefined()
+  expect(find(drawn, `work-${id}`)?.props).toMatchObject({ marginTop: 'xs' })
+  // The title whole, however long: a press opens its why under it.
+  expect(await words()).toMatch(/「宿主」有翻译腔，读着别扭，这一句还特别长特别长特别长/)
+  await pane.press({ key: `triage-${id}-f1-detail` })
+  await clock.settle()
+  await pane.unmount()
+  pane = await mount()
+  expect(await words()).toMatch(/叫法和验收单不一致 为什么：验收单印的是品味之争/)
+  // The terminal draws it too: the whole title, the why under it, the three words.
+  const term = await $.ui.mount({ plugin: 'gemworks', surface: 'terminal', component: 'Pane', requestId: 'gemworks-board', props: PANE })
+  expect(shown((await term.drawn()) as unknown as Drawn).join(' ')).toMatch(/叫法和验收单不一致 为什么：验收单印的是品味之争 事实与上手路径 收 不收 以后/)
+  await term.unmount()
+  await pane.press({ key: `triage-${id}-f1-decline` })
+  await clock.settle()
+  await pane.unmount()
+  pane = await mount()
+  expect(await words()).toMatch(/\[确定：不收 1 · 以后 1\]/)
+  await pane.press({ key: `triage-${id}-confirm` })
+  await clock.settle()
+  await pane.unmount()
+  const log = events(w.files.get(OWN_LOG))
+  const triage = log.find((x) => x.t === 'triage')
+  expect(triage!['picks']).toEqual([{ finding: 'f1', verdict: 'decline' }, { finding: 'f2', verdict: 'later', child: expect.any(String) }])
+  const child = log.find((x) => x.t === 'item' && x['parent'] === id)
+  expect(child).toMatchObject({ status: 'held', finding: 'f2', flow: 'docs' })
+  const parent = log.filter((x) => x.t === 'item' && x['id'] === id).at(-1)
+  expect((parent!['met'] as { step: string }[]).map((m) => m.step), 'every finding has the person\'s word: the critique is met').toContain('critique')
+  // Nothing waits: the line is gone.
+  pane = await mount()
+  expect(await words()).not.toMatch(/会审挑出/)
+  await pane.unmount()
+})
+
 test('好，做吧 pressed while a turn runs is sent once: the band says 排队中, then 进行中 through the turn it opened, and offers the button again only after that turn', async ($, on) => {
   const w = world(on)
   w.sessionsDir = LOGS

@@ -30,9 +30,10 @@ export type SessionEvent =
    * A work item the turn was about, as the model reported it (the work tool) or a press set it: which flow, the steps whose
    * leave requirement is met (`met`; an event written before steps were met names only `state`), the step it stands at,
    * what it still needs, what comes next and what it should be at the end. The newest event of an id, in any session, is
-   * the item as it stands.
+   * the item as it stands. `parent` and `finding`: an item made from a finding of another's critique, the person taking
+   * it (core/critique.ts triageEvents) — the item and the finding's id in its critique.
    */
-  | { t: "item"; turn: number; at: string; id: string; flow: string; title: string; state: string; needs: string; goal: string; status: ItemStatus; met?: MetStep[]; next?: string }
+  | { t: "item"; turn: number; at: string; id: string; flow: string; title: string; state: string; needs: string; goal: string; status: ItemStatus; met?: MetStep[]; next?: string; parent?: string; finding?: string }
   /**
    * A question the turn ends with, as the model registered it (the ask tool) on a host with no status band: what the
    * GEML board lists under 等你 until the session's next prompt, which answers it or leaves it for the model to ask again.
@@ -42,7 +43,23 @@ export type SessionEvent =
    * A work item's critique handed back (the findings tool, core/critique.ts): the findings its lenses raised, merged and
    * checked. The newest of an item, in any session, is its critique as it stands.
    */
-  | { t: "findings"; turn: number; at: string; item: string; findings: FindingRecord[] };
+  | { t: "findings"; turn: number; at: string; item: string; findings: FindingRecord[] }
+  /**
+   * The person's word on findings of a work item's critique (core/critique.ts): each taken (a work item made of it,
+   * `child`), declined, or left for later (a work item put aside). `critique`: the findings event's time, so a later
+   * critique of the item starts untriaged.
+   */
+  | { t: "triage"; turn: number; at: string; item: string; critique: string; picks: TriagePick[] };
+
+/** How the person took a finding: taken, declined, later; the work item made of it when one was. */
+export type Verdict = "take" | "decline" | "later";
+export interface TriagePick { finding: string; verdict: Verdict; child?: string }
+
+const isPick = (v: unknown): v is TriagePick => {
+  if (typeof v !== "object" || v === null) return false;
+  const p = v as Record<string, unknown>;
+  return typeof p["finding"] === "string" && (p["verdict"] === "take" || p["verdict"] === "decline" || p["verdict"] === "later") && (p["child"] === undefined || typeof p["child"] === "string");
+};
 
 /** A finding as the record keeps it (core/critique.ts Finding). */
 export interface FindingRecord { id: string; severity: "must" | "should" | "taste"; title: string; why: string; where?: string; fix?: string; lenses: string[] }
@@ -125,8 +142,10 @@ function isEvent(v: unknown): v is SessionEvent {
       && (e["recommended"] === undefined || typeof e["recommended"] === "string") && (e["item"] === undefined || typeof e["item"] === "string");
     case "item": return typeof e["turn"] === "number" && ["id", "flow", "title", "state", "needs", "goal"].every((k) => typeof e[k] === "string")
       && (e["status"] === "open" || e["status"] === "held" || e["status"] === "done" || e["status"] === "dropped")
-      && (e["met"] === undefined || (Array.isArray(e["met"]) && e["met"].every(isMetStep))) && (e["next"] === undefined || typeof e["next"] === "string");
+      && (e["met"] === undefined || (Array.isArray(e["met"]) && e["met"].every(isMetStep))) && (e["next"] === undefined || typeof e["next"] === "string")
+      && (e["parent"] === undefined || typeof e["parent"] === "string") && (e["finding"] === undefined || typeof e["finding"] === "string");
     case "findings": return typeof e["turn"] === "number" && typeof e["item"] === "string" && Array.isArray(e["findings"]) && e["findings"].every(isFinding);
+    case "triage": return typeof e["turn"] === "number" && typeof e["item"] === "string" && typeof e["critique"] === "string" && Array.isArray(e["picks"]) && e["picks"].every(isPick);
     default: return false;
   }
 }
@@ -222,6 +241,8 @@ export interface SessionSummary {
   asks?: Extract<SessionEvent, { t: "ask" }>[];
   /** The critiques it handed back, the newest of each item. */
   findings?: Extract<SessionEvent, { t: "findings" }>[];
+  /** The person's word on critiques' findings, every one in order. */
+  triages?: Extract<SessionEvent, { t: "triage" }>[];
 }
 
 /** A log read as one session; undefined for a log with no session line. */
@@ -274,6 +295,7 @@ export function summarize(events: readonly SessionEvent[]): SessionSummary | und
         break;
       }
       case "findings": s.findings = [...(s.findings ?? []).filter((x) => x.item !== e.item), e]; break;
+      case "triage": s.triages = [...(s.triages ?? []), e]; break;
     }
   }
   // An earlier decision is the person's press when its words are one of their prompts; a model's note otherwise.
