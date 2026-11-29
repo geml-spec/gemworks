@@ -14,7 +14,7 @@ import { MADE_VIEW, madeTabRows, type ItemWords, type MadeView } from "./made.js
 import { promptLine, promptTail, type PromptRecord } from "./sessions.js";
 import { promptShown } from "../core/transcript.js";
 import type { SessionSummary } from "../core/session-log.js";
-import { pendingTriage } from "../core/critique.js";
+import { CRITIQUE_DAILY, pendingTriage, spendByDay } from "../core/critique.js";
 import { manualRows, workRows, type TriageView, type CoachFlow, type CoachFocus, type Doing, type GoneOn, type ManualOptions, type WorkGroup, type WorkItem } from "./coach.js";
 import type { Cell, Judge } from "../core/progress.js";
 import type { Practice } from "../core/practices.js";
@@ -356,6 +356,8 @@ export interface PaneInput {
   toolsOpen: readonly string[];
   /** The project dictionary's keys that let a call through in every state (core/outward.ts): the tools tab lists the outward ones. */
   outward?: readonly string[];
+  /** The project's sessions on the tools tab: what their critiques cost (spendRows). */
+  spends?: readonly SessionSummary[] | null;
 }
 
 /**
@@ -373,6 +375,31 @@ export function outwardRows(keys: readonly string[], t: T = ZH, columns: number)
     });
   }
   return rows;
+}
+
+/** A time's local day, `2026-11-29`: the day the critiques' daily limit counts in. */
+export function localDay(iso: string): string {
+  const d = new Date(iso);
+  const pad = (n: number): string => String(n).padStart(2, "0");
+  return Number.isNaN(d.getTime()) ? "" : `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/**
+ * What the critiques cost (docs/critique.zh.md §3.4): today against the daily limit, then the last days with any, in
+ * ten thousands of tokens weighed by price. Nothing when none was spent.
+ */
+export function spendRows(sessions: readonly SessionSummary[], t: T = ZH, columns: number, now?: string): BoardRow[] {
+  const days = spendByDay(sessions, localDay);
+  if (days.length === 0) return [];
+  const wan = (n: number): string => (n / 10_000).toFixed(n < 100_000 ? 1 : 0);
+  const today = now !== undefined ? localDay(now) : "";
+  const spent = days.find((d) => d.day === today)?.tokens ?? 0;
+  return [
+    { kind: "section", key: "critique-spend", text: t("会审花费"), note: t("缓存读取按十分之一算") },
+    text(t("今天 {0} / {1} 万 token", wan(spent), wan(CRITIQUE_DAILY)), columns, spent >= CRITIQUE_DAILY ? "warning" : "normal"),
+    ...(spent >= CRITIQUE_DAILY ? [text(t("今天的会审额度用完了，明天接着审"), columns, "warning")] : []),
+    ...days.filter((d) => d.day !== today).map((d) => text(t("{0}：{1} 万 token · {2} 项", d.day, wan(d.tokens), d.items), columns, "dim")),
+  ];
 }
 
 /** Where this session runs, after 本会话 on one line: cut to the room its 整理 and 导出 leave. */
@@ -449,7 +476,7 @@ export function paneRows(o: PaneInput): BoardRow[] {
     return [...head, ...madeTabRows(o.madeAll, o.madeView ?? MADE_VIEW, words, t, o.now)];
   }
   // The tools that ran and the outward actions let through are the project's, with a workflow or none.
-  if (o.tab === "tools") return [...head, ...toolRows({ board: o.board, columns, t, usage: o.usage, suggestions, query: o.toolQuery, menu: o.toolMenu, naming: o.toolNaming, open: o.toolsOpen }), ...outwardRows(o.outward ?? [], t, columns)];
+  if (o.tab === "tools") return [...head, ...toolRows({ board: o.board, columns, t, usage: o.usage, suggestions, query: o.toolQuery, menu: o.toolMenu, naming: o.toolNaming, open: o.toolsOpen }), ...outwardRows(o.outward ?? [], t, columns), ...spendRows(o.spends ?? [], t, columns, o.now)];
   if (o.board === null) return head.length > 0 ? [...head, ...coached] : [...coached, ...wait];
   if (o.tab === "flow") return [...head, ...coached, ...(status !== null && o.coach !== undefined ? [{ kind: "section" as const, key: "strict", text: t("固化流程"), note: t("只能你把事放进去，挂着的规定会真拦") }] : []), ...flowRows({ board: o.board, status, columns, t, ...(o.now !== undefined ? { now: o.now } : {}), selected: o.flowState, switching: o.switching, workflows: o.workflows })];
   // The journal: the work item's events, then the project's memory, then what every session decided, each its own section.

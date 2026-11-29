@@ -124,6 +124,8 @@ function world(on: On) {
     lessons: [] as unknown[],
     /** When set, the status answer carries these practices, as the CLI's does. */
     practices: null as { list: Record<string, unknown>[]; memoryMoved: boolean } | null,
+    /** When set, the critique's lenses as the lenses op answers them; null, the op answers none. */
+    lenses: null as Record<string, unknown>[] | null,
     /** When set, the person's ledger as the corrections op answers it (its cards, each practice's count); null, the op answers none. */
     corrections: null as Record<string, unknown> | null,
     /** Files the plugin ships, by the end of their path (`/flows/starter/bugfix.geml`): read where the project has none at that path. */
@@ -211,6 +213,7 @@ function world(on: On) {
       w.outward = [...kept, ...((req.allow as string[] | undefined) ?? []).filter((k) => !kept.includes(k))]
       return { v: 1, ok: true, shell: { status: null, policy: null, contextKey: null }, outward: w.outward }
     }
+    if (req.op === 'lenses' && w.lenses !== null) return { v: 1, ok: true, shell: { status: null, policy: null, contextKey: null }, lenses: w.lenses }
     if (req.op === 'corrections' && w.corrections !== null) return { v: 1, ok: true, shell: { status: null, policy: null, contextKey: null }, corrections: w.corrections }
     if (!w.workflow) {
       const none = { status: null, policy: null, contextKey: null, problem: { text: 'no workflow here: run `gemworks init`', quiet: true } }
@@ -1415,6 +1418,7 @@ test('the settings dialog: a toggle is kept in the store and read back at the ne
   expect(await dialog.find({ type: 'Button', key: 'set-notify.stage' })).toMatchObject({ text: '[x] 阶段变更时提醒' })
   expect(await dialog.find({ type: 'Button', key: 'set-notify.confirm' })).toMatchObject({ text: '[x] 工作项到了要你确认的一步' })
   expect(await dialog.find({ type: 'Button', key: 'set-learn.enabled' })).toMatchObject({ text: '[x] 从你的纠正里提议做法和流程步骤' })
+  expect(await dialog.find({ type: 'Button', key: 'set-critique.enabled' }), 'the background critique, beside learning, on by default').toMatchObject({ text: '[x] 工作项做完后在后台请几个视角挑刺' })
   expect(await dialog.find({ type: 'Button', key: 'set-trace.enabled' }), 'the diagnosis is /gemworks trace, not a setting').toBeUndefined()
   expect(await dialog.find({ type: 'Text', text: /流程在「流程」页换和调整/ }), 'a sentence that is no setting is gone').toBeUndefined()
   expect((await $.command.run({ command: 'gemworks', args: 'trace on', origin: COMPOSER, presentation: PRESENTATION })).text).toBe('诊断已打开：点击和画面记到 .geml/trace.log')
@@ -2163,7 +2167,7 @@ test('the critique triaged on the board: folded to one line under its item, unfo
   walk((await pane.drawn()) as unknown as Drawn, null)
   expect(widths.length).toBe(2)
   expect(widths[0]).toEqual(widths[1])
-  expect(widths[0]!.length, 'the lenses, then each of the three').toBe(4)
+  expect(widths[0]!.length, 'the lenses, then each of the four').toBe(5)
   // The block stands apart: a line above and below it, an amber bar down its left edge; the items above it apart too.
   const find = (el: Drawn | string, key: string): Drawn | undefined => {
     if (typeof el === 'string') return undefined
@@ -2205,6 +2209,83 @@ test('the critique triaged on the board: folded to one line under its item, unfo
   pane = await mount()
   expect(await words()).not.toMatch(/会审挑出/)
   await pane.unmount()
+})
+
+const LENSES = [1, 2, 3].map((n) => ({ id: `docs-l${n}`, flow: 'docs', name: `视角${n}`, checks: '挑刺', sees: 'work', layer: 'bundled' }))
+const USAGE = (input: number) => ({ input_tokens: input, output_tokens: 2000, cache_read_input_tokens: 50_000, cache_creation_input_tokens: 3000, model: 'claude-haiku-5-5' })
+
+test('the critique sized and paid for: the brief sets how many lenses a size runs and tags each subagent; a tagged run\'s cost goes into the log; past the day\'s limit no critique starts and the band says so', async ($, on) => {
+  const w = world(on)
+  w.sessionsDir = LOGS
+  w.lenses = LENSES
+  w.files.set(`${ROOT}/.geml/coach/docs.geml`, DOCS_CRITIQUED)
+  let context: readonly string[] = []
+  on('prompt.submit', ($, e) => { context = e.context ?? []; return { text: e.text } })
+  on('turn.complete', ($, e) => ({ text: e.answer }))
+  let spawned = 0
+  on('agent.spawn', () => ({ model: 'claude-haiku-5-5', agentId: `agent-${++spawned}` }))
+  const clock = await start($, on)
+  await clock.advance(1)
+  await $.prompt.submit({ text: '写 README', wait: false, origin: COMPOSER })
+  await $.tool.call({ tool: 'mcp__gemworks__work', tool_use_id: 'w1', items: [{ title: 'README', flow: 'docs', met: ['写', '照着做一遍'] }] })
+  const id = String(events(w.files.get(OWN_LOG)).find((x) => x.t === 'item')!['id'])
+  await $.prompt.submit({ text: '接着', wait: false, origin: COMPOSER })
+  await clock.settle()
+  const brief = context.join(' ')
+  expect(brief).toContain(`its description starting \`critique #${id}\``)
+  expect(brief).toContain('runs lens 1 only')
+  // A lens's run: its cost, weighed (cache reads a tenth), into the log when it ends; another subagent's is no critique's.
+  const lens = await $.agent.spawn({ prompt: '挑刺', description: `critique #${id} 视角1` })
+  const other = await $.agent.spawn({ prompt: '查一下', description: 'look around' })
+  await $.turn.complete({ answer: '两条', durationMs: 5, isAborted: false, turnId: 'a1', reason: 'answer', agentId: lens.agentId, usage: USAGE(1000) })
+  await $.turn.complete({ answer: '查到了', durationMs: 5, isAborted: false, turnId: 'a2', reason: 'answer', agentId: other.agentId, usage: USAGE(1000) })
+  await clock.settle()
+  const spends = events(w.files.get(OWN_LOG)).filter((x) => x.t === 'spend')
+  expect(spends).toEqual([expect.objectContaining({ item: id, agent: lens.agentId, tokens: 11_000 })])
+  // Handed back measured small: one lens ran, as small asks; nothing said of it.
+  const back = await $.tool.call({ tool: 'mcp__gemworks__findings', tool_use_id: 'f1', item: id, size: 'small', findings: [] })
+  expect(String(back.text ?? back.result)).toMatch(/^Recorded: the lenses found nothing that holds/)
+  expect(String(back.text ?? back.result)).not.toMatch(/lenses; \d+ ran|No subagent/)
+  expect(events(w.files.get(OWN_LOG)).find((x) => x.t === 'findings')).toMatchObject({ item: id, size: 'small' })
+  // A run that spends the day's limit: the next item's critique waits for a later day, and the band says so.
+  const big = await $.agent.spawn({ prompt: '挑刺', description: `critique #${id} 视角2` })
+  await $.turn.complete({ answer: '', durationMs: 5, isAborted: false, turnId: 'a3', reason: 'answer', agentId: big.agentId, usage: USAGE(1_000_000) })
+  await clock.settle()
+  await clock.advance(1000)
+  await $.tool.call({ tool: 'mcp__gemworks__work', tool_use_id: 'w2', items: [{ title: 'CHANGELOG', flow: 'docs', met: ['写', '照着做一遍'] }] })
+  await $.prompt.submit({ text: '再接着', wait: false, origin: COMPOSER })
+  await clock.settle()
+  expect(context.join(' ')).not.toMatch(/has reached its critique step/)
+  const band = await $.ui.mount({ plugin: 'gemworks', surface: 'desktop', component: 'AbovePrompt', props: BAND })
+  expect(shown((await band.drawn()) as unknown as Drawn).join(' ')).toMatch(/会审：今天额度用完了/)
+  await band.unmount()
+  // The tools tab says what the critiques cost today against the limit.
+  await $.command.run({ command: 'gemworks', args: 'board tools', origin: COMPOSER, presentation: PRESENTATION })
+  const pane = await $.ui.mount({ plugin: 'gemworks', surface: 'desktop', component: 'Pane', requestId: 'gemworks-board', props: PANE })
+  expect(shown((await pane.drawn()) as unknown as Drawn).join(' ')).toMatch(/会审花费.*今天 102 \/ 100 万 token 今天的会审额度用完了，明天接着审/)
+  await pane.unmount()
+})
+
+test('the background critique switched off: an item reaching its critique step is recorded as not critiqued, and no lens is run', async ($, on) => {
+  const w = world(on)
+  w.sessionsDir = LOGS
+  w.lenses = LENSES
+  w.store.set('settings', { critique: { enabled: false } })
+  w.files.set(`${ROOT}/.geml/coach/docs.geml`, DOCS_CRITIQUED)
+  let context: readonly string[] = []
+  on('prompt.submit', ($, e) => { context = e.context ?? []; return { text: e.text } })
+  const clock = await start($, on)
+  await clock.advance(1)
+  await $.prompt.submit({ text: '写 README', wait: false, origin: COMPOSER })
+  await $.tool.call({ tool: 'mcp__gemworks__work', tool_use_id: 'w1', items: [{ title: 'README', flow: 'docs', met: ['写', '照着做一遍'] }] })
+  const id = String(events(w.files.get(OWN_LOG)).find((x) => x.t === 'item')!['id'])
+  await $.prompt.submit({ text: '接着', wait: false, origin: COMPOSER })
+  await clock.settle()
+  expect(context.join(' ')).not.toMatch(/has reached its critique step/)
+  expect(events(w.files.get(OWN_LOG)).filter((x) => x.t === 'item' && x['id'] === id).at(-1)).toMatchObject({ unreviewed: true })
+  // Closed by the person: nothing owed for the critique not run.
+  const done = await $.tool.call({ tool: 'mcp__gemworks__work', tool_use_id: 'w2', items: [{ id, title: 'README', flow: 'docs', met: ['写', '照着做一遍', '你确认'], status: 'done' }] })
+  expect(String(done.text ?? done.result)).not.toMatch(/closed with gaps/)
 })
 
 test('好，做吧 pressed while a turn runs is sent once: the band says 排队中, then 进行中 through the turn it opened, and offers the button again only after that turn', async ($, on) => {

@@ -5,7 +5,7 @@ import { DEFAULT_SETTINGS, SETTING_KEYS, settingsFrom, withSetting } from "../..
 test("stored settings are read field by field; anything missing or mistyped is its default", () => {
   assert.deepEqual(settingsFrom(undefined), DEFAULT_SETTINGS);
   assert.deepEqual(settingsFrom("junk"), DEFAULT_SETTINGS);
-  assert.deepEqual(settingsFrom({ language: "ja", notify: { inbox: false, stage: "yes" }, band: 7 }), { language: "ja", notify: { inbox: false, confirm: true, refusal: true, stage: false, update: true }, judge: { enabled: true }, learn: { enabled: true }, trace: { enabled: false } }, "a stored band group is no setting any more");
+  assert.deepEqual(settingsFrom({ language: "ja", notify: { inbox: false, stage: "yes" }, band: 7 }), { language: "ja", notify: { inbox: false, confirm: true, refusal: true, stage: false, update: true }, judge: { enabled: true }, learn: { enabled: true }, critique: { enabled: true }, trace: { enabled: false } }, "a stored band group is no setting any more");
   assert.equal(settingsFrom({ language: "fr" }).language, "system");
 });
 
@@ -22,7 +22,7 @@ test("one key at a time; an unknown key or a wrong type changes nothing", () => 
   assert.equal(withSetting(s, "notify.stage", "true"), s);
   assert.equal(withSetting(s, "band.nope", true), s);
   assert.equal(withSetting(s, "selectedOnly", true), s, "the board's own toggle is not a setting");
-  assert.deepEqual([...SETTING_KEYS], ["language", "notify.inbox", "notify.confirm", "notify.refusal", "notify.stage", "notify.update", "judge.enabled", "learn.enabled", "trace.enabled"]);
+  assert.deepEqual([...SETTING_KEYS], ["language", "notify.inbox", "notify.confirm", "notify.refusal", "notify.stage", "notify.update", "judge.enabled", "learn.enabled", "critique.enabled", "trace.enabled"]);
 });
 
 test("learning is on by default: a prompt is read for corrections unless the person turns it off", () => {

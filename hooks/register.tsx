@@ -47,7 +47,7 @@ import type { LabelledPrompt } from '../dist/core/corrections.js'
 import { ARTIFACT_TOOL, isMadeForPeople } from '../dist/core/artifact-tool.js'
 import { ASK_PROMPT, ASK_TOOL, askedOf } from '../dist/core/ask-tool.js'
 import { processGaps } from '../dist/core/audit.js'
-import { FINDINGS_TOOL, pendingTriage } from '../dist/core/critique.js'
+import { FINDINGS_TOOL } from '../dist/core/critique.js'
 import type { PendingTriage, Verdict } from '../dist/core/critique.js'
 import { COACH_FLOWS, coachBand, goneOnAfterTurn, itemProgress, readCoachFlow, stripText, turnItem, turnWords, WORK_REMINDER, WORK_TOOL, workContext, workEvents, workItemsOf, workPrompt } from '../dist/shell/coach.js'
 import type { CoachFlow, CoachFocus, Doing, GoneOn, WorkGroup, WorkItem } from '../dist/shell/coach.js'
@@ -94,7 +94,7 @@ import { langOf, wordsFor } from '../dist/shell/text.js'
 import type { T } from '../dist/shell/text.js'
 import { act } from './act.tsx'
 import { drawHeading, drawJudges, drawPractice, drawPracticeBlock, drawPresses, drawStep } from './manual.tsx'
-import { critiqueContext, drawCritique, recordFindings, waitingTriage } from './critique.tsx'
+import { critiqueBand, critiqueContext, critiqueSpawned, critiqueSpent, drawCritique, recordFindings, waitingTriage } from './critique.tsx'
 import { loadOutward, outwardHold, outwardKept } from './outward.tsx'
 import { artifactsOnTurn, noteOnlineDocs, publishedArtifact, recordArtifact, uploadsOnPrompt } from './artifacts.tsx'
 
@@ -1280,7 +1280,7 @@ async function recordWork($: EngineInterface, event: unknown): Promise<ToolCallR
   // The process audit, told back: an item closed short of what its steps' judges ask for is recorded all the same.
   const short = made.flatMap((e) => {
     const flow = e.t === 'item' && e.status === 'done' ? flows.find((f) => f.name === e.flow) : undefined
-    const gaps = e.t === 'item' && flow !== undefined ? processGaps({ met: e.met ?? [], status: e.status }, flow) : []
+    const gaps = e.t === 'item' && flow !== undefined ? processGaps({ met: e.met ?? [], status: e.status, ...(e.unreviewed === true ? { unreviewed: true as const } : {}) }, flow) : []
     return gaps.length > 0 && e.t === 'item' ? [`#${e.id} closed with gaps (${gaps.map((g) => `${g.step} ${g.kind}`).join(', ')}): its sign-off sheet lists them`] : []
   })
   return { result: `Recorded ${said}.${short.length > 0 ? ` ${short.join('; ')}.` : ''}${errors.length > 0 ? ` Left out: ${errors.join('; ')}.` : ''}` }
@@ -2730,6 +2730,7 @@ async function dialogRows($: EngineInterface, t: T, dialog: Dialog, columns: num
     }, text(t('状态带、看板、提醒的文字跟着换；流程自己的标题和说明保持作者写的语言。'), 'dim'))
     rows.push(label('judge', t('状态带')), check('judge.enabled', s.judge.enabled, t('打字就能回答状态带上的问题'), t('用小模型把你打的字对上等你定的问题；有把握直接选，否则先问。')))
     rows.push(label('learn', t('学习')), check('learn.enabled', s.learn.enabled, t('从你的纠正里提议做法和流程步骤'), t('每条提示词交给小模型归类，攒成纠正账本、提议流程步骤；关掉后不再读你的提示词。')))
+    rows.push(label('critique', t('后台会审')), check('critique.enabled', s.critique.enabled, t('工作项做完后在后台请几个视角挑刺'), t('每个项目每天最多花 100 万 token；关掉后走到会审这一步的工作项记为没审。')))
     if (terminal) {
       rows.push(label('notify', t('桌面提醒')),
         check('notify.inbox', s.notify.inbox, t('有问题等你定')),
@@ -2901,7 +2902,7 @@ async function tabRows($: EngineInterface, e: { surface: string; props: { bodyCo
     } } : {}),
     exportedFor, doneOpen, droppedOpen, sessionItem: sessionFlow as string | null, ...(tab === 'sessions' ? { moved: await movedOf($, t) } : {}), sessionLimit: await read($, turnsShownAtom), picked: ((await read($, pickedAtom)) as string[] | null) ?? [], tidying: (await read($, tidyingAtom)) === true, sessionRuns: (sessionRuns as unknown as string[] | null) ?? [],
     flowState, switching, workflows: workflows as unknown as { bundled: string[]; installed: string[] } | null,
-    usage, dismissed, toolQuery, toolMenu, toolNaming, toolsOpen: (toolsOpen as unknown as string[] | null) ?? [], outward: await outwardKept($),
+    usage, dismissed, toolQuery, toolMenu, toolNaming, toolsOpen: (toolsOpen as unknown as string[] | null) ?? [], outward: await outwardKept($), ...(tab === 'tools' ? { spends: (await read($, projectSessionsAtom)) as unknown as SessionSummary[] | null } : {}),
     exported, artifactMenu, docsOpen, ...(memory !== undefined ? { memory } : {}),
   })
   const here = await attention
@@ -3211,8 +3212,15 @@ export const register: Register = (on) => {
   }).catch(async ($, e, next) => { await noteEngineGap($, next.error); return next(e) })
 
   // A main-loop turn's end: the first sentence of its answer goes on its prompt's row, as what the turn did.
+  // The critique's subagents: kept as they start, their cost recorded as their runs end (hooks/critique.tsx).
+  on('agent.spawn', async ($, e, next) => {
+    const r = await next(e)
+    try { await critiqueSpawned($, e.description, r.agentId) } catch { /* its cost goes uncounted */ }
+    return r
+  }).catch(($, e, next) => next(e))
   on('turn.complete', async ($, e, next) => {
     const done = await next(e)
+    if (e.agentId !== undefined) try { await critiqueSpent($, e.agentId, e.usage) } catch { /* its cost goes uncounted */ }
     if (e.agentId === undefined) {
       turnBusy = false
       try { await setQueued($, (q) => q.filter((x) => !x.entered)) } catch { /* shown till the next */ }
@@ -3464,10 +3472,7 @@ export const register: Register = (on) => {
     let learned: Pressable | undefined
     // The critiques' findings waiting on the person's word: a press that opens the work items tab, where they are triaged.
     let critiqued: Pressable | undefined
-    try {
-      const left = pendingTriage(((await read($, projectSessionsAtom)) as unknown as SessionSummary[] | null) ?? [], await workItems($)).reduce((n, x) => n + x.left.length, 0)
-      if (left > 0) critiqued = { key: 'band-critique', label: t('会审：{0} 条待你挑', left), action: { op: 'open-board', tab: 'items' } }
-    } catch { /* nothing said of it */ }
+    try { critiqued = await critiqueBand($, t) } catch { /* nothing said of it */ }
     try {
       const nowAt = await nowIso($)
       const openProposals = (await proposalsKept($)).filter((p) => p.status === 'open')

@@ -5,7 +5,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { parse } from "@geml/geml";
-import { critiqueBrief, critiqueDue, critiqueMet, critiqueStep, findingsOf, FINDINGS_TOOL, pendingTriage, picksOf, readFindings, recommended, triageEvents } from "../../dist/core/critique.js";
+import { critiqueAgentItem, critiqueBrief, critiqueDue, critiqueMet, critiqueStep, CRITIQUE_DAILY, findingsOf, FINDINGS_TOOL, lensesForSize, pendingTriage, picksOf, readFindings, recommended, spendByDay, spendOf, spentSince, triageEvents, unreviewedEvent } from "../../dist/core/critique.js";
+import { processGaps } from "../../dist/core/audit.js";
+import { workEvents } from "../../dist/core/work.js";
+import { localDay, spendRows } from "../../dist/shell/board.js";
+import { settingsFrom, withSetting } from "../../dist/hosts/claude-code/settings.js";
 import { lensesFor, parseLenses } from "../../dist/core/lenses.js";
 import { parseLog, formatLog, summarize } from "../../dist/core/session-log.js";
 import { signoffPage } from "../../dist/core/signoff-page.js";
@@ -172,8 +176,8 @@ test("on the board, as sketch A, one block under the item, listed whole unless f
   const findings = block.groups.flatMap((g) => g.findings);
   assert.equal(new Set(findings.map((f) => f.lensWidth)).size, 1, "one lenses column");
   assert.equal(new Set(findings.flatMap((f) => f.options.map((o) => o.width))).size, 1, "three cells of one width");
-  assert.deepEqual(findings[0].options.map((o) => [o.press.label, o.on]), [["收", false], ["不收", true], ["以后", false]], "the person's word over the recommended");
-  assert.deepEqual(findings[1].options.map((o) => o.on), [false, false, true], "none chosen: the recommended");
+  assert.deepEqual(findings[0].options.map((o) => [o.press.label, o.on]), [["收", false], ["不收", true], ["以后", false], ["已改", false]], "the person's word over the recommended");
+  assert.deepEqual(findings[1].options.map((o) => o.on), [false, false, true, false], "none chosen: the recommended");
   assert.equal(findings[0].title, "问题 f1", "the title whole: the surface wraps it, never cuts it");
   assert.equal(findings[0].detail, undefined, "its why and fix closed until pressed");
   assert.deepEqual(findings[0].toggle.action, { op: "triage-detail", item: "d1", finding: "f1", open: true });
@@ -195,4 +199,88 @@ test("the sheet says the person's word on each finding: taken or later with the 
   const page = signoffPage({ ...base, picks });
   for (const word of ["| 收 → #c0 |", "| 不收（你放过的） |", "| 以后 → #c1 |"]) assert.ok(page.includes(word), word);
   assert.deepEqual((parse(page).diagnostics ?? []).filter((d) => d.severity === "error"), []);
+});
+
+// Step 4: the size the model measures sets how many lenses run; each critique subagent's cost is recorded and a
+// project's critiques stop for the day at the limit; the background critique can be switched off; 已改 on a finding.
+
+test("the brief sizes the critique: lenses from the top of the list, small one, medium two or three, large all; each subagent tagged by the item", () => {
+  const lenses = lensesFor(parseLenses(readFileSync(SHIPPED_LENSES, "utf8"), "bundled"), "docs");
+  const brief = critiqueBrief(item(), lenses);
+  for (const part of ["small (at most 3 files and 200 lines changed, or a document of at most 1,500 characters) runs lens 1 only", "large (more than 15 files or 1,000 lines) runs all 3", "medium and runs the first 2–3", "its description starting `critique #d1`", "the size you measured"]) assert.ok(brief.includes(part), part);
+  const recheck = critiqueBrief(item({ id: "c0", parent: "d1", finding: "f1" }), lenses, { parent: "d1", finding: CRITIQUE.findings[0] });
+  assert.ok(recheck.includes("Run every lens below.") && !recheck.includes("runs lens 1 only"), "a re-check runs the lenses that raised it, whatever the size");
+  assert.deepEqual([lensesForSize("small", 3), lensesForSize("medium", 3), lensesForSize("large", 3), lensesForSize("medium", 1)], [{ least: 1, most: 1 }, { least: 2, most: 3 }, { least: 3, most: 3 }, { least: 1, most: 1 }]);
+  assert.deepEqual(["critique #d1 目标读者", "  Critique #0ab-1 x", "review #d1", "a critique #d1"].map(critiqueAgentItem), ["d1", "0ab-1", undefined, undefined]);
+  assert.deepEqual(FINDINGS_TOOL.inputSchema.properties.size.enum, ["small", "medium", "large"]);
+  const r = readFindings({ item: "d1", size: "small", findings: [] }, [item()], [DOCS], AT, 4);
+  assert.equal(r.event.size, "small");
+  assert.equal(readFindings({ item: "d1", size: "huge", findings: [] }, [item()], [DOCS], AT, 4).event.size, undefined, "a size it does not know is left out");
+});
+
+test("what a critique costs: tokens weighed by price, cache reads a tenth; summed from the person's day on, across sessions; by day for the tools tab", () => {
+  assert.equal(spendOf({ input_tokens: 1000, output_tokens: 2000, cache_read_input_tokens: 50_000, cache_creation_input_tokens: 3000 }), 11_000);
+  assert.equal(spendOf(null), 0);
+  assert.equal(spendOf({ input_tokens: 10, output_tokens: null }), 10);
+  assert.equal(CRITIQUE_DAILY, 1_000_000);
+  const head = (id) => ({ t: "session", at: AT, id, host: "claude-code" });
+  const spend = (at, tokens, item = "d1", agent = "a1") => ({ t: "spend", turn: 2, at, item, agent, tokens });
+  const log = formatLog([head("s1"), spend("2026-11-27T10:00:00.000Z", 400_000), spend("2026-11-28T10:00:00.000Z", 300_000)]);
+  const s1 = summarize(parseLog(log));
+  const s2 = summarize(parseLog(formatLog([head("s2"), spend("2026-11-28T11:00:00.000Z", 250_000, "d2", "a2"), { t: "spend", turn: 1, at: AT, item: "x", agent: "y", tokens: "lots" }])));
+  assert.equal(s1.spends.length, 2, "spend events survive the log");
+  assert.equal(s2.spends.length, 1, "a malformed one is no event");
+  assert.equal(spentSince([s1, s2], "2026-11-28T00:00:00.000Z"), 550_000);
+  const byDay = spendByDay([s1, s2], (iso) => iso.slice(0, 10));
+  assert.deepEqual(byDay, [{ day: "2026-11-28", tokens: 550_000, items: 2 }, { day: "2026-11-27", tokens: 400_000, items: 1 }]);
+  const zh = wordsFor("zh");
+  const rows = spendRows([s1, s2], zh, 80, "2026-11-28T12:00:00.000Z");
+  // The days are the person's local ones; the tools tab lists today against the limit, then each earlier day.
+  assert.deepEqual(rows.map((r) => r.text), ["会审花费", "今天 55 / 100 万 token", `${localDay("2026-11-27T10:00:00.000Z")}：40 万 token · 1 项`]);
+  assert.equal(rows[1].tone, "normal");
+  const past = spendRows([summarize([head("s3"), spend("2026-11-28T11:00:00.000Z", 1_200_000)])], zh, 80, "2026-11-28T12:00:00.000Z");
+  assert.deepEqual(past.slice(1).map((r) => [r.text, r.tone]), [["今天 120 / 100 万 token", "warning"], ["今天的会审额度用完了，明天接着审", "warning"]], "past the limit");
+  assert.deepEqual(spendRows([s2].map(() => summarize([head("s4")])), zh, 80, AT), [], "none spent: nothing shown");
+});
+
+test("switched off: the item is recorded as not critiqued, which it keeps; no longer due, nothing owed, and its sheet says so", () => {
+  const done = item({ status: "done", state: "done", met: [...item().met, met("confirm")] });
+  assert.deepEqual(processGaps(done, DOCS).map((g) => g.kind), ["pending"], "closed with its critique not back");
+  const e = unreviewedEvent(done, AT, 8);
+  assert.deepEqual([e.t, e.id, e.state, e.status, e.unreviewed], ["item", "d1", "done", "done", true]);
+  const later = { ...e, at: "2026-11-28T12:00:00.000Z", turn: 9 };
+  delete later.unreviewed;
+  for (const order of [[{ id: "a", items: [e] }, { id: "b", items: [later] }], [{ id: "b", items: [later] }, { id: "a", items: [e] }]]) {
+    const [kept] = workItemsOf(order, [DOCS]);
+    assert.equal(kept.unreviewed, true, "a later report keeps it");
+    assert.equal(critiqueDue(kept, DOCS, false), false, "switched back on, it is not gone back over");
+    assert.deepEqual(processGaps(kept, DOCS), [], "nothing owed");
+  }
+  const [kept] = workItemsOf([{ id: "a", items: [e] }], [DOCS]);
+  const report = workEvents({ items: [{ id: "d1", title: "README 改写", flow: "docs", met: ["kind", "write", "tryout", "confirm"], status: "done" }] }, [DOCS], [kept], AT, 10, () => "n").events[0];
+  assert.equal(report.unreviewed, true, "the work tool's report carries it");
+  const zh = wordsFor("zh");
+  const page = signoffPage({ item: kept, flow: flowsIn([DOCS], zh)[0], opened: AT, commits: [], artifacts: [], clock: (x) => x, day: (x) => x, t: zh });
+  assert.ok(page.includes("后台会审关着，这一项没审。"), page);
+  assert.ok(page.includes("| 会审关着，没审 |"), page);
+  assert.ok(page.includes("已完成：4 步都过了。"), "the critique switched off is not counted as a step owed");
+  assert.deepEqual((parse(page).diagnostics ?? []).filter((d) => d.severity === "error"), []);
+  const off = withSetting(settingsFrom({}), "critique.enabled", false);
+  assert.deepEqual([settingsFrom({}).critique.enabled, off.critique.enabled, settingsFrom(off).critique.enabled], [true, false, false]);
+});
+
+test("已改: a finding fixed already makes no work item; the sheet says so; the board offers it in a fourth cell, never recommends it", () => {
+  const done = item({ status: "done", state: "done", met: [...item().met, met("confirm")] });
+  const events = triageEvents(done, DOCS, CRITIQUE, [{ finding: "f1", verdict: "fixed" }, { finding: "f2", verdict: "fixed" }, { finding: "f3", verdict: "decline" }], new Map(), AT, 5, ids);
+  assert.deepEqual(events.map((e) => e.t), ["triage", "item"], "no child; every finding triaged, the critique met");
+  assert.deepEqual(events[0].picks, [{ finding: "f1", verdict: "fixed" }, { finding: "f2", verdict: "fixed" }, { finding: "f3", verdict: "decline" }]);
+  assert.ok(events[1].met.some((m) => m.step === "critique"));
+  assert.equal(summarize([{ t: "session", at: AT, id: "s1", host: "claude-code" }, events[0]]).triages.length, 1, "the fixed verdict survives the record");
+  const zh = wordsFor("zh");
+  const page = signoffPage({ item: done, flow: flowsIn([DOCS], zh)[0], opened: AT, commits: [], artifacts: [], clock: (x) => x, day: (x) => x, t: zh, findings: CRITIQUE.findings, picks: new Map([["f1", { finding: "f1", verdict: "fixed" }]]), size: "medium" });
+  assert.ok(page.includes("| 已改 |") && page.includes("大小：中档。"), page);
+  const [block] = triageRows({ item: done, critique: { ...CRITIQUE, size: "small" }, picks: new Map(), left: CRITIQUE.findings }, zh, { folded: [], groupsFolded: [], choices: { "d1:f2": "fixed" } });
+  assert.equal(block.text, "会审挑出 3 条 · 小档");
+  assert.equal(block.confirm.label, "确定：收 1 · 以后 1 · 已改 1");
+  assert.deepEqual(["en", "ja"].map((l) => wordsFor(l)("已改")), ["Fixed", "修正済み"]);
 });

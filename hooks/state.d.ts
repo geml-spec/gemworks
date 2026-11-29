@@ -182,6 +182,12 @@ declare module 'claude-code' {
       lenses: GemworksJson
       /** The work items this session told the model to critique (their ids): told once, not at every prompt. */
       critiqueTold: string[]
+      /** The critique subagents running, by their id: the work item each critiques (its description's `critique #<id>`). */
+      critiqueAgents: GemworksJson
+      /** How many critique subagents each work item's critique started, by its id; cleared once its findings are back. */
+      critiqueRuns: GemworksJson
+      /** The work items whose critique came due when the day's limit was spent: briefed on a later prompt, a later day. */
+      critiqueHeld: string[]
       /** The person's ledger of corrections as the flow tab shows it (protocol.ts CorrectionsView); null until read. */
       corrections: GemworksJson
       /** Whether this session was asked to move the project's memory onto the steps. */

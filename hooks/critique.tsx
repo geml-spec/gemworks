@@ -9,15 +9,17 @@ import type { EngineInterface, ToolCallResult } from 'claude-code'
 import { atom, read, update } from 'claude-code'
 import type { GemworksJson } from './state'
 import type { BoardRow, FindingLine } from '../dist/shell/board.js'
+import type { Pressable } from '../dist/shell/actions.js'
 import { toneProps } from '../dist/shell/band.js'
-import { critiqueBrief, critiqueDue, critiqueMet, findingsOf, pendingTriage, readFindings } from '../dist/core/critique.js'
+import { critiqueAgentItem, critiqueBrief, critiqueDue, critiqueMet, CRITIQUE_DAILY, findingsOf, lensesForSize, pendingTriage, readFindings, spendOf, spentSince, unreviewedEvent } from '../dist/core/critique.js'
 import type { PendingTriage } from '../dist/core/critique.js'
 import { lensesFor, type Lens } from '../dist/core/lenses.js'
 import { currentTurn } from '../dist/core/session-log.js'
 import type { SessionSummary } from '../dist/core/session-log.js'
 import type { WorkItem } from '../dist/core/work.js'
 import { toolArgs } from '../dist/shell/readers.js'
-import { appendOwn, bridge, coachFlows, loadProjectSessions, nowIso, press, signoffAfter, workItems } from './register.tsx'
+import type { T } from '../dist/shell/text.js'
+import { appendOwn, bridge, coachFlows, loadProjectSessions, nowIso, press, readSettings, signoffAfter, workItems } from './register.tsx'
 
 // The atoms these read and update, declared as register.tsx declares the ones it shares: the same plugin and key is the
 // same value, and the validator reads a state source only from an atom made in the file that reads it.
@@ -25,6 +27,48 @@ const sessionsDirAtom = atom({ plugin: 'gemworks', key: 'sessionsDir' } as const
 const projectSessionsAtom = atom({ plugin: 'gemworks', key: 'projectSessions' } as const, [] as GemworksJson)
 const lensesAtom = atom({ plugin: 'gemworks', key: 'lenses' } as const, null as GemworksJson)
 const critiqueToldAtom = atom({ plugin: 'gemworks', key: 'critiqueTold' } as const, [] as string[])
+const critiqueAgentsAtom = atom({ plugin: 'gemworks', key: 'critiqueAgents' } as const, null as GemworksJson)
+const critiqueRunsAtom = atom({ plugin: 'gemworks', key: 'critiqueRuns' } as const, null as GemworksJson)
+const critiqueHeldAtom = atom({ plugin: 'gemworks', key: 'critiqueHeld' } as const, [] as string[])
+
+/** The start of the person's day, as an ISO time: the daily limit counts from it. */
+async function dayStart($: EngineInterface): Promise<string> {
+  const d = new Date(await $.clock.now().catch(() => Date.now()))
+  d.setHours(0, 0, 0, 0)
+  return d.toISOString()
+}
+
+/** A subagent started: one whose description says it critiques a work item (`critique #<id> <lens>`) is kept, to count its cost. */
+export async function critiqueSpawned($: EngineInterface, description: string, agentId: string | undefined): Promise<void> {
+  const item = critiqueAgentItem(description)
+  if (item === undefined || agentId === undefined) return
+  await update($, critiqueAgentsAtom, (was) => ({ ...((was ?? {}) as Record<string, string>), [agentId]: item }) as unknown as GemworksJson)
+  await update($, critiqueRunsAtom, (was) => { const runs = (was ?? {}) as Record<string, number>; return { ...runs, [item]: (runs[item] ?? 0) + 1 } as unknown as GemworksJson })
+}
+
+/** A subagent's run ended: a critique's, its cost into this session's log (core/critique.ts spendOf), where the daily limit reads it. */
+export async function critiqueSpent($: EngineInterface, agentId: string, usage: Parameters<typeof spendOf>[0]): Promise<void> {
+  const agents = ((await read($, critiqueAgentsAtom)) ?? {}) as Record<string, string>
+  const item = agents[agentId]
+  if (item === undefined) return
+  await update($, critiqueAgentsAtom, (was) => Object.fromEntries(Object.entries((was ?? {}) as Record<string, string>).filter(([k]) => k !== agentId)) as unknown as GemworksJson)
+  const tokens = spendOf(usage)
+  if (tokens <= 0 || (await read($, sessionsDirAtom)) === null) return
+  const at = await nowIso($)
+  await appendOwn($, (so) => [{ t: 'spend', turn: currentTurn(so), at, item, agent: agentId, tokens }])
+  await loadProjectSessions($)
+}
+
+/**
+ * The band's word on the critique: the findings waiting on the person (a press to the work items tab, where they are
+ * triaged); else, a critique held for the day's limit (a press to the tools tab, where the spend is).
+ */
+export async function critiqueBand($: EngineInterface, t: T): Promise<Pressable | undefined> {
+  const left = pendingTriage(((await read($, projectSessionsAtom)) as unknown as SessionSummary[] | null) ?? [], await workItems($)).reduce((n, x) => n + x.left.length, 0)
+  if (left > 0) return { key: 'band-critique', label: t('会审：{0} 条待你挑', left), action: { op: 'open-board', tab: 'items' } }
+  if (((await read($, critiqueHeldAtom)) ?? []).length > 0) return { key: 'band-critique', label: t('会审：今天额度用完了'), action: { op: 'open-board', tab: 'tools' } }
+  return undefined
+}
 
 /** The findings of an item's critique still waiting on the person's word; undefined when none wait. */
 export async function waitingTriage($: EngineInterface, id: string): Promise<PendingTriage | undefined> {
@@ -55,7 +99,18 @@ export async function critiqueContext($: EngineInterface): Promise<string[]> {
     const flow = flows.find((f) => f.name === i.flow)
     return flow !== undefined && critiqueDue(i, flow, findingsOf(sessions, i.id) !== undefined)
   })
-  if (due.length === 0) return []
+  if (due.length === 0) { if (((await read($, critiqueHeldAtom)) ?? []).length > 0) await update($, critiqueHeldAtom, () => []); return [] }
+  // Switched off: nothing runs, and each item is recorded as not critiqued (its sheet says so; it owes nothing for it).
+  if (!(await readSettings($)).critique.enabled) {
+    const at = await nowIso($)
+    await appendOwn($, (so) => due.map((i) => unreviewedEvent(i, at, currentTurn(so))))
+    await loadProjectSessions($)
+    signoffAfter($, due.map((i) => i.id))
+    return []
+  }
+  // The day's limit spent: nothing starts until a later day; the band says so. A critique under way runs to its end.
+  if (spentSince(sessions, await dayStart($)) >= CRITIQUE_DAILY) { await update($, critiqueHeldAtom, () => due.map((i) => i.id)); return [] }
+  if (((await read($, critiqueHeldAtom)) ?? []).length > 0) await update($, critiqueHeldAtom, () => [])
   const lenses = await lensesKept($)
   const out: string[] = []
   const briefed: string[] = []
@@ -103,9 +158,17 @@ export async function recordFindings($: EngineInterface, event: unknown): Promis
   if (e === undefined) return { result: `Nothing recorded: ${read_.errors.join('; ')}.` }
   await loadProjectSessions($)
   signoffAfter($, [e.item])
-  if (e.findings.length === 0) return { result: `Recorded: the lenses found nothing that holds for #${e.item}; its critique step is met.` }
+  // How many lenses ran, against what the size the model measured asks for: said back, never refused.
+  const runs = (((await read($, critiqueRunsAtom)) ?? {}) as Record<string, number>)[e.item] ?? 0
+  await update($, critiqueRunsAtom, (was) => Object.fromEntries(Object.entries((was ?? {}) as Record<string, number>).filter(([k]) => k !== e.item)) as unknown as GemworksJson)
+  const item = items.find((i) => i.id === e.item)
+  const total = item !== undefined ? lensesFor(await lensesKept($), item.flow).length : 0
+  const want = e.size !== undefined && item?.parent === undefined ? lensesForSize(e.size, total) : undefined
+  const runNote = runs === 0 ? ` No subagent described \`critique #${e.item} …\` ran, so its cost was not counted against the daily limit.`
+    : want !== undefined && (runs < want.least || runs > want.most) ? ` Size ${e.size} runs ${want.least === want.most ? want.least : `${want.least}–${want.most}`} of the ${total} lenses; ${runs} ran.` : ''
+  if (e.findings.length === 0) return { result: `Recorded: the lenses found nothing that holds for #${e.item}; its critique step is met.${runNote}` }
   const count = (s: string): number => e.findings.filter((f) => f.severity === s).length
-  return { result: `Recorded ${e.findings.length} findings for #${e.item} (must ${count('must')}, should ${count('should')}, taste ${count('taste')}); the person triages them on the board (the status band says how many wait).${read_.errors.length > 0 ? ` Left out: ${read_.errors.join('; ')}.` : ''}` }
+  return { result: `Recorded ${e.findings.length} findings for #${e.item} (must ${count('must')}, should ${count('should')}, taste ${count('taste')}); the person triages them on the board (the status band says how many wait).${read_.errors.length > 0 ? ` Left out: ${read_.errors.join('; ')}.` : ''}${runNote}` }
 }
 
 type Els = { Box: any; Text: any; Button: any; Svg?: any }

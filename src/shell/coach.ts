@@ -11,7 +11,7 @@
 import type { Cell, Judge, Progress } from "../core/progress.js";
 import type { MetStep, SessionSummary, SessionTurn, TurnMove } from "../core/session-log.js";
 import { processGaps } from "../core/audit.js";
-import { recommended, type Finding, type PendingTriage, type Verdict } from "../core/critique.js";
+import { recommended, type CritiqueSize, type Finding, type PendingTriage, type Verdict } from "../core/critique.js";
 import { isNew, type Practice } from "../core/practices.js";
 import type { LedgerCard, PracticeCount, Quote } from "../core/corrections.js";
 import type { Asked } from "../core/ask-tool.js";
@@ -104,6 +104,9 @@ export interface TriageView { folded: readonly string[]; groupsFolded: readonly 
 const SEVERITY: Record<Finding["severity"], string> = { must: "必须改", should: "建议改", taste: "品味之争" };
 const TONE: Record<Finding["severity"], "error" | "warning" | "dim"> = { must: "error", should: "warning", taste: "dim" };
 const SEVERITIES = ["must", "should", "taste"] as const;
+/** The words a finding can be given, in the order its cells stand: 收 / 不收 / 以后 / 已改. */
+const VERDICTS = ["take", "decline", "later", "fixed"] as const;
+const SIZE_WORDS: Record<CritiqueSize, string> = { small: "小档", medium: "中档", large: "大档" };
 /** The widest the lenses' column gets, in cells; longer lenses are cut. */
 const LENS_MAX = 14;
 
@@ -112,7 +115,7 @@ export const choiceOf = (view: TriageView, item: string, f: Finding): Verdict =>
 
 /**
  * A critique waiting on the person, as sketch A has it, unfolded unless the person folded it: a line under its item, its
- * findings by severity, each with 收 / 不收 / 以后 (the chosen one marked), and 确定 that gives every word at once;
+ * findings by severity, each with 收 / 不收 / 以后 / 已改 (the chosen one marked), and 确定 that gives every word at once;
  * folded, the line alone.
  */
 export function triageRows(x: PendingTriage, t: T, view: TriageView = { folded: [], groupsFolded: [], choices: {} }): BoardRow[] {
@@ -121,9 +124,11 @@ export function triageRows(x: PendingTriage, t: T, view: TriageView = { folded: 
   const recommendAll: Pressable = { key: `triage-${id}-all`, label: t("全按推荐"), primary: true, action: { op: "critique-pick", item: id, critique: x.critique.at, picks: x.left.map((f) => ({ finding: f.id, verdict: recommended(f) })) } };
   const open = !view.folded.includes(id);
   const fold: Pressable = { key: `triage-${id}-open`, label: open ? t("收起 ▴") : t("逐条看 ▾"), action: { op: "triage-open", item: id, open: !open } };
-  const head = { kind: "critique" as const, key: `triage-${id}`, text: t("会审挑出 {0} 条", x.left.length), counts };
+  // How big the model measured the item: it set how many lenses ran.
+  const size = x.critique.size !== undefined ? ` · ${t(SIZE_WORDS[x.critique.size])}` : "";
+  const head = { kind: "critique" as const, key: `triage-${id}`, text: `${t("会审挑出 {0} 条", x.left.length)}${size}`, counts };
   if (!open) return [{ ...head, actions: [fold, recommendAll], groups: [] }];
-  const labels = [t("收"), t("不收"), t("以后")];
+  const labels = [t("收"), t("不收"), t("以后"), t("已改")];
   const width = Math.max(...labels.map(cellWidth)) + 2;
   const lensWidth = Math.min(LENS_MAX, Math.max(...x.left.map((f) => cellWidth(f.lenses.join(" · ")))));
   const groups: TriageGroup[] = [];
@@ -142,13 +147,13 @@ export function triageRows(x: PendingTriage, t: T, view: TriageView = { folded: 
         return {
           key: `triage-${id}-${f.id}`, title: f.title, lenses: f.lenses.join(" · "), lensWidth,
           toggle: { key: `triage-${id}-${f.id}-detail`, label: f.title, action: { op: "triage-detail", item: id, finding: f.id, open: !opened } }, ...(detail !== undefined ? { detail } : {}),
-          options: (["take", "decline", "later"] as const).map((verdict, n) => ({ press: { key: `triage-${id}-${f.id}-${verdict}`, label: labels[n] as string, action: { op: "triage-choose", item: id, finding: f.id, verdict } }, on: on === verdict, width })),
+          options: VERDICTS.map((verdict, n) => ({ press: { key: `triage-${id}-${f.id}-${verdict}`, label: labels[n] as string, action: { op: "triage-choose", item: id, finding: f.id, verdict } }, on: on === verdict, width })),
         };
       }),
     });
   }
   const chosen = x.left.map((f) => ({ finding: f.id, verdict: choiceOf(view, id, f) }));
-  const tally = (["take", "decline", "later"] as const).map((v, n) => ({ word: labels[n] as string, n: chosen.filter((c) => c.verdict === v).length })).filter((c) => c.n > 0);
+  const tally = VERDICTS.map((v, n) => ({ word: labels[n] as string, n: chosen.filter((c) => c.verdict === v).length })).filter((c) => c.n > 0);
   const confirm: Pressable = { key: `triage-${id}-confirm`, label: t("确定：{0}", tally.map((c) => `${c.word} ${c.n}`).join(" · ")), primary: true, action: { op: "critique-pick", item: id, critique: x.critique.at, picks: chosen } };
   return [{ ...head, actions: [fold], groups, confirm }];
 }

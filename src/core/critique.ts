@@ -5,10 +5,11 @@
 // Pure: the hooks module calls the tool and records the event.
 import type { Lens } from "./lenses.js";
 import { progressOf } from "./progress.js";
-import type { SessionEvent, SessionSummary, TriagePick, Verdict } from "./session-log.js";
+import type { CritiqueSize, SessionEvent, SessionSummary, TriagePick, Verdict } from "./session-log.js";
 import type { CoachFlow, CoachState, ItemEvent, WorkItem } from "./work.js";
 
-export type { TriagePick, Verdict };
+export type { CritiqueSize, TriagePick, Verdict };
+export const SIZES: readonly CritiqueSize[] = ["small", "medium", "large"];
 
 /** How much a finding matters: must change, should change, a matter of taste. */
 export type Severity = "must" | "should" | "taste";
@@ -23,6 +24,7 @@ export interface Finding { id: string; severity: Severity; title: string; why: s
 
 export type FindingsEvent = Extract<SessionEvent, { t: "findings" }>;
 export type TriageEvent = Extract<SessionEvent, { t: "triage" }>;
+export type SpendEvent = Extract<SessionEvent, { t: "spend" }>;
 
 /** The step of a flow the critique is: its background step, if it has one. */
 export function critiqueStep(flow: CoachFlow): CoachState | undefined {
@@ -43,7 +45,7 @@ export function findingsOf(sessions: readonly SessionSummary[], item: string): F
  */
 export function critiqueDue(item: WorkItem, flow: CoachFlow, handedBack: boolean): boolean {
   const step = critiqueStep(flow);
-  if (step === undefined || handedBack || item.status === "dropped" || item.status === "held") return false;
+  if (step === undefined || handedBack || item.unreviewed === true || item.status === "dropped" || item.status === "held") return false;
   if (item.met.some((m) => m.step === step.id)) return false;
   const before = flow.states.slice(0, flow.states.indexOf(step)).filter((s) => !s.final && s.background !== true).at(-1);
   return before !== undefined && item.met.some((m) => m.step === before.id);
@@ -51,17 +53,64 @@ export function critiqueDue(item: WorkItem, flow: CoachFlow, handedBack: boolean
 
 const SEES: Record<Lens["sees"], string> = { work: "sees only the finished work, as its reader would", source: "may also read the sources, to check the work against them" };
 
+/** How a critique subagent's description begins, so gemworks can tell which item's critique its run belongs to. */
+export const AGENT_TAG = "critique #";
+
+/** The work item a subagent's description says its run critiques (`critique #<id> <lens>`); undefined for any other. */
+export function critiqueAgentItem(description: string): string | undefined {
+  return /^\s*critique #([A-Za-z0-9_-]+)/i.exec(description)?.[1];
+}
+
 /**
- * What the model is told once a work item's critique is due: the lenses, how to run them, how to hand the findings back.
- * `fixes`: for an item made from a finding of another's critique, that finding — its lenses look first at whether it is
- * gone (the re-check before it closes).
+ * What the model is told once a work item's critique is due: the lenses, most important first, how many to run for the
+ * item's size, how to run them, how to hand the findings back. `fixes`: for an item made from a finding of another's
+ * critique, that finding — every lens given looks first at whether it is gone (the re-check before it closes), whatever
+ * the size.
  */
 export function critiqueBrief(item: WorkItem, lenses: readonly Lens[], fixes?: { parent: string; finding: Finding }): string {
   const recheck = fixes !== undefined
     ? ` It was made from a finding of #${fixes.parent}'s critique: «${fixes.finding.title}» (${fixes.finding.why}${fixes.finding.where !== undefined ? `; at ${fixes.finding.where}` : ""}). Each lens first checks whether that finding is gone; if it is not, that is a finding again.`
     : "";
+  const sizing = fixes !== undefined || lenses.length === 1
+    ? ` Run every lens below.`
+    : ` First measure how big the item's results are; that sets how many lenses run, taken from the top of the list: small (at most 3 files and 200 lines changed, or a document of at most 1,500 characters) runs lens 1 only; large (more than 15 files or 1,000 lines) runs all ${lenses.length}; anything else is medium and runs the first ${Math.min(2, lenses.length)}–${Math.min(3, lenses.length)}.`;
   const listed = lenses.map((l, n) => `${n + 1}. ${l.name} (${SEES[l.sees]}${l.skill !== undefined ? `; use the ${l.skill} skill` : ""}${l.model !== undefined ? `; model ${l.model}` : ""}): ${l.checks}${l.severity !== undefined ? ` Severity: ${l.severity}` : ""}`).join(" ");
-  return `[gemworks] work item #${item.id} «${item.title}» has reached its critique step.${recheck} Without stopping the conversation or asking the person, dispatch one read-only background subagent per lens below. Give each only the item's results (the files, documents and pages it made) and its intent (its goal${item.goal !== "" ? `: «${item.goal}»` : ""}, and what the person asked for); none may edit a file, run the app or install anything. Each returns its findings, each with a severity (must, should or taste), a short title, where, why it is wrong, and how to fix it. When they are back, merge the duplicates across lenses, check each finding against the sources and drop the ones that do not hold, then call the gemworks \`findings\` tool once with item "${item.id}" and the merged findings, each naming the lenses that raised it. The lenses: ${listed}`;
+  return `[gemworks] work item #${item.id} «${item.title}» has reached its critique step.${recheck}${sizing} Without stopping the conversation or asking the person, dispatch one read-only background subagent per lens, its description starting \`${AGENT_TAG}${item.id}\` then the lens's name (gemworks counts what each costs against the project's daily limit by it). Give each only the item's results (the files, documents and pages it made) and its intent (its goal${item.goal !== "" ? `: «${item.goal}»` : ""}, and what the person asked for); none may edit a file, run the app or install anything. Each returns its findings, each with a severity (must, should or taste), a short title, where, why it is wrong, and how to fix it. When they are back, merge the duplicates across lenses, check each finding against the sources and drop the ones that do not hold, then call the gemworks \`findings\` tool once with item "${item.id}", the size you measured and the merged findings, each naming the lenses that raised it. The lenses: ${listed}`;
+}
+
+/** How many lenses a size runs, of `total` (docs/critique.zh.md §3.4): small one, medium two or three, large all. */
+export function lensesForSize(size: CritiqueSize, total: number): { least: number; most: number } {
+  if (size === "small") return { least: Math.min(1, total), most: Math.min(1, total) };
+  if (size === "large") return { least: total, most: total };
+  return { least: Math.min(2, total), most: Math.min(3, total) };
+}
+
+/** A project's critiques stop for the day once their subagents have cost this many tokens (weighed: spendOf). */
+export const CRITIQUE_DAILY = 1_000_000;
+
+/** A run's tokens weighed by what they cost: input, cache writes and output in full, cache reads a tenth. */
+export function spendOf(usage: { input_tokens?: number | null; output_tokens?: number | null; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null } | null | undefined): number {
+  if (usage == null) return 0;
+  const n = (v: number | null | undefined): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+  return Math.round(n(usage.input_tokens) + n(usage.cache_creation_input_tokens) + n(usage.output_tokens) + n(usage.cache_read_input_tokens) / 10);
+}
+
+/** What the project's critiques cost from `since` on (an ISO time: the start of the person's day), across every session. */
+export function spentSince(sessions: readonly SessionSummary[], since: string): number {
+  return sessions.flatMap((s) => s.spends ?? []).filter((e) => e.at >= since).reduce((n, e) => n + e.tokens, 0);
+}
+
+/** What the project's critiques cost a day, newest first, the `days` last: the day as `dayOf` names it. */
+export function spendByDay(sessions: readonly SessionSummary[], dayOf: (iso: string) => string, days = 7): { day: string; tokens: number; items: number }[] {
+  const by = new Map<string, { tokens: number; items: Set<string> }>();
+  for (const e of sessions.flatMap((s) => s.spends ?? [])) {
+    const d = dayOf(e.at);
+    const x = by.get(d) ?? { tokens: 0, items: new Set<string>() };
+    x.tokens += e.tokens;
+    x.items.add(e.item);
+    by.set(d, x);
+  }
+  return [...by.entries()].sort((a, b) => (a[0] < b[0] ? 1 : -1)).slice(0, days).map(([day, x]) => ({ day, tokens: x.tokens, items: x.items.size }));
 }
 
 /** The findings tool: the critique's findings handed back for a work item. */
@@ -72,6 +121,7 @@ export const FINDINGS_TOOL = {
     type: "object",
     properties: {
       item: { type: "string", description: "The work item, by its id." },
+      size: { type: "string", enum: ["small", "medium", "large"], description: "How big you measured the item's results, which set how many lenses ran." },
       findings: {
         type: "array",
         description: "The merged findings; an empty list when the lenses found nothing that holds.",
@@ -119,10 +169,11 @@ export function readFindings(args: unknown, items: readonly WorkItem[], flows: r
     if (severity === undefined || str(f["title"]) === "" || str(f["why"]) === "" || lenses.length === 0) { errors.push(`finding ${n + 1} needs a severity, a title, why and its lenses`); return; }
     findings.push({ id: `f${findings.length + 1}`, severity, title: str(f["title"]), why: str(f["why"]), ...(str(f["where"]) !== "" ? { where: str(f["where"]) } : {}), ...(str(f["fix"]) !== "" ? { fix: str(f["fix"]) } : {}), lenses });
   });
-  return { event: { t: "findings", turn, at, item: id, findings }, errors };
+  const size = SIZES.find((x) => x === a["size"]);
+  return { event: { t: "findings", turn, at, item: id, findings, ...(size !== undefined ? { size } : {}) }, errors };
 }
 
-/** What gemworks recommends for a finding: must and should are taken, a matter of taste left for later. */
+/** What gemworks recommends for a finding: must and should are taken, a matter of taste left for later (fixed is the person's alone). */
 export function recommended(f: Pick<Finding, "severity">): Verdict {
   return f.severity === "taste" ? "later" : "take";
 }
@@ -150,6 +201,19 @@ export function critiqueMet(item: WorkItem, flow: CoachFlow, at: string, turn: n
   return {
     t: "item", turn, at, id: item.id, flow: item.flow, title: item.title, state: p.here ?? end, needs: item.needs, goal: item.goal, status: item.status, met,
     ...(item.next !== "" ? { next: item.next } : {}), ...(item.parent !== undefined ? { parent: item.parent } : {}), ...(item.finding !== undefined ? { finding: item.finding } : {}),
+    ...(item.unreviewed === true ? { unreviewed: true } : {}),
+  };
+}
+
+/**
+ * The item with its critique not run because the background critique is switched off: where it stands is unchanged, and
+ * the record says so — its sheet reads 关着没审, the audit owes nothing for it, and switching the critique back on does
+ * not go back over it.
+ */
+export function unreviewedEvent(item: WorkItem, at: string, turn: number): ItemEvent {
+  return {
+    t: "item", turn, at, id: item.id, flow: item.flow, title: item.title, state: item.state, needs: item.needs, goal: item.goal, status: item.status, met: item.met,
+    ...(item.next !== "" ? { next: item.next } : {}), ...(item.parent !== undefined ? { parent: item.parent } : {}), ...(item.finding !== undefined ? { finding: item.finding } : {}), unreviewed: true,
   };
 }
 
@@ -166,7 +230,8 @@ export function triageEvents(item: WorkItem, flow: CoachFlow, critique: Findings
   for (const p of picks) {
     const f = critique.findings.find((x) => x.id === p.finding);
     if (f === undefined || before.has(f.id) || made.some((m) => m.finding === f.id)) continue;
-    if (p.verdict === "decline" || first === undefined) { made.push({ finding: f.id, verdict: p.verdict }); continue; }
+    // Declined, or fixed already: nothing to make of it.
+    if (p.verdict === "decline" || p.verdict === "fixed" || first === undefined) { made.push({ finding: f.id, verdict: p.verdict }); continue; }
     const child = newId(children.length);
     children.push({ t: "item", turn, at, id: child, flow: item.flow, title: f.title, state: first.id, needs: "", goal: f.fix ?? f.title, status: p.verdict === "later" ? "held" : "open", met: [], ...(f.fix !== undefined ? { next: f.fix } : {}), parent: item.id, finding: f.id });
     made.push({ finding: f.id, verdict: p.verdict, child });

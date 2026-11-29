@@ -32,7 +32,7 @@ export interface CoachFlow { name: string; title: string; states: CoachState[]; 
 export type ItemEvent = Extract<SessionEvent, { t: "item" }>;
 
 /** A work item as it stands: the newest event of its id, from whichever session reported it; `met` the steps met, `next` what the model will do next. */
-export interface WorkItem { id: string; flow: string; title: string; state: string; needs: string; goal: string; status: ItemStatus; at: string; session: string; met: MetStep[]; next: string; parent?: string; finding?: string }
+export interface WorkItem { id: string; flow: string; title: string; state: string; needs: string; goal: string; status: ItemStatus; at: string; session: string; met: MetStep[]; next: string; parent?: string; finding?: string; unreviewed?: true }
 
 /** Where the board looks when a work item's arrow is pressed: its flow first, the item marked. */
 export interface CoachFocus { flow: string; id: string }
@@ -117,13 +117,15 @@ export function workItemsOf(sessions: readonly SessionSummary[], flows: readonly
       const was = by.get(e.id);
       if (was !== undefined && was.at >= e.at) {
         // An older event read after: what it says the item was made from still holds.
-        if (was.parent === undefined && e.parent !== undefined) by.set(e.id, { ...was, parent: e.parent, ...(e.finding !== undefined ? { finding: e.finding } : {}) });
+        if (was.parent === undefined && e.parent !== undefined) by.set(e.id, { ...(by.get(e.id) as WorkItem), parent: e.parent, ...(e.finding !== undefined ? { finding: e.finding } : {}) });
+        // So does its critique having come due while the critique was off.
+        if (was.unreviewed === undefined && e.unreviewed === true) by.set(e.id, { ...(by.get(e.id) as WorkItem), unreviewed: true });
         continue;
       }
       const met = metOf(e, flows.find((f) => f.name === e.flow));
       // Made from a finding: an older event of the id says so when the newest does not (the work tool's report).
-      const parent = e.parent ?? was?.parent, finding = e.finding ?? was?.finding;
-      by.set(e.id, { id: e.id, flow: e.flow, title: e.title, state: e.state, needs: e.needs, goal: e.goal, status: e.status, at: e.at, session: s.id, met, next: e.next ?? "", ...(parent !== undefined ? { parent } : {}), ...(finding !== undefined ? { finding } : {}) });
+      const parent = e.parent ?? was?.parent, finding = e.finding ?? was?.finding, unreviewed = e.unreviewed === true || was?.unreviewed === true;
+      by.set(e.id, { id: e.id, flow: e.flow, title: e.title, state: e.state, needs: e.needs, goal: e.goal, status: e.status, at: e.at, session: s.id, met, next: e.next ?? "", ...(parent !== undefined ? { parent } : {}), ...(finding !== undefined ? { finding } : {}), ...(unreviewed ? { unreviewed: true as const } : {}) });
     }
   }
   return [...by.values()].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
@@ -247,7 +249,7 @@ export function workEvents(args: Record<string, unknown>, flows: readonly CoachF
     events.push({
       t: "item", turn, at, id: was?.id ?? newId(n), flow: flow.name, title, state: p.here ?? finalOf(flow),
       needs: typeof x["needs"] === "string" ? x["needs"].trim() : was?.needs ?? "", goal: typeof x["goal"] === "string" ? x["goal"].trim() : was?.goal ?? "", status,
-      met, ...(next !== "" ? { next } : {}),
+      met, ...(next !== "" ? { next } : {}), ...(was?.unreviewed === true && was.flow === flow.name ? { unreviewed: true } : {}),
     });
   });
   return { events, errors };

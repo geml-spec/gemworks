@@ -9,7 +9,7 @@ import { dirname, join } from "node:path";
 import { readArtifactRows, recordBytes } from "./artifacts.js";
 import { boardLang } from "./board.js";
 import { signoffPage, type SignoffCommit } from "../core/signoff-page.js";
-import type { SessionEvent, TriagePick } from "../core/session-log.js";
+import type { CritiqueSize, SessionEvent, TriagePick } from "../core/session-log.js";
 import { journalBaseOf } from "../host-git.js";
 import { flowsIn } from "../shell/coach.js";
 import { wordsFor, type Lang } from "../shell/text.js";
@@ -27,14 +27,14 @@ const clock = (iso: string): string => { const d = local(iso); return d === unde
 const day = (iso: string): string => { const d = local(iso); return d === undefined ? "" : `${d.getFullYear()}-${clock(iso)}`; };
 
 /** The newest critique handed back for the item, in any session, and the person's word on its findings; none yet, undefined. */
-function critiqueIn(logs: readonly SessionEvent[][], id: string): { findings: Extract<SessionEvent, { t: "findings" }>["findings"]; picks: Map<string, TriagePick> } | undefined {
+function critiqueIn(logs: readonly SessionEvent[][], id: string): { findings: Extract<SessionEvent, { t: "findings" }>["findings"]; picks: Map<string, TriagePick>; size?: CritiqueSize } | undefined {
   let newest: Extract<SessionEvent, { t: "findings" }> | undefined;
   for (const events of logs) for (const e of events) if (e.t === "findings" && e.item === id && (newest === undefined || e.at > newest.at)) newest = e;
   if (newest === undefined) return undefined;
   const triages = logs.flat().flatMap((e) => (e.t === "triage" && e.item === id && e.critique === newest.at ? [e] : [])).sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
   const picks = new Map<string, TriagePick>();
   for (const e of triages) for (const p of e.picks) picks.set(p.finding, p);
-  return { findings: newest.findings, picks };
+  return { findings: newest.findings, picks, ...(newest.size !== undefined ? { size: newest.size } : {}) };
 }
 
 /** The item's events across every session, and the commits each session made in the turns it worked on the item. */

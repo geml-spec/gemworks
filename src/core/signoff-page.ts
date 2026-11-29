@@ -10,8 +10,8 @@ import { artifactsOfItem } from "./artifacts.js";
 import { literal, SAY_ZH, type Say } from "./board-page.js";
 import type { Judge } from "./progress.js";
 import { processGaps, type GapKind } from "./audit.js";
-import type { FindingRecord, MetStep, TriagePick } from "./session-log.js";
-import { itemProgress, type CoachFlow, type WorkItem } from "./work.js";
+import type { CritiqueSize, FindingRecord, MetStep, TriagePick } from "./session-log.js";
+import { itemProgress, type CoachFlow, type CoachState, type WorkItem } from "./work.js";
 
 /** A commit made in the turns that worked on the item. */
 export interface SignoffCommit { sha: string; subject: string; at: string }
@@ -34,9 +34,13 @@ export interface SignoffInput {
   self?: string;
   /** The item's critique handed back (core/critique.ts), when it has been. */
   findings?: readonly FindingRecord[];
-  /** The person's word on those findings, by finding id: taken, declined, later (core/critique.ts picksOf). */
+  /** The person's word on those findings, by finding id: taken, declined, later, fixed (core/critique.ts picksOf). */
   picks?: ReadonlyMap<string, TriagePick>;
+  /** How big the critique measured the item, which set how many lenses ran. */
+  size?: CritiqueSize;
 }
+
+const SIZE_WORDS: Record<CritiqueSize, string> = { small: "小档", medium: "中档", large: "大档" };
 
 const SEVERITY_WORDS: Record<FindingRecord["severity"], string> = { must: "必须改", should: "建议改", taste: "品味之争" };
 
@@ -44,7 +48,7 @@ const SEVERITY_WORDS: Record<FindingRecord["severity"], string> = { must: "必�
 function pickWords(p: TriagePick | undefined, t: Say): string {
   if (p === undefined) return t("待你挑");
   const child = p.child !== undefined ? ` → #${p.child}` : "";
-  return p.verdict === "take" ? `${t("收")}${child}` : p.verdict === "later" ? `${t("以后")}${child}` : t("不收（你放过的）");
+  return p.verdict === "take" ? `${t("收")}${child}` : p.verdict === "later" ? `${t("以后")}${child}` : p.verdict === "fixed" ? t("已改") : t("不收（你放过的）");
 }
 
 const JUDGE_WORDS: Record<Judge, string> = { fact: "事实", you: "你判", model: "模型判" };
@@ -107,8 +111,11 @@ export function signoffPage(i: SignoffInput): string {
   ];
   const gaps = processGaps(item, flow);
   const passed = steps.filter((s) => item.met.some((m) => m.step === s.id)).length;
+  // A critique switched off is not a step owed: the sheet says it was not run, and counts the rest.
+  const off = (s: CoachState): boolean => s.background === true && item.unreviewed === true && !item.met.some((m) => m.step === s.id);
+  const counted = steps.filter((s) => !off(s)).length;
   const verdict = done
-    ? gaps.length === 0 && passed === steps.length ? t("已完成：{0} 步都过了。", passed) : t("已完成：{0} 步里过了 {1} 步，有 {2} 处差距，见下。", steps.length, passed, gaps.length)
+    ? gaps.length === 0 && passed === counted ? t("已完成：{0} 步都过了。", passed) : t("已完成：{0} 步里过了 {1} 步，有 {2} 处差距，见下。", steps.length, passed, gaps.length)
     : item.status === "dropped" ? t("已放下。")
       : t("{0}：停在「{1}」。", status, literal(here?.title ?? item.state));
   out.push(`${verdict}${item.needs !== "" ? t("还记着：{0}", literal(item.needs)) : ""}`);
@@ -122,8 +129,10 @@ export function signoffPage(i: SignoffInput): string {
     }
   }
   // The critique handed back: each finding, and the person's word on it — 待你挑 until they gave it.
+  if (i.findings === undefined && item.unreviewed === true) out.push("", `# ${t("会审")} {#critique}`, "", t("后台会审关着，这一项没审。"));
   if (i.findings !== undefined) {
     out.push("", `# ${t("会审")} {#critique}`, "");
+    if (i.size !== undefined) out.push(t("大小：{0}。", t(SIZE_WORDS[i.size])), "");
     if (i.findings.length === 0) out.push(t("各视角没挑出站得住的问题。"));
     else {
       out.push("=== table {#critique-table}", `| ${t("严重程度")} | ${t("问题")} | ${t("为什么")} | ${t("视角")} | ${t("处理")} |`, "|---|---|---|---|---|");
@@ -140,7 +149,7 @@ export function signoffPage(i: SignoffInput): string {
   for (const s of steps) {
     const m = item.met.find((x) => x.step === s.id);
     const cell = p.cells.find((c) => c.id === s.id)?.cell;
-    const why = m !== undefined ? grounds(m, s.judge, t, i.clock) : cell === "skipped" ? t("跳过了") : t("还没过");
+    const why = m !== undefined ? grounds(m, s.judge, t, i.clock) : off(s) ? t("会审关着，没审") : cell === "skipped" ? t("跳过了") : t("还没过");
     out.push(`| ${literal(s.title)} | ${t(JUDGE_WORDS[s.judge])} | ${why} | ${m !== undefined ? i.clock(m.at) : ""} |`);
   }
   out.push("===", "", `# ${t("产物")} {#made}`, "");
