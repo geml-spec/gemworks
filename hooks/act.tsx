@@ -8,7 +8,7 @@ import type { BoardAction } from '../dist/shell/actions.js'
 import { picksText } from '../dist/shell/attention.js'
 import { currentTurn, isDeferral } from '../dist/core/session-log.js'
 import { linkKey } from '../dist/core/corrections.js'
-import { closeEvent, holdEvent, pressEvent, readCoachFlow } from '../dist/shell/coach.js'
+import { ANYWHERE_FOLDED, closeEvent, holdEvent, pressEvent, readCoachFlow } from '../dist/shell/coach.js'
 import { triageEvents } from '../dist/core/critique.js'
 import type { GoneOn } from '../dist/shell/coach.js'
 import { newPractices } from '../dist/core/practices.js'
@@ -186,8 +186,8 @@ export async function act($: EngineInterface, action: BoardAction, surface?: str
       const first = (await workItems($)).filter((i) => i.status === 'open').sort((a, b) => (a.at < b.at ? 1 : -1))[0]?.flow
       const was = now ?? (first !== undefined ? [first] : [])
       await update($, manualExpandedAtom, () => [...was.filter((f) => f !== action.flow), ...(action.open ? [action.flow] : [])])
-      // The practices for every time open on their first page.
-      if (action.flow === '*') await update($, manualAnywhereAtom, () => 0)
+      // The practices for every flow open again on their first page.
+      if (action.flow === ANYWHERE_FOLDED && !action.open) await update($, manualAnywhereAtom, () => 0)
       return
     }
     case 'manual-anywhere': await update($, manualAnywhereAtom, () => Math.max(0, action.from)); return

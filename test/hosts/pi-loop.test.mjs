@@ -71,7 +71,7 @@ test("on a session with no workflow: the tools record, the run's system prompt c
   assert.match(band[0], /^gemworks · #\S+ 看板 · 新功能 · 样稿  \/gemworks 看板$/);
   assert.match(band[1], /^等你：样稿：你看过说行　在对话里说「行」或「要改」/);
   const board = boardLines(data);
-  assert.ok(board.some((l) => /^ {4}新功能：\[样稿\] → 实现 → 验证 → 你确认$/.test(l)));
+  assert.ok(board.some((l) => /^ {4}新功能：\[样稿\] → 实现 → 验证 → 评论 → 你确认$/.test(l)));
   // No UI: the board is said in a notice.
   await w.commands.get("gemworks").handler("", w.ctx);
   assert.match(w.notices().at(-1).message, /^Gemworks 看板/);
@@ -134,7 +134,7 @@ test("the band and the board from the record: met steps ticked, what comes next,
   assert.equal(band.at(-1), "这一步：先写测试再实现");
   const board = boardLines(d);
   assert.ok(board.some((l) => /^ {2}提议 q\S+：feature 加一步「评审样稿」/.test(l)), "a proposal waits under its label");
-  assert.ok(board.includes("    新功能：样稿 ✓ → [实现] → 验证 → 你确认"));
+  assert.ok(board.includes("    新功能：样稿 ✓ → [实现] → 验证 → 评论 → 你确认"));
   assert.ok(board.includes("    接下来：写实现"));
   assert.ok(board.includes("    做法 1：先写测试再实现"));
   assert.ok(board.some((l) => /^ {2}#\S+ 放着（暂缓）$/.test(l)));
@@ -142,7 +142,7 @@ test("the band and the board from the record: met steps ticked, what comes next,
   const held = board.findIndex((l) => l.includes("放着（暂缓）"));
   const heldLines = board.slice(held + 1, board.findIndex((l, i) => i > held && /^ {2}#/.test(l)));
   assert.ok(heldLines.length > 0 && !heldLines.some((l) => l.startsWith("    做法")), "a held item shows no practices");
-  assert.deepEqual(board.slice(board.indexOf("别的会话的决定")), ["别的会话的决定", board.at(-1)]);
+  assert.deepEqual(board.slice(board.indexOf("其他会话的决定")), ["其他会话的决定", board.at(-1)]);
   assert.match(board.at(-1), /^ {2}模型记：合并前先跑三平台 CI（Codex，\d\d:\d\d）$/);
 });
 

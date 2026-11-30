@@ -418,7 +418,7 @@ test("the flow tab draws the ledger's cards on top, each with what to do, and ea
   assert.deepEqual(rows[0].detail, ["10-30「示例一」「示例二」", "已有替代做法（10-30）：示例做法乙"]);
   assert.deepEqual(rows[0].actions.map((b) => [b.label, b.primary === true, b.action.op]), [["删除", true, "practice-delete"], ["保留", false, "ledger-dismiss"]]);
   assert.equal(rows[1].detail.at(-1), "现有做法仅限「样稿」");
-  assert.deepEqual(rows[1].actions.map((b) => [b.label, b.action]), [["设为通用做法", { op: "practice-everywhere", id: "pMock" }], ["忽略", { op: "ledger-dismiss", key: "repeat:t1", n: 5 }]]);
+  assert.deepEqual(rows[1].actions.map((b) => [b.label, b.action]), [["设为通用化做法", { op: "practice-everywhere", id: "pMock" }], ["忽略", { op: "ledger-dismiss", key: "repeat:t1", n: 5 }]]);
   assert.deepEqual(rows[2].actions[0].action, { op: "practice-from-theme", theme: "t2", rule: "改完先跑测试", flow: "bugfix", step: "reproduce", why: "重复纠正 3 次" });
   const item = { id: "a1", flow: "feature", title: "示例工作项", state: "mockup", needs: "", goal: "", status: "open", at: "2026-10-30T05:00:00Z", session: "s1", met: [], next: "" };
   const manual = manualRows([item], flows, [p], t, { focus: null, expanded: ["feature"], ledger: { cards: cards.slice(1, 2), counts: { pMock: { before: 2, after: 0 } } } });

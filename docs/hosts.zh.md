@@ -139,7 +139,7 @@ npm run test:claude   # 构建，再 claude plugin validate + claude plugin test
   结果后面。
 - 模型走标了 `approval` 的转换会被拒，与 Claude Code 上一样。
 
-**一页 GEML 看板。** 没有自己面板的宿主拿到项目主检出里的 `.geml/board.geml`：等你定的事、
+**一页 GEML 看板。** 没有自己面板的宿主拿到项目主检出里的 `.geml/board.geml`：待你决定的事、
 工作项、产物、流程，还有别的会话定下的事。模型每次用这些工具记下东西都会重写它（Codex 和
 Antigravity 上每条提示词、每轮结束时也重写），每个会话打开一次：会话开始时有进行中的
 工作项就打开，否则在第一次记下东西时打开；`GEMWORKS_OPEN_BOARD=0` 只写不打开。语言按

@@ -37,8 +37,8 @@ test("the outward actions a shell command makes, through launchers, chains, shel
     ["npm publish --access public", "Bash(npm publish*) 发包"],
     ["yarn npm publish", "Bash(yarn npm publish*) 发包"],
     ["docker push ghcr.io/o/i:1", "Bash(docker push*) 推镜像"],
-    ["curl -X POST https://example.com/hook", "Bash(curl*) 往外发数据"],
-    ["curl --data-binary @body.json https://example.com", "Bash(curl*) 往外发数据"],
+    ["curl -X POST https://example.com/hook", "Bash(curl*) 向外发送数据"],
+    ["curl --data-binary @body.json https://example.com", "Bash(curl*) 向外发送数据"],
     ["npx wrangler deploy", "Bash(wrangler deploy*) 部署"],
     ["terraform apply -auto-approve", "Bash(terraform apply*) 部署"],
     ["ssh build-box 'ls'", "Bash(ssh*) 远程登录"],
@@ -65,7 +65,7 @@ test("an MCP tool is outward when it writes somewhere else: a word in its name s
   assert.deepEqual(outwardOf("mcp__lark-mcp__im_v1_message_create", {}, SHELLS), [{ key: "mcp__lark-mcp__im_v1_message_create", keys: ["mcp__lark-mcp__im_v1_message_create"], what: "MCP 写操作" }]);
 });
 
-test("a row that allows a key in every state lets the action through: the key 以后都放行 wrote, or one written by hand", () => {
+test("a row that allows a key in every state lets the action through: the key 始终放行 wrote, or one written by hand", () => {
   const [push] = outwardOf("Bash", { command: "rtk git push origin main" }, SHELLS);
   assert.equal(allowedOutward(["Bash(git push*)"], push), true);
   assert.equal(allowedOutward(["Bash(git push origin main)"], push), true, "a row for exactly this command");
@@ -80,18 +80,18 @@ test("the question: what kind, the call cut short, three answers; only the two t
   const zh = wordsFor("zh");
   const found = outwardOf("Bash", { command: "git push origin main && npm publish" }, SHELLS);
   const q = outwardQuestion(found, "git push origin main && npm publish", zh);
-  assert.deepEqual(q, { question: "gemworks：推到远端、发包：git push origin main && npm publish，放行吗？", options: ["这次放行", "以后都放行", "不放行"], header: "对外动作" });
+  assert.deepEqual(q, { question: "gemworks：推到远端、发包：git push origin main && npm publish，放行吗？", options: ["本次放行", "始终放行", "拒绝"], header: "对外动作" });
   assert.match(outwardQuestion(found, `git push ${"x".repeat(200)}`, zh).question, /x…，放行吗？$/, "a long call cut at 80 characters");
-  assert.deepEqual(outwardAnswer("这次放行", found, zh), { kind: "pass" });
-  assert.deepEqual(outwardAnswer("以后都放行", found, zh), { kind: "allow", keys: ["Bash(git push*)", "Bash(npm publish*)"] });
-  for (const other of ["不放行", undefined, "User dismissed the question", "先别推"]) assert.equal(outwardAnswer(other, found, zh).kind, "hold", String(other));
+  assert.deepEqual(outwardAnswer("本次放行", found, zh), { kind: "pass" });
+  assert.deepEqual(outwardAnswer("始终放行", found, zh), { kind: "allow", keys: ["Bash(git push*)", "Bash(npm publish*)"] });
+  for (const other of ["拒绝", undefined, "User dismissed the question", "先别推"]) assert.equal(outwardAnswer(other, found, zh).kind, "hold", String(other));
   assert.match(outwardAnswer(undefined, found, zh).reason, /did not let this outward action through \(Bash\(git push\*\), Bash\(npm publish\*\)\): ask them/);
   const en = wordsFor("en");
-  assert.deepEqual(outwardQuestion(found.slice(0, 1), "git push", en), { question: "gemworks: push to a remote: git push. Let it run?", options: ["Run it this time", "Always run it", "Don't run it"], header: "Outward" });
+  assert.deepEqual(outwardQuestion(found.slice(0, 1), "git push", en), { question: "gemworks: push to a remote: git push. Let it run?", options: ["Run it this time", "Always run it", "Deny"], header: "Outward" });
   assert.deepEqual(outwardAnswer("Always run it", found.slice(0, 1), en), { kind: "allow", keys: ["Bash(git push*)"] });
 });
 
-test("the project dictionary: 以后都放行 writes a row allowing the key everywhere, 删除 takes it out, what a person wrote stays; the bridge answers the same", () => {
+test("the project dictionary: 始终放行 writes a row allowing the key everywhere, 删除 takes it out, what a person wrote stays; the bridge answers the same", () => {
   const root = gitRepo();
   const path = projectDictionaryPath(root);
   // The main working tree's, compared by its end: macOS reads the temp folder through /private, Windows by a short name.

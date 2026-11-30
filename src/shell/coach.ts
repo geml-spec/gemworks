@@ -121,14 +121,14 @@ export const choiceOf = (view: TriageView, item: string, f: Finding): Verdict =>
 export function triageRows(x: PendingTriage, t: T, view: TriageView = { folded: [], groupsFolded: [], choices: {} }): BoardRow[] {
   const id = x.item.id;
   const counts = SEVERITIES.map((sev) => ({ word: t(SEVERITY[sev]), n: x.left.filter((f) => f.severity === sev).length, tone: TONE[sev] })).filter((c) => c.n > 0);
-  const recommendAll: Pressable = { key: `triage-${id}-all`, label: t("全按推荐"), primary: true, action: { op: "critique-pick", item: id, critique: x.critique.at, picks: x.left.map((f) => ({ finding: f.id, verdict: recommended(f) })) } };
+  const recommendAll: Pressable = { key: `triage-${id}-all`, label: t("全部采用推荐"), primary: true, action: { op: "critique-pick", item: id, critique: x.critique.at, picks: x.left.map((f) => ({ finding: f.id, verdict: recommended(f) })) } };
   const open = !view.folded.includes(id);
-  const fold: Pressable = { key: `triage-${id}-open`, label: open ? t("收起 ▴") : t("逐条看 ▾"), action: { op: "triage-open", item: id, open: !open } };
+  const fold: Pressable = { key: `triage-${id}-open`, label: open ? t("收起 ▴") : t("逐条查看 ▾"), action: { op: "triage-open", item: id, open: !open } };
   // How big the model measured the item: it set how many lenses ran.
   const size = x.critique.size !== undefined ? ` · ${t(SIZE_WORDS[x.critique.size])}` : "";
-  const head = { kind: "critique" as const, key: `triage-${id}`, text: `${t("会审挑出 {0} 条", x.left.length)}${size}`, counts };
+  const head = { kind: "critique" as const, key: `triage-${id}`, text: `${t("评论提出 {0} 条", x.left.length)}${size}`, counts };
   if (!open) return [{ ...head, actions: [fold, recommendAll], groups: [] }];
-  const labels = [t("收"), t("不收"), t("以后"), t("已改")];
+  const labels = [t("采纳"), t("不采纳"), t("以后"), t("已改")];
   const width = Math.max(...labels.map(cellWidth)) + 2;
   const lensWidth = Math.min(LENS_MAX, Math.max(...x.left.map((f) => cellWidth(f.lenses.join(" · ")))));
   const groups: TriageGroup[] = [];
@@ -192,7 +192,7 @@ export interface Doing { id: string; next: string; at: string }
  * item was reported again (its record changed): what it says next is for after this turn.
  */
 export function doingNote(i: WorkItem, doing: Doing | null | undefined, t: T): string | undefined {
-  return doing != null && doing.id === i.id && doing.next === i.next && doing.at === i.at ? t("我在做：{0}", i.next) : undefined;
+  return doing != null && doing.id === i.id && doing.next === i.next && doing.at === i.at ? t("进行中：{0}", i.next) : undefined;
 }
 
 /**
@@ -208,9 +208,9 @@ export function workRows(items: readonly WorkItem[], flows: readonly CoachFlow[]
   const triaged = new Set((o.triage ?? []).map((x) => x.item.id));
   const shown = items.filter((i) => i.status === "open" || i.status === "held" || (i.status === "done" && triaged.has(i.id)));
   const loose = asks.filter((q) => q.item === undefined || !shown.some((i) => i.id === q.item));
-  const rows: BoardRow[] = loose.length > 0 ? [{ kind: "section", key: "asks", text: t("等你定"), count: loose.length }, ...loose.map((q) => askCard(q, asks.indexOf(q), t))] : [];
+  const rows: BoardRow[] = loose.length > 0 ? [{ kind: "section", key: "asks", text: t("待你决定"), count: loose.length }, ...loose.map((q) => askCard(q, asks.indexOf(q), t))] : [];
   const placed = shown.map((i) => place(i, flows, o));
-  const heading: Record<WorkGroup, string> = { you: t("等你"), me: t("我来"), wait: t("等结果"), held: t("已暂缓") };
+  const heading: Record<WorkGroup, string> = { you: t("待你处理"), me: t("我来"), wait: t("等结果"), held: t("已暂缓") };
   for (const group of ["you", "me", "wait", "held"] as const) {
     const all = placed.filter((x) => x.group === group);
     if (all.length === 0) continue;
@@ -250,7 +250,7 @@ function itemRows({ i, flow, p, group }: Placed, flows: readonly CoachFlow[], as
       const here = flow?.states.find((s) => s.id === p?.here);
       const elsewhere = o.own !== undefined && i.session !== o.own;
       const actions: Pressable[] = [];
-      let detail = i.needs !== "" ? t("还差：{0}", i.needs) : here !== undefined && here.need !== "" ? t("还差：{0}", here.need) : "";
+      let detail = i.needs !== "" ? t("还需：{0}", i.needs) : here !== undefined && here.need !== "" ? t("还需：{0}", here.need) : "";
       const triage = (o.triage ?? []).find((x) => x.item.id === i.id);
       // Closed with findings waiting: what it needed is behind it; the line under it says what waits.
       if (triage !== undefined && i.status === "done") detail = "";
@@ -265,19 +265,19 @@ function itemRows({ i, flow, p, group }: Placed, flows: readonly CoachFlow[], as
       } else if (group === "me") {
         // Another session's item, that session silent for a day: it will not move by itself, which the row says.
         const quiet = elsewhere && o.now !== undefined && (o.sessions ?? []).some((s) => s.id === i.session && Date.parse(o.now as string) - Date.parse(s.last) > QUIET_MS);
-        const where = quiet ? t("在别的会话里（已结束）") : t("在别的会话里");
+        const where = quiet ? t("在其他会话中（已结束）") : t("在其他会话中");
         if (i.next !== "") {
           // Pressed already, or the turn running is on it: what became of it, not the button again.
           const pressed = goneOnNote(i, o.gone, t) ?? doingNote(i, o.doing, t);
-          detail = pressed ?? t("接下来我去：{0}", i.next);
+          detail = pressed ?? t("下一步：{0}", i.next);
           if (elsewhere) detail = `${detail} · ${where}`;
-          else if (pressed === undefined) actions.push({ key: `work-go-on-${i.id}`, label: t("好，做吧"), primary: true, action: { op: "work-go-on", id: i.id, next: i.next, at: i.at } });
+          else if (pressed === undefined) actions.push({ key: `work-go-on-${i.id}`, label: t("开始执行"), primary: true, action: { op: "work-go-on", id: i.id, next: i.next, at: i.at } });
         } else if (elsewhere) detail = detail !== "" ? `${detail} · ${where}` : where;
         // Another session's item is taken over here, and 好，做吧 offered on it then; any is closed by the person's word.
         if (elsewhere) actions.push({ key: `work-take-${i.id}`, label: t("转到本会话"), primary: true, action: { op: "work-take", id: i.id } });
         actions.push(
           { key: `work-done-${i.id}`, label: t("标为完成"), action: { op: "work-close", id: i.id, status: "done" } },
-          { key: `work-hold-${i.id}`, label: t("暂缓处理"), action: { op: "work-hold", id: i.id, held: true } },
+          { key: `work-hold-${i.id}`, label: t("暂缓"), action: { op: "work-hold", id: i.id, held: true } },
         );
       }
       const cells = flow !== undefined && p !== undefined ? p.cells.map((c) => ({ title: (flow.states.find((s) => s.id === c.id) as CoachState).title, cell: c.cell })) : [];
@@ -295,12 +295,12 @@ function itemRows({ i, flow, p, group }: Placed, flows: readonly CoachFlow[], as
         const shownNow = history.slice(-HISTORY_SHOWN);
         if (history.length > shownNow.length) rows.push({ kind: "text", text: t("…再往前 {0} 条", history.length - shownNow.length), tone: "dim" });
         for (const h of shownNow) rows.push({ kind: "text", text: `${hhmm(h.at)}  ${h.text}`, tone: "dim" });
-        if (history.length === 0) rows.push({ kind: "text", text: t("还没有经过"), tone: "dim" });
+        if (history.length === 0) rows.push({ kind: "text", text: t("尚未经过"), tone: "dim" });
         if (i.goal !== "") rows.push({ kind: "text", text: t("最后：{0}", i.goal), tone: "dim" });
         // 放下 under the unfolded row, not on the folded one: given up, it is counted under 放下.
         rows.push({ kind: "buttons", items: [
-          { key: `work-prompts-${i.id}`, label: t("看这件的提示词"), action: { op: "session-item", id: i.id } }, go,
-          ...(group !== "held" ? [{ key: `work-drop-${i.id}`, label: t("放下"), action: { op: "work-close" as const, id: i.id, status: "dropped" as const } }] : []),
+          { key: `work-prompts-${i.id}`, label: t("查看此项提示词"), action: { op: "session-item", id: i.id } }, go,
+          ...(group !== "held" ? [{ key: `work-drop-${i.id}`, label: t("放弃"), action: { op: "work-close" as const, id: i.id, status: "dropped" as const } }] : []),
         ] });
       }
     }
@@ -318,7 +318,7 @@ function metWords(m: MetStep, title: string, t: T): string {
 /** A move of a work item in words: the steps met, else where it went (a way back), else how it ended or was put aside. */
 function moveWords(mv: TurnMove, flows: readonly CoachFlow[], t: T): string {
   if (mv.status === "held") return t("已暂缓");
-  if (mv.status === "dropped") return t("放下");
+  if (mv.status === "dropped") return t("放弃");
   if (mv.met.length > 0) return mv.met.map((m) => metWords(m, stepTitle(flows, mv.flow, m.step), t)).join(" ");
   return mv.status === "done" ? t("完成") : t("到「{0}」", stepTitle(flows, mv.flow, mv.state));
 }
@@ -329,7 +329,7 @@ export function turnWords(turn: SessionTurn, flows: readonly CoachFlow[], learne
   return [
     ...(turn.moved ?? []).map((mv) => `→ ${mv.title} ${moveWords(mv, flows, t)}`),
     ...turn.decisions.map((d) => decidedWords(turn, d, t)),
-    ...learned.map((x) => t("新学到：{0}", x.text)),
+    ...learned.map((x) => t("新增：{0}", x.text)),
   ];
 }
 
@@ -372,7 +372,7 @@ const localDay = (iso: string): { key: string; day: string } => {
  * the rules hung on its steps. A day with one practice says why it was learned.
  */
 export function growthDays(f: CoachFlow, practices: readonly Practice[], proposals: readonly Proposal[], rules: readonly Rule[], t: T): { key: string; day: string; text: string }[] {
-  const stepWords = (id: string): string => (id === "*" ? t("这类活都要") : f.states.find((s) => s.id === id)?.title ?? f.missing?.find((m) => m.id === id)?.title ?? id);
+  const stepWords = (id: string): string => (id === "*" ? t("本流程通用") : f.states.find((s) => s.id === id)?.title ?? f.missing?.find((m) => m.id === id)?.title ?? id);
   const byDay = new Map<string, { day: string; parts: string[]; why: string[] }>();
   const at = (iso: string): { day: string; parts: string[]; why: string[] } => {
     const { key, day } = localDay(iso);
@@ -382,8 +382,8 @@ export function growthDays(f: CoachFlow, practices: readonly Practice[], proposa
   };
   // Practices: a day's, by how they came, each kind once with the steps they came to.
   const kinds: [string, (p: Practice) => boolean][] = [
-    ["{0} 学到 {1} 条", (p) => p.by !== "memory" && p.layer !== "team"],
-    ["{0} 从记忆搬来 {1} 条", (p) => p.by === "memory"],
+    ["{0} 新增 {1} 条做法", (p) => p.by !== "memory" && p.layer !== "team"],
+    ["{0} 从记忆学到 {1} 条", (p) => p.by === "memory"],
     ["{0} 团队加了 {1} 条", (p) => p.by !== "memory" && p.layer === "team"],
   ];
   const mine = practices.filter((p) => p.flow === f.name && p.deleted !== true);
@@ -405,16 +405,19 @@ export function growthDays(f: CoachFlow, practices: readonly Practice[], proposa
   for (const p of proposals.filter((x) => x.flow === f.name && x.status !== "open" && x.kind !== "new-flow")) {
     const title = p.kind === "remove-step" ? stepWords(p.remove ?? "") : p.step?.title ?? "";
     const words = p.kind === "remove-step"
-      ? (p.status === "accepted" ? t("去掉「{0}」", title) : t("提议去掉「{0}」，你留着", title))
-      : p.status === "accepted" ? (p.by === "reference" ? t("加回「{0}」", title) : t("加了一步「{0}」", title)) : t("提议加一步「{0}」，你没要", title);
+      ? (p.status === "accepted" ? t("去掉「{0}」", title) : t("提议去掉「{0}」，已保留", title))
+      : p.status === "accepted" ? (p.by === "reference" ? t("加回「{0}」", title) : t("加了一步「{0}」", title)) : t("提议加一步「{0}」，已拒绝", title);
     at(p.at).parts.push(words);
   }
-  for (const r of rules.filter((x) => x.flow === f.name)) at(r.at).parts.push(t("{0} 挂上规定", stepWords(r.requires)));
+  for (const r of rules.filter((x) => x.flow === f.name)) at(r.at).parts.push(t("{0} 新增规定", stepWords(r.requires)));
   return [...byDay.entries()].sort(([a], [b]) => (a < b ? 1 : -1)).map(([key, d]) => ({ key, day: d.day, text: [d.parts.join("；"), ...d.why].join(" — ") }));
 }
 
 /** How many practices for every time one page lists: 75 at once ran the desktop pane past what it can draw. */
 export const ANYWHERE_PAGE = 20;
+
+/** Among the flows opened on the flow tab, the mark that the practices for every flow (通用化做法) are folded. */
+export const ANYWHERE_FOLDED = "*:folded";
 
 export interface ManualOptions { focus: CoachFocus | null; expanded: readonly string[] | null; now?: string; anywhereFrom?: number; work?: WorkRowsOptions; menu?: string | null; proposals?: readonly Proposal[]; rules?: readonly Rule[]; skipped?: readonly { flow: string; step: string; skipped: number }[]; ledger?: { cards: readonly LedgerCard[]; counts: Readonly<Record<string, PracticeCount>> } }
 
@@ -438,7 +441,7 @@ function practiceRows(p: Practice, t: T, o: ManualOptions, replaced?: Practice):
   // A rewrite by the model says which practice it took the place of, by that one's first words: × gives it back.
   const was = replaced !== undefined ? t("改写自「{0}」", [...replaced.text].length > 16 ? `${[...replaced.text].slice(0, 16).join("")}…` : replaced.text) : "";
   const count = o.ledger?.counts[p.id];
-  const tag = p.layer === "team" ? t("团队") : fresh ? t("新学到") : p.by === "memory" ? t("从记忆搬来") : t("做法");
+  const tag = p.layer === "team" ? t("团队") : fresh ? t("新增") : p.by === "memory" ? t("从记忆学到") : t("做法");
   const key = `practice:${p.id}`;
   const actions: Pressable[] = p.layer === "team" ? [] : [
     // Only a practice on a step can hold calls until that step is met: those get 改成规定.
@@ -471,7 +474,7 @@ function quoteLines(quotes: readonly Quote[]): string[] {
 
 /**
  * The ledger's cards on top of the flow tab (core/corrections.ts), each with what the person can do about it: a
- * correction said again and again with no practice where it was said (记为做法, or 设为通用做法 for one hung on another
+ * correction said again and again with no practice where it was said (记为做法, or 设为通用化做法 for one hung on another
  * step), a practice whose rule was said again since it was written (删除, 保留). 忽略 and 保留 put a card away.
  */
 export function ledgerCardRows(cards: readonly LedgerCard[], flows: readonly CoachFlow[], t: T): BoardRow[] {
@@ -493,7 +496,7 @@ export function ledgerCardRows(cards: readonly LedgerCard[], flows: readonly Coa
       detail: [...quoteLines(c.quotes), ...(narrow !== undefined ? [t("现有做法仅限「{0}」", stepTitle(narrow.flow, narrow.step))] : [])],
       actions: [
         narrow !== undefined
-          ? { key: `ledger-everywhere-${c.key}`, label: t("设为通用做法"), primary: true, action: { op: "practice-everywhere", id: narrow.id } }
+          ? { key: `ledger-everywhere-${c.key}`, label: t("设为通用化做法"), primary: true, action: { op: "practice-everywhere", id: narrow.id } }
           : { key: `ledger-practice-${c.key}`, label: t("记为做法"), primary: true, action: { op: "practice-from-theme", theme: c.theme, rule: c.rule, flow: c.where?.flow ?? "*", step: c.where?.step ?? "*", why: t("重复纠正 {0} 次", c.n) } },
         away(t("忽略")),
       ],
@@ -522,7 +525,7 @@ export function manualRows(items: readonly WorkItem[], flows: readonly CoachFlow
   const shown = [...busy, ...flows.filter((f) => latest(f) === "" && expanded.includes(f.name))];
   const judgeWords: Record<Judge, string> = { fact: t("事实"), you: t("你"), model: t("模型") };
   const rows: BoardRow[] = [
-    { kind: "judges", lead: t("谁判："), items: [{ judge: "fact", word: judgeWords.fact, means: t("插件查得到") }, { judge: "you", word: judgeWords.you, means: t("要你点头") }, { judge: "model", word: judgeWords.model, means: t("我判断") }] },
+    { kind: "judges", lead: t("判定："), items: [{ judge: "fact", word: judgeWords.fact, means: t("插件可查验") }, { judge: "you", word: judgeWords.you, means: t("需你确认") }, { judge: "model", word: judgeWords.model, means: t("模型判断") }] },
     // How the flows run, said once for the page: no one picks them, and they hold nothing up but a rule.
     { kind: "text", text: t("这些流程自动套用，不用你选：每轮结束，模型把手上的事归到一条，报它过了哪几步。只提醒、不拦；改成规定的做法（🔒）才拦。"), tone: "dim" },
     ...ledgerCardRows(o.ledger?.cards ?? [], flows, t),
@@ -530,13 +533,13 @@ export function manualRows(items: readonly WorkItem[], flows: readonly CoachFlow
   const waiting = (o.proposals ?? []).filter((p) => p.status === "open");
   // A new kind of work proposed: on top, before the flows.
   for (const p of waiting.filter((x) => x.kind === "new-flow")) {
-    rows.push({ kind: "card", key: `proposal-${p.id}`, icon: "ask", verb: t("提议"), title: t("新的一类活「{0}」：{1}", p.title ?? p.flow, (p.steps ?? []).map((x) => x.title).join(" → ")), detail: p.why !== "" ? [p.why] : [],
+    rows.push({ kind: "card", key: `proposal-${p.id}`, icon: "ask", verb: t("提议"), title: t("新流程「{0}」：{1}", p.title ?? p.flow, (p.steps ?? []).map((x) => x.title).join(" → ")), detail: p.why !== "" ? [p.why] : [],
       actions: [{ key: `proposal-yes-${p.id}`, label: t("加上"), primary: true, action: { op: "proposal-answer", id: p.id, yes: true } }, { key: `proposal-no-${p.id}`, label: t("不用"), action: { op: "proposal-answer", id: p.id, yes: false } }] });
   }
   const focusFlow = flows.find((f) => f.name === focused?.flow);
   const focusHere = focused !== undefined && focusFlow !== undefined ? itemProgress(focused, focusFlow).here : null;
   if (focused !== undefined && focusFlow !== undefined && focusHere !== null) {
-    rows.push({ kind: "text", text: t("从「{0}」过来 · 卡在「{1}」", focused.title, focusFlow.states.find((s) => s.id === focusHere)?.title ?? focusHere), tone: "dim" });
+    rows.push({ kind: "text", text: t("来自「{0}」· 停在「{1}」", focused.title, focusFlow.states.find((s) => s.id === focusHere)?.title ?? focusHere), tone: "dim" });
   }
   for (const [at, f] of shown.entries()) {
     const mine = live.filter((p) => p.flow === f.name);
@@ -567,7 +570,7 @@ export function manualRows(items: readonly WorkItem[], flows: readonly CoachFlow
       // The process audit's count: the items closed short of what their steps' judges ask for (their sheets list how).
       const closed = went.filter((i) => i.status === "done");
       const short = closed.filter((i) => processGaps(i, f).length > 0).length;
-      rows.push({ kind: "text", text: short > 0 ? t("走过 {0} 件 · {1} 件走完 · {2} 件有差距", went.length, closed.length, short) : t("走过 {0} 件 · {1} 件走完", went.length, closed.length), tone: "dim" });
+      rows.push({ kind: "text", text: short > 0 ? t("共 {0} 项 · 完成 {1} · 有差距 {2}", went.length, closed.length, short) : t("共 {0} 项 · 完成 {1}", went.length, closed.length), tone: "dim" });
     }
     // The work on its way through this flow, each where it stands and with the person's presses, as the work items tab
     // lists it; the work put aside, counted.
@@ -577,16 +580,16 @@ export function manualRows(items: readonly WorkItem[], flows: readonly CoachFlow
     if (aside > 0) rows.push({ kind: "text", text: t("暂缓 {0} 件", aside), tone: "dim" });
     // The flow's own practices, for every step: a block of their own before the steps, as a step's are under it.
     if (mine.some((p) => p.step === "*")) {
-      rows.push({ kind: "step", key: `step-${f.name}-*`, title: t("这类活都要："), need: "", judge: "", judgeKind: "model", prevents: "", here: false, final: false, ...more("*") }, ...own("*"));
+      rows.push({ kind: "step", key: `step-${f.name}-*`, title: t("本流程通用："), need: "", judge: "", judgeKind: "model", prevents: "", here: false, final: false, ...more("*") }, ...own("*"));
     }
     for (const s of f.states) {
-      const held = (o.rules ?? []).filter((r) => (r.flow === f.name || r.flow === "*") && r.requires === s.id).map((r) => t("规定：{0}", r.text) + (r.held !== undefined && r.held > 0 ? ` · ${t("拦过 {0} 次", r.held)}` : ""));
+      const held = (o.rules ?? []).filter((r) => (r.flow === f.name || r.flow === "*") && r.requires === s.id).map((r) => t("规定：{0}", r.text) + (r.held !== undefined && r.held > 0 ? ` · ${t("已拦截 {0} 次", r.held)}` : ""));
       // The work standing at this step: shaded, and said under it (the one by its title, several by how many).
       const standing = going.filter((x) => x.p?.here === s.id);
-      const on = standing.length === 1 ? t("← {0} 停在这", (standing[0] as Placed).i.title) : standing.length > 1 ? t("← {0} 件停在这", standing.length) : undefined;
+      const on = standing.length === 1 ? t("← {0} 在此步", (standing[0] as Placed).i.title) : standing.length > 1 ? t("← {0} 项在此步", standing.length) : undefined;
       // A step the project added to the shipped flow says so.
-      const grown = !s.final && (f.diff?.added ?? []).includes(s.title) ? { grown: t("本项目加的") } : {};
-      rows.push({ kind: "step", key: `step-${f.name}-${s.id}`, title: s.title, need: s.need, judge: s.final ? "" : judgeWords[s.judge], judgeKind: s.judge, prevents: s.prevents !== "" ? t("防：{0}", s.prevents) : "", here: standing.length > 0 || (focused?.flow === f.name && focusHere === s.id), final: s.final, ...grown, ...(on !== undefined ? { on } : {}), ...(held.length > 0 ? { rules: held } : {}), ...more(s.id) });
+      const grown = !s.final && (f.diff?.added ?? []).includes(s.title) ? { grown: t("本项目新增") } : {};
+      rows.push({ kind: "step", key: `step-${f.name}-${s.id}`, title: s.title, need: s.need, judge: s.final ? "" : judgeWords[s.judge], judgeKind: s.judge, prevents: s.prevents !== "" ? t("防止：{0}", s.prevents) : "", here: standing.length > 0 || (focused?.flow === f.name && focusHere === s.id), final: s.final, ...grown, ...(on !== undefined ? { on } : {}), ...(held.length > 0 ? { rules: held } : {}), ...more(s.id) });
       rows.push(...own(s.id));
       for (const e of f.edges.filter((x) => x.back && x.from === s.id)) {
         const target = f.states.find((x) => x.id === e.to)?.title ?? e.to;
@@ -596,7 +599,7 @@ export function manualRows(items: readonly WorkItem[], flows: readonly CoachFlow
       for (const m of (f.missing ?? []).filter((x) => x.after === s.id)) {
         rows.push({
           kind: "step", key: `step-${f.name}-missing-${m.id}`, title: m.title, need: m.need, judge: t("参考里有"), judgeKind: m.judge, prevents: "", here: false, final: false,
-          missing: { key: `flow-step-back-${f.name}-${m.id}`, label: t("加回来"), action: { op: "flow-step-back", flow: f.name, step: m.id, confirm: { question: t("把「{0}」加回{1}？之后这类活都要过这一步。", m.title, f.title), yes: t("加回来") } } },
+          missing: { key: `flow-step-back-${f.name}-${m.id}`, label: t("恢复"), action: { op: "flow-step-back", flow: f.name, step: m.id, confirm: { question: t("把「{0}」恢复到{1}？之后此类工作都要经过这一步。", m.title, f.title), yes: t("恢复") } } },
         });
       }
     }
@@ -608,18 +611,18 @@ export function manualRows(items: readonly WorkItem[], flows: readonly CoachFlow
     }
     for (const k of (o.skipped ?? []).filter((x) => x.flow === f.name)) {
       const title = f.states.find((x) => x.id === k.step)?.title ?? k.step;
-      rows.push({ kind: "card", key: `skipped-${f.name}-${k.step}`, icon: "ask", verb: t("提议"), title: t("「{0}」最近 5 件里 {1} 件跳过了，删掉这一步吗？", title, k.skipped), detail: [],
-        actions: [{ key: `skipped-yes-${f.name}-${k.step}`, label: t("删掉"), action: { op: "proposal-skip", flow: f.name, step: k.step, yes: true } }, { key: `skipped-no-${f.name}-${k.step}`, label: t("留着"), primary: true, action: { op: "proposal-skip", flow: f.name, step: k.step, yes: false } }] });
+      rows.push({ kind: "card", key: `skipped-${f.name}-${k.step}`, icon: "ask", verb: t("提议"), title: t("「{0}」在最近 5 项中被跳过 {1} 次，删除这一步吗？", title, k.skipped), detail: [],
+        actions: [{ key: `skipped-yes-${f.name}-${k.step}`, label: t("删除"), action: { op: "proposal-skip", flow: f.name, step: k.step, yes: true } }, { key: `skipped-no-${f.name}-${k.step}`, label: t("保留"), primary: true, action: { op: "proposal-skip", flow: f.name, step: k.step, yes: false } }] });
     }
     // How it grew: on the flow opened, a line a day, newest first; folded, its latest day and a press for the rest.
     const grew = growthDays(f, live, o.proposals ?? [], o.rules ?? [], t);
     if (grew.length > 0 && listed) {
-      rows.push({ kind: "text", text: t("长势"), tone: "dim" });
+      rows.push({ kind: "text", text: t("趋势"), tone: "dim" });
       for (const d of grew.slice(0, GROWTH_SHOWN)) rows.push({ kind: "text", text: `${d.day}  ${d.text}`, tone: "dim" });
-      if (grew.length > GROWTH_SHOWN) rows.push({ kind: "text", text: t("更早还有 {0} 天", grew.length - GROWTH_SHOWN), tone: "dim" });
+      if (grew.length > GROWTH_SHOWN) rows.push({ kind: "text", text: t("更早 {0} 天", grew.length - GROWTH_SHOWN), tone: "dim" });
     } else if (grew.length > 0) {
       const last = grew[0] as { day: string; text: string };
-      rows.push({ kind: "presses", key: `manual-growth-${f.name}`, lead: t("长势：最近 {0} {1}", last.day, last.text), items: [{ key: `manual-growth-open-${f.name}`, label: t("共 {0} 天 ▸", grew.length), action: { op: "manual-open", flow: f.name, open: true } }] });
+      rows.push({ kind: "presses", key: `manual-growth-${f.name}`, lead: t("趋势：最近 {0} {1}", last.day, last.text), items: [{ key: `manual-growth-open-${f.name}`, label: t("共 {0} 天 ▸", grew.length), action: { op: "manual-open", flow: f.name, open: true } }] });
     }
   }
   // The kinds of work this project grew a flow for (from the person's corrections, or a reference): on their own, each
@@ -628,11 +631,11 @@ export function manualRows(items: readonly WorkItem[], flows: readonly CoachFlow
   const grownFlows = flows.filter(isGrown);
   if (grownFlows.length > 0) {
     if (shown.length > 0) rows.push({ kind: "rule", key: "manual-rule-grown" });
-    rows.push({ kind: "section", key: "manual-grown", text: t("本项目长出来的流程"), note: t("从你的纠正里长的") });
+    rows.push({ kind: "section", key: "manual-grown", text: t("本项目自生成流程"), note: t("由你的纠正生成") });
     for (const f of grownFlows) {
       const born = (o.proposals ?? []).filter((p) => p.kind === "new-flow" && p.flow === f.name && p.status === "accepted").sort((a, b) => (a.at < b.at ? 1 : -1))[0];
       const went = items.filter((i) => i.flow === f.name).length;
-      const detail = [born?.why ?? "", went > 0 ? t("走过 {0} 件", went) : t("还没有一件走过")].filter((x) => x !== "").join(" · ");
+      const detail = [born?.why ?? "", went > 0 ? t("共 {0} 项", went) : t("暂无工作项")].filter((x) => x !== "").join(" · ");
       rows.push({
         kind: "entry", key: `manual-grown-${f.name}`, title: t("{0} · {1} 步", f.title, f.states.filter((s) => !s.final).length), tag: born !== undefined ? localDay(born.at).day : "", tone: "normal", detail,
         action: { op: "manual-open", flow: f.name, open: !expanded.includes(f.name) },
@@ -646,12 +649,13 @@ export function manualRows(items: readonly WorkItem[], flows: readonly CoachFlow
   const importing = o.menu === "import";
   const plus = { press: { key: "manual-import", label: t("导入参考"), action: { op: "manual-menu" as const, key: importing ? null : "import" } }, glyph: "plus" as const, on: importing };
   if (shown.length > 0) rows.push({ kind: "rule", key: "manual-rule-idle" });
-  rows.push({ kind: "presses", key: "manual-idle", lead: idle.length > 0 ? t("没有在走的：") : "", items: idle.map((f) => ({ key: `manual-idle-${f.name}`, label: `${f.title} ▸`, action: { op: "manual-open", flow: f.name, open: true } })), icon: plus });
+  rows.push({ kind: "presses", key: "manual-idle", lead: idle.length > 0 ? t("未在使用：") : "", items: idle.map((f) => ({ key: `manual-idle-${f.name}`, label: `${f.title} ▸`, action: { op: "manual-open", flow: f.name, open: true } })), icon: plus });
   if (importing) rows.push({ kind: "input", key: "import-reference", placeholder: t("导入参考：导出的流程文件，或另一个项目的 .gemworks/"), field: "import-reference" });
   const anywhere = live.filter((p) => p.flow === "*");
   if (anywhere.length > 0) {
-    const listed = expanded.includes("*");
-    rows.push({ kind: "section", key: "manual-anywhere", text: t("所有时候的做法"), count: anywhere.length, fold: { key: "manual-fold-anywhere", label: listed ? t("收起") : t("展开"), action: { op: "manual-open", flow: "*", open: !listed } } });
+    // Open unless the person folded them: the fold is kept as a marker among the flows opened.
+    const listed = !expanded.includes(ANYWHERE_FOLDED);
+    rows.push({ kind: "section", key: "manual-anywhere", text: t("通用化做法"), count: anywhere.length, fold: { key: "manual-fold-anywhere", label: listed ? t("收起") : t("展开"), action: { op: "manual-open", flow: ANYWHERE_FOLDED, open: listed } } });
     if (listed) {
       // A page at a time, the ones before it folded away with a press back: never more than ANYWHERE_PAGE at once.
       const last = Math.floor((anywhere.length - 1) / ANYWHERE_PAGE) * ANYWHERE_PAGE;
@@ -693,8 +697,8 @@ export function coachBand(items: readonly WorkItem[], flows: readonly CoachFlow[
   const several = yours(touched);
   if (several.length > 1) {
     return {
-      verb: t("等你"), title: t("这一轮 {0} 件等你：{1}", several.length, several.map((x) => x.i.title).join(SEP_WORDS)), note: "", detail: several.map((x) => x.i.title).join(SEP_WORDS),
-      actions: [{ key: "band-one-by-one", label: t("逐个定"), primary: true, action: { op: "open-board", tab: "items" } }], more: moreOf(several.map((x) => x.i.id)),
+      verb: t("待你处理"), title: t("本轮 {0} 项待你处理：{1}", several.length, several.map((x) => x.i.title).join(SEP_WORDS)), note: "", detail: several.map((x) => x.i.title).join(SEP_WORDS),
+      actions: [{ key: "band-one-by-one", label: t("逐项处理"), primary: true, action: { op: "open-board", tab: "items" } }], more: moreOf(several.map((x) => x.i.id)),
     };
   }
   const one = several[0] ?? mine[0];
@@ -704,11 +708,11 @@ export function coachBand(items: readonly WorkItem[], flows: readonly CoachFlow[
   const tag = flow?.title ?? i.flow;
   const cells = flow !== undefined && p !== undefined ? stripText(p.cells.map((c) => ({ title: (flow.states.find((s) => s.id === c.id) as CoachState).title, cell: c.cell }))) : "";
   const detail = [cells, i.goal !== "" ? t("最后：{0}", i.goal) : ""].filter((x) => x !== "").join(SEP_WORDS);
-  const hold: Pressable = { key: "band-hold", label: t("暂缓处理"), action: { op: "work-hold", id: i.id, held: true } };
+  const hold: Pressable = { key: "band-hold", label: t("暂缓"), action: { op: "work-hold", id: i.id, held: true } };
   if (p?.whose === "you" && here !== undefined) {
     const [yes, no] = here.answers ?? [t("好了"), t("没好")];
     return {
-      verb: `${t("等你")} · ${tag}`, title: i.title, note: i.needs !== "" ? i.needs : here.need, detail,
+      verb: `${t("待你处理")} · ${tag}`, title: i.title, note: i.needs !== "" ? i.needs : here.need, detail,
       actions: [{ key: "band-yes", label: yes, primary: true, action: { op: "work-meet", id: i.id, step: here.id, yes: true, label: yes } }, { key: "band-no", label: no, action: { op: "work-meet", id: i.id, step: here.id, yes: false, label: no } }, hold],
       more: moreOf([i.id]),
     };
@@ -716,8 +720,8 @@ export function coachBand(items: readonly WorkItem[], flows: readonly CoachFlow[
   const next = p?.whose === "me" && i.next !== "";
   const pressed = next ? (goneOnNote(i, gone, t) ?? doingNote(i, doing, t)) : undefined;
   return {
-    verb: tag, title: i.title, note: pressed ?? (next ? t("接下来我去：{0}", i.next) : i.needs !== "" ? t("还差：{0}", i.needs) : here?.title ?? i.state), detail,
-    actions: next && pressed === undefined ? [{ key: "band-go-on", label: t("好，做吧"), primary: true, action: { op: "work-go-on", id: i.id, next: i.next, at: i.at } }, hold] : [],
+    verb: tag, title: i.title, note: pressed ?? (next ? t("下一步：{0}", i.next) : i.needs !== "" ? t("还需：{0}", i.needs) : here?.title ?? i.state), detail,
+    actions: next && pressed === undefined ? [{ key: "band-go-on", label: t("开始执行"), primary: true, action: { op: "work-go-on", id: i.id, next: i.next, at: i.at } }, hold] : [],
     more: moreOf([i.id]),
   };
 }

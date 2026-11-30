@@ -34,14 +34,15 @@ test("the model's proposals are checked: a step after one the flow has, a new ki
 test("a flow changed by a proposal: a step added after another, the way on through it; a step taken out, its ways joined around it; written back as the project's own and read the same", () => {
   const feat = flow("feature");
   const added = applyToFlow(feat, { kind: "add-step", after: "verify", step: { id: "gates", title: "过三道门", need: "三项都过", judge: "fact", prevents: "带着类型错发出去" } });
-  assert.deepEqual(added.states.map((s) => s.id), ["mockup", "build", "verify", "gates", "confirm", "done"]);
-  assert.deepEqual(added.edges.filter((e) => !e.back).map((e) => `${e.from}>${e.to}`), ["mockup>build", "build>verify", "verify>gates", "gates>confirm", "confirm>done"]);
+  assert.deepEqual(added.states.map((s) => s.id), ["mockup", "build", "verify", "gates", "critique", "confirm", "done"]);
+  assert.deepEqual(added.edges.filter((e) => !e.back).map((e) => `${e.from}>${e.to}`), ["mockup>build", "build>verify", "verify>gates", "gates>critique", "critique>confirm", "confirm>done"]);
   const read = readCoachFlow("feature", flowText(added), feat);
-  assert.deepEqual(read.states.map((s) => [s.id, s.judge, s.expires === true]), added.states.map((s) => [s.id, s.judge, s.expires === true]));
+  assert.deepEqual(read.states.map((s) => [s.id, s.judge, s.expires === true, s.background === true, s.since]), added.states.map((s) => [s.id, s.judge, s.expires === true, s.background === true, s.since]));
+  assert.deepEqual(readCoachFlow("feature", flowText(added)).states.find((s) => s.id === "critique").since, "2026-12-01", "written back, the critique keeps its day without the shipped flow beside it");
   assert.deepEqual(read.diff, { added: ["过三道门"], removed: [] });
   assert.deepEqual(read.edges.filter((e) => e.back).map((e) => [e.from, e.to, e.label]), [["confirm", "build", "你说不对"], ["confirm", "mockup", "方向不对"]]);
   const removed = applyToFlow(feat, { kind: "remove-step", remove: "mockup" });
-  assert.deepEqual(removed.states.map((s) => s.id), ["build", "verify", "confirm", "done"]);
+  assert.deepEqual(removed.states.map((s) => s.id), ["build", "verify", "critique", "confirm", "done"]);
   assert.deepEqual(removed.edges.filter((e) => e.back).map((e) => [e.from, e.to]), [["confirm", "build"], ["confirm", "build"]], "a way back into the step taken out goes to the step after it");
   const fresh = readCoachFlow("release", flowText(newFlow({ flow: "release", title: "发版", steps: [{ id: "bump", title: "升版本", need: "", judge: "model", prevents: "" }, { id: "push", title: "推送", need: "你点头", judge: "you", prevents: "" }] })));
   assert.deepEqual([fresh.title, fresh.states.map((s) => s.id), fresh.states[1].judge], ["发版", ["bump", "push", "done"], "you"]);
@@ -88,8 +89,8 @@ test("the manual shows the proposals on their flow and a new kind of work on top
   const practices = [{ id: "p1", flow: "bugfix", step: "fix", text: "先读契约", why: "", at: "x", by: "person", layer: "project" }];
   const rows = manualRows([item({})], flows, practices, t, { focus: null, expanded: ["bugfix"], proposals, rules, skipped: [{ flow: "bugfix", step: "reproduce", skipped: 4 }] });
   const cards = rows.filter((r) => r.kind === "card").map((r) => [r.title, r.actions.map((b) => b.label)]);
-  assert.deepEqual(cards, [["新的一类活「发版」：升版本", ["加上", "不用"]], ["在「验证」后面加一步「过三道门」", ["加上", "不用"]], ["「复现」最近 5 件里 4 件跳过了，删掉这一步吗？", ["删掉", "留着"]]]);
-  assert.deepEqual(rows.find((r) => r.key === "step-bugfix-verify").rules, ["规定：三道门都过才同步 · 拦过 2 次"]);
+  assert.deepEqual(cards, [["新流程「发版」：升版本", ["加上", "不用"]], ["在「验证」后面加一步「过三道门」", ["加上", "不用"]], ["「复现」在最近 5 项中被跳过 4 次，删除这一步吗？", ["删除", "保留"]]]);
+  assert.deepEqual(rows.find((r) => r.key === "step-bugfix-verify").rules, ["规定：三道门都过才同步 · 已拦截 2 次"]);
   assert.deepEqual(rows.find((r) => r.key === "practice-p1").actions.map((b) => [b.label, b.action]), [["改成规定", { op: "practice-rule", id: "p1" }], ["⋯", { op: "manual-menu", key: "practice:p1" }]]);
 });
 

@@ -89,7 +89,7 @@ export function bandLines(d: PiLoopData, session: string, width = 100): string[]
 /** The board the overlay shows: what waits on the person, the work items, their step's practices, the other sessions' decisions. */
 export function boardLines(d: PiLoopData, width = 100): string[] {
   const out: string[] = ["Gemworks 看板　　Esc 关", ""];
-  out.push("等你");
+  out.push("待你处理");
   if (d.waiting.length === 0) out.push("  没有要你定的事。");
   for (const w of d.waiting) out.push(fit(`  ${w.item !== undefined ? `#${w.item.id} ${w.item.title}` : w.label ?? ""}：${w.ask}　在对话里说${sayOf(w)}`, width));
   out.push("", "工作项");
@@ -106,7 +106,7 @@ export function boardLines(d: PiLoopData, width = 100): string[] {
   }
   const decided = d.decisions.slice(-5).reverse();
   if (decided.length > 0) {
-    out.push("", "别的会话的决定");
+    out.push("", "其他会话的决定");
     for (const x of decided) out.push(fit(`  ${x.by === "person" ? "你定" : "模型记"}：${x.text}（${hostLabel(x.host)}，${new Date(x.at).toTimeString().slice(0, 5)}）`, width));
   }
   return out;

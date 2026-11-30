@@ -534,7 +534,7 @@ test('a use fenced to another state refuses through the bridge; a broken bridge 
   w.error = null
   const again = await $.tool.call({ tool: 'Edit', tool_use_id: 'e4', file_path: `${ROOT}/a.ts`, old_string: 'a', new_string: 'b' })
   expect(again.deny ?? again.text ?? '').toMatch(/used only in #build/)
-  expect(await bandText($)).toBe('» 我在做 feat/x · review [看板]')
+  expect(await bandText($)).toBe('» 进行中 feat/x · review [看板]')
 })
 
 test('the three model tools are served by the bridge', async ($, on) => {
@@ -550,13 +550,13 @@ test('the band and /gemworks, on terminal and desktop', async ($, on) => {
   world(on)
   await start($, on)
   // The mark is a character on the terminal, a picture on a desktop; the rest reads the same.
-  expect(await bandText($)).toBe('» 我在做 feat/x · build [看板]')
+  expect(await bandText($)).toBe('» 进行中 feat/x · build [看板]')
   // On a desktop the screenshot icon stands left of the board's (the bridge reports linux, the session is local).
-  expect(await bandText($, 'desktop')).toBe('[　　] 我在做 feat/x · build [　　　] [　　] [　　]')
+  expect(await bandText($, 'desktop')).toBe('[　　] 进行中 feat/x · build [　　　] [　　] [　　]')
   const desktop = await $.ui.mount({ plugin: 'gemworks', surface: 'desktop', component: 'AbovePrompt', props: BAND })
   expect(await desktop.find({ type: 'Svg' })).toBeDefined()
   await desktop.unmount()
-  expect(await bandCard($), 'the pointer on the title shows the one thing whole, and where it runs').toBe('我在做 feat/x · build · 下一步「review」 · 自动 · 运行于 build-box · app · feat/x')
+  expect(await bandCard($), 'the pointer on the title shows the one thing whole, and where it runs').toBe('进行中 feat/x · build · 下一步「review」 · 自动 · 运行于 build-box · app · feat/x')
   const out = await $.command.run({ command: 'gemworks', args: '', origin: COMPOSER, presentation: PRESENTATION })
   expect(out.text).toContain('工作项 feat/x · 阶段 #build')
   expect(out.text).toContain('工具：edit test')
@@ -625,7 +625,7 @@ test('the board draws its header and its four tabs on every surface, opening on 
     expect(await pane.find({ type: 'Button', key: 'advance-build→review' })).toBeUndefined()
     // The picture is the parser's drawing where a surface draws pictures, boxes and lines on the terminal.
     if (surface === 'terminal') expect(await pane.find({ type: 'Text', text: /→ #review {2}自动 {2}要求 tests-pass and pr-open（未满足）/ }), await texts()).toBeDefined()
-    expect(await pane.find({ type: 'Text', text: '这里能用' }), await texts()).toBeDefined()
+    expect(await pane.find({ type: 'Text', text: '此步可用' }), await texts()).toBeDefined()
     expect(await pane.find({ type: 'Text', text: 'Edit · Write' }), await texts()).toBeDefined()
     await pane.press({ key: 'tab-tools' })
     expect(await pane.find({ type: 'Button', key: 'open-tool-Bash(npm test)' }), await texts()).toBeDefined()
@@ -705,7 +705,7 @@ test('a start that found no Node is tried again by a tool call or a prompt after
   expect(w.sent.map((r) => r.op)).toEqual(['status'])
   await clock.settle()
   expect(w.sent.map((r) => r.op)).toEqual(['status', 'refresh', 'board'])
-  expect(await bandText($)).toBe('» 我在做 feat/x · build [看板]')
+  expect(await bandText($)).toBe('» 进行中 feat/x · build [看板]')
   await clock.advance(120_000)
   await $.tool.call({ tool: 'Bash', tool_use_id: 'b3', command: 'ls' })
   expect(w.sent.filter((r) => r.op === 'status'), 'a start that answered is not tried again').toHaveLength(1)
@@ -982,11 +982,11 @@ test('a model stuck on one fenced key: the inbox says so, "allow once" lets the 
   expect((w.sent.at(-1) as Req)['waived']).toBeUndefined()
   await clock.settle()
   const pane = await $.ui.mount({ plugin: 'gemworks', surface: 'terminal', component: 'Pane', requestId: 'gemworks-board', props: PANE })
-  expect(await pane.find({ type: 'Text', text: '被拦' })).toBeDefined()
+  expect(await pane.find({ type: 'Text', text: '已拦截' })).toBeDefined()
   expect(await pane.find({ type: 'Text', text: 'Bash(wrangler deploy)' })).toBeDefined()
   expect(await pane.find({ type: 'Text', text: '3 分钟内 3 次' })).toBeDefined()
   expect(await pane.find({ type: 'Button', key: 'journal-Bash(wrangler deploy)' }), 'and where the refusals are recorded').toBeDefined()
-  expect(await bandText($), 'the band leads with it').toBe('» 被拦 Bash(wrangler deploy) [放行一次] [看会话] [看板]')
+  expect(await bandText($), 'the band leads with it').toBe('» 已拦截 Bash(wrangler deploy) [放行一次] [看会话] [看板]')
   await pane.press({ key: 'pass-Bash(wrangler deploy)' })
   await pane.unmount()
   const passed = await $.tool.call({ tool: 'Bash', tool_use_id: 'd2', command: 'npx wrangler deploy' })
@@ -1078,7 +1078,7 @@ test('新学到 n 条 on the band is a press: the flow tab opens with the flows 
   const pane = await $.ui.mount({ plugin: 'gemworks', surface: 'desktop', component: 'Pane', requestId: 'gemworks-board', props: PANE })
   const words = shown((await pane.drawn()) as unknown as Drawn).join(' ')
   expect(words, 'on the flow tab, its flow unfolded: the practice listed under its step').toContain('修之前先读引擎契约')
-  expect(words).toContain('新学到')
+  expect(words).toContain('新增')
   // As the design has it: a step is a block with a bar down its left edge and who judges it as a chip; its practices
   // inside it, each its tag, its words and (dim) where it came from, with 改成规定, × and ⋯ beside them as buttons.
   let tree = (await pane.drawn()) as unknown as Drawn
@@ -1087,19 +1087,19 @@ test('新学到 n 条 on the band is a press: the flow tab opens with the flows 
   expect([first.props?.position, ((first.children ?? [])[0] as Drawn).type], 'the bar, laid over the block').toEqual(['absolute', 'Svg'])
   expect(holds(fix, 'practice-rule-p1') && holds(fix, 'practice-rule-p2'), 'its practices in its block').toBe(true)
   expect(shown(findKey(tree, 'practice-p2') as Drawn).join(' ')).toBe('做法： 一版只试一个猜测，几个猜测混在一起就不知道是哪个修好的 — 10-22 页签连死四次 [改成规定] [⋯]')
-  expect(shown(findKey(tree, 'practice-p1') as Drawn).join(' ')).toBe('新学到： 修之前先读引擎契约 [改成规定] [×] [⋯]')
+  expect(shown(findKey(tree, 'practice-p1') as Drawn).join(' ')).toBe('新增： 修之前先读引擎契约 [改成规定] [×] [⋯]')
   const buttons = (el: Drawn | string): Drawn[] => typeof el === 'string' ? [] : el.type === 'Button' ? [el] : (el.children ?? []).flatMap(buttons)
   expect(buttons(findKey(tree, 'practice-p1') as Drawn).map((b) => [keyOf(b), b.props?.plain]), 'buttons, not words').toEqual([['practice-rule-p1', undefined], ['practice-delete-p1', undefined], ['manual-menu-practice:p1', undefined]])
   // Its heading: the press that folds its practices back, an icon whose name shows under the pointer, then ⋯.
   const head = findKey(tree, 'manual-bugfix') as Drawn
   expect(buttons(head).map((b) => keyOf(b)), 'the icon, then ⋯').toEqual(['manual-fold-bugfix', 'manual-menu-flow:bugfix'])
   expect([hasSvg(head, 'gather'), JSON.stringify(findKey(tree, 'manual-fold-bugfix-icon')).includes('"收起做法"')], 'unfolded: chevrons together, named 收起做法').toEqual([true, true])
-  // A practice for every time, under 所有时候的做法: a block of its own with the bar, drawn as a step's practices are.
+  // A practice for every time, under 通用化做法: a block of its own with the bar, drawn as a step's practices are.
   const block = findKey(tree, 'practice-p3-block') as Drawn
   const top = (block.children ?? [])[0] as Drawn
   expect([top.props?.position, ((top.children ?? [])[0] as Drawn).type], 'the bar, laid over the block').toEqual(['absolute', 'Svg'])
   expect(holds(block, 'practice-delete-p3')).toBe(true)
-  expect(shown(findKey(tree, 'practice-p3') as Drawn).join(' ')).toBe('新学到： 长时间跑的命令给每条命令设超时 — 11-01 卡了十多分钟 [×] [⋯]')
+  expect(shown(findKey(tree, 'practice-p3') as Drawn).join(' ')).toBe('新增： 长时间跑的命令给每条命令设超时 — 11-01 卡了十多分钟 [×] [⋯]')
   // Fewer elements than the row of 0.3.13 (ten): its box, the words in theirs with the tag and where it came from, two presses.
   expect(nodesOf(findKey(tree, 'practice-p2') as Drawn)).toBe(9)
   // ⋯ opens the rest under the practice, inside the step's block: its layer, sharing, 取消.
@@ -1131,7 +1131,7 @@ test('新学到 n 条 on the band is a press: the flow tab opens with the flows 
   await importing.unmount()
 })
 
-test('所有时候的做法, 75 of them: unfolded, a page of 20 and a press for the next, so the desktop pane stays one it can draw', async ($, on) => {
+test('通用化做法, 75 of them: open by default, a page of 20 and a press for the next, so the desktop pane stays one it can draw', async ($, on) => {
   const w = world(on)
   w.workflow = false
   w.sessionsDir = LOGS
@@ -1144,12 +1144,11 @@ test('所有时候的做法, 75 of them: unfolded, a page of 20 and a press for 
   let pane = await mount()
   await pane.press({ key: 'tab-flow' })
   await clock.settle()
-  await pane.press({ key: 'manual-fold-anywhere' })
   await pane.unmount()
   pane = await mount()
   const count = (el: Drawn | string): number => (typeof el === 'string' ? 1 : 1 + (el.children ?? []).reduce((n, c) => n + count(c), 0))
   let tree = (await pane.drawn()) as unknown as Drawn
-  expect(count(tree), 'unfolded: a page, not all 75').toBeLessThan(1_100)
+  expect(count(tree), 'open: a page, not all 75').toBeLessThan(1_100)
   expect([findKey(tree, 'practice-a0') !== undefined, findKey(tree, 'practice-a19') !== undefined, findKey(tree, 'practice-a20')], 'the first 20').toEqual([true, true, undefined])
   expect((findKey(tree, 'manual-anywhere-more') as Drawn | undefined)?.props?.label).toBe('再看 20 条（共 75）')
   await pane.press({ key: 'manual-anywhere-more' })
@@ -1418,7 +1417,7 @@ test('the settings dialog: a toggle is kept in the store and read back at the ne
   expect(await dialog.find({ type: 'Button', key: 'set-notify.stage' })).toMatchObject({ text: '[x] 阶段变更时提醒' })
   expect(await dialog.find({ type: 'Button', key: 'set-notify.confirm' })).toMatchObject({ text: '[x] 工作项到了要你确认的一步' })
   expect(await dialog.find({ type: 'Button', key: 'set-learn.enabled' })).toMatchObject({ text: '[x] 从你的纠正里提议做法和流程步骤' })
-  expect(await dialog.find({ type: 'Button', key: 'set-critique.enabled' }), 'the background critique, beside learning, on by default').toMatchObject({ text: '[x] 工作项做完后在后台请几个视角挑刺' })
+  expect(await dialog.find({ type: 'Button', key: 'set-critique.enabled' }), 'the background critique, beside learning, on by default').toMatchObject({ text: '[x] 工作项完成后，在后台请多个视角找问题' })
   expect(await dialog.find({ type: 'Button', key: 'set-trace.enabled' }), 'the diagnosis is /gemworks trace, not a setting').toBeUndefined()
   expect(await dialog.find({ type: 'Text', text: /流程在「流程」页换和调整/ }), 'a sentence that is no setting is gone').toBeUndefined()
   expect((await $.command.run({ command: 'gemworks', args: 'trace on', origin: COMPOSER, presentation: PRESENTATION })).text).toBe('诊断已打开：点击和画面记到 .geml/trace.log')
@@ -1430,7 +1429,7 @@ test('the settings dialog: a toggle is kept in the store and read back at the ne
   expect(await dialog.find({ type: 'Text', text: 'Desktop notifications' })).toBeDefined()
   expect(await dialog.find({ type: 'Button', key: 'set-notify.stage' })).toMatchObject({ text: '[x] When the stage changes' })
   await dialog.unmount()
-  expect(await bandText($)).toBe('» Working on feat/x · build [Board]')
+  expect(await bandText($)).toBe('» Under way feat/x · build [Board]')
   // The flow tab switches flows: the installed ones, from the bridge, and the bundled ones to add.
   const flows = await $.ui.mount({ plugin: 'gemworks', surface: 'terminal', component: 'Pane', requestId: 'gemworks-board', props: PANE })
   await flows.press({ key: 'tab-flow' })
@@ -2027,7 +2026,7 @@ test('a turn that changed things and reported no work item goes back once, at it
   expect(await stop(), 'reported: the turn ends').toBeUndefined()
 })
 
-test('the questions the person has not answered stand on the work items tab: one about a work item under it, the rest in 等你定; a press answers as the band does', async ($, on) => {
+test('the questions the person has not answered stand on the work items tab: one about a work item under it, the rest in 待你决定; a press answers as the band does', async ($, on) => {
   const w = world(on)
   w.sessionsDir = LOGS
   w.files.set(`${ROOT}/.geml/coach/bugfix.geml`, BUGFIX)
@@ -2046,7 +2045,7 @@ test('the questions the person has not answered stand on the work items tab: one
   await $.command.run({ command: 'gemworks', args: 'board items', origin: COMPOSER, presentation: PRESENTATION })
   const pane = await $.ui.mount({ plugin: 'gemworks', surface: 'desktop', component: 'Pane', requestId: 'gemworks-board', props: { ...PANE, bodyColumns: 120 } })
   const words = shown((await pane.drawn()) as unknown as Drawn).join(' ')
-  expect(words, 'the loose one at the top').toMatch(/等你定.*装 geml 插件吗？.*导出跳过不留/)
+  expect(words, 'the loose one at the top').toMatch(/待你决定.*装 geml 插件吗？.*导出跳过不留/)
   expect(words, 'the item\'s own under it').toMatch(/导出跳过不留.*修好了吗？/)
   await pane.press({ key: 'ask-0-0' })
   await clock.settle()
@@ -2086,20 +2085,20 @@ test('the coach: the model reports the steps met with the work tool; the work it
   const band = await $.ui.mount({ plugin: 'gemworks', surface: 'desktop', component: 'AbovePrompt', props: BAND })
   const line = shown((await band.drawn()) as unknown as Drawn).join(' ')
   await band.unmount()
-  expect(line).toMatch(/等你 · bugfix 导出跳过不留 · 你按一次跳过/)
-  expect(line).toMatch(/\[好了\] \[没好\] \[暂缓处理\]/)
+  expect(line).toMatch(/待你处理 · bugfix 导出跳过不留 · 你按一次跳过/)
+  expect(line).toMatch(/\[好了\] \[没好\] \[暂缓\]/)
   await $.command.run({ command: 'gemworks', args: 'board items', origin: COMPOSER, presentation: PRESENTATION })
   const mount = () => $.ui.mount({ plugin: 'gemworks', surface: 'desktop', component: 'Pane', requestId: 'gemworks-board', props: { ...PANE, bodyColumns: 120 } })
   let pane = await mount()
   const words = async (): Promise<string> => shown((await pane.drawn()) as unknown as Drawn).join(' ')
-  expect(await words(), 'its row: flow, name (a press that unfolds it), its steps as cells').toMatch(/等你 1 bugfix \[导出跳过不留\] .*✓复现 ✓修 ●你确认 ○完成/)
-  expect(await words(), 'what it needs, and its two words').toMatch(/还差：你按一次跳过 \[好了\] \[没好\]/)
+  expect(await words(), 'its row: flow, name (a press that unfolds it), its steps as cells').toMatch(/待你处理 1 bugfix \[导出跳过不留\] .*✓复现 ✓修 ●你确认 ○完成/)
+  expect(await words(), 'what it needs, and its two words').toMatch(/还需：你按一次跳过 \[好了\] \[没好\]/)
   await pane.press({ key: `work-go-${id}` })
   await pane.unmount()
   pane = await mount()
-  expect(await words(), 'the manual: where it came from').toMatch(/从「导出跳过不留」过来 · 卡在「你确认」/)
-  expect(await words(), 'its presses in the menu under ⋯; how many went through it; the work on its way, with its two words').toMatch(/bugfix \[⋯\] 走过 1 件 · 0 件走完 \[导出跳过不留\] .*●你确认 ○完成 还差：你按一次跳过 \[好了\] \[没好\]/)
-  expect(await words(), 'each step, its requirement, who judges it; the one it stands at says so').toMatch(/你确认 · 你按过说对 你 ← 导出跳过不留 停在这/)
+  expect(await words(), 'the manual: where it came from').toMatch(/来自「导出跳过不留」· 停在「你确认」/)
+  expect(await words(), 'its presses in the menu under ⋯; how many went through it; the work on its way, with its two words').toMatch(/bugfix \[⋯\] 共 1 项 · 完成 0 \[导出跳过不留\] .*●你确认 ○完成 还需：你按一次跳过 \[好了\] \[没好\]/)
+  expect(await words(), 'each step, its requirement, who judges it; the one it stands at says so').toMatch(/你确认 · 你按过说对 你 ← 导出跳过不留 在此步/)
   await pane.unmount()
   // Where the surface draws no pictures, the step it stands at is marked.
   const term = await $.ui.mount({ plugin: 'gemworks', surface: 'terminal', component: 'Pane', requestId: 'gemworks-board', props: PANE })
@@ -2116,7 +2115,7 @@ test('the coach: the model reports the steps met with the work tool; the work it
   expect(said.at(-1)).toBe('导出跳过不留 · 你确认：好了')
 })
 
-const DOCS_CRITIQUED = '=== meta\ntitle = "docs"\nprofile = "geml-statechart/v1"\n===\n\n=== diagram {#flow format=geml-statechart caption="docs"}\n{"initial":"write","states":{"write":{"title":"写","description":"写完","judge":"model"},"tryout":{"title":"照着做一遍","description":"走得通","judge":"model"},"critique":{"title":"会审","description":"挑过","judge":"fact","background":true},"confirm":{"title":"你确认","description":"你读过说行","judge":"you"},"done":{"title":"完成","final":true}},"transitions":[{"from":"write","to":"tryout"},{"from":"tryout","to":"critique"},{"from":"critique","to":"confirm"},{"from":"confirm","to":"done"}]}\n===\n'
+const DOCS_CRITIQUED = '=== meta\ntitle = "docs"\nprofile = "geml-statechart/v1"\n===\n\n=== diagram {#flow format=geml-statechart caption="docs"}\n{"initial":"write","states":{"write":{"title":"写","description":"写完","judge":"model"},"tryout":{"title":"照着做一遍","description":"走得通","judge":"model"},"critique":{"title":"评论","description":"挑过","judge":"fact","background":true},"confirm":{"title":"你确认","description":"你读过说行","judge":"you"},"done":{"title":"完成","final":true}},"transitions":[{"from":"write","to":"tryout"},{"from":"tryout","to":"critique"},{"from":"critique","to":"confirm"},{"from":"confirm","to":"done"}]}\n===\n'
 
 test('the critique triaged on the board: folded to one line under its item, unfolded by severity with the columns lined up, 确定 gives every word — an item made of what is taken or left for later, the critique step met', async ($, on) => {
   const w = world(on)
@@ -2135,20 +2134,20 @@ test('the critique triaged on the board: folded to one line under its item, unfo
   expect(String(back.text ?? back.result)).toMatch(/^Recorded 2 findings/)
   await clock.settle()
   const band = await $.ui.mount({ plugin: 'gemworks', surface: 'desktop', component: 'AbovePrompt', props: BAND })
-  expect(shown((await band.drawn()) as unknown as Drawn).join(' '), 'the band says how many wait').toMatch(/会审：2 条待你挑/)
+  expect(shown((await band.drawn()) as unknown as Drawn).join(' '), 'the band says how many wait').toMatch(/评论：2 条待处理/)
   await band.unmount()
   await $.command.run({ command: 'gemworks', args: 'board items', origin: COMPOSER, presentation: PRESENTATION })
   const mount = () => $.ui.mount({ plugin: 'gemworks', surface: 'desktop', component: 'Pane', requestId: 'gemworks-board', props: { ...PANE, bodyColumns: 120 } })
   let pane = await mount()
   const words = async (): Promise<string> => shown((await pane.drawn()) as unknown as Drawn).join(' ')
   // Listed whole by default: every severity unfolded, 确定 with the words chosen.
-  expect(await words()).toMatch(/会审挑出 2 条 必须改 1 品味之争 1 \[收起 ▴\] ▾ 必须改 · 1 .*叫法和验收单不一致 事实与上手路径 收 不收 以后.*▾ 品味之争 · 1 .*翻译腔.* \[确定：收 1 · 以后 1\]/)
+  expect(await words()).toMatch(/评论提出 2 条 必须改 1 品味之争 1 \[收起 ▴\] ▾ 必须改 · 1 .*叫法和验收单不一致 事实与上手路径 采纳 不采纳 以后.*▾ 品味之争 · 1 .*翻译腔.* \[确定：采纳 1 · 以后 1\]/)
   // Folded by the person: one line, no finding listed; unfolded again, as it was.
   await pane.press({ key: `triage-${id}-open` })
   await clock.settle()
   await pane.unmount()
   pane = await mount()
-  expect(await words()).toMatch(/会审挑出 2 条 必须改 1 品味之争 1 \[逐条看 ▾\] \[全按推荐\]/)
+  expect(await words()).toMatch(/评论提出 2 条 必须改 1 品味之争 1 \[逐条查看 ▾\] \[全部采用推荐\]/)
   expect(await words()).not.toMatch(/叫法和验收单不一致/)
   await pane.press({ key: `triage-${id}-open` })
   await clock.settle()
@@ -2188,13 +2187,13 @@ test('the critique triaged on the board: folded to one line under its item, unfo
   expect(await words()).toMatch(/叫法和验收单不一致 为什么：验收单印的是品味之争/)
   // The terminal draws it too: the whole title, the why under it, the three words.
   const term = await $.ui.mount({ plugin: 'gemworks', surface: 'terminal', component: 'Pane', requestId: 'gemworks-board', props: PANE })
-  expect(shown((await term.drawn()) as unknown as Drawn).join(' ')).toMatch(/叫法和验收单不一致 为什么：验收单印的是品味之争 事实与上手路径 收 不收 以后/)
+  expect(shown((await term.drawn()) as unknown as Drawn).join(' ')).toMatch(/叫法和验收单不一致 为什么：验收单印的是品味之争 事实与上手路径 采纳 不采纳 以后/)
   await term.unmount()
   await pane.press({ key: `triage-${id}-f1-decline` })
   await clock.settle()
   await pane.unmount()
   pane = await mount()
-  expect(await words()).toMatch(/\[确定：不收 1 · 以后 1\]/)
+  expect(await words()).toMatch(/\[确定：不采纳 1 · 以后 1\]/)
   await pane.press({ key: `triage-${id}-confirm` })
   await clock.settle()
   await pane.unmount()
@@ -2207,7 +2206,7 @@ test('the critique triaged on the board: folded to one line under its item, unfo
   expect((parent!['met'] as { step: string }[]).map((m) => m.step), 'every finding has the person\'s word: the critique is met').toContain('critique')
   // Nothing waits: the line is gone.
   pane = await mount()
-  expect(await words()).not.toMatch(/会审挑出/)
+  expect(await words()).not.toMatch(/评论挑出/)
   await pane.unmount()
 })
 
@@ -2257,12 +2256,12 @@ test('the critique sized and paid for: the brief sets how many lenses a size run
   await clock.settle()
   expect(context.join(' ')).not.toMatch(/has reached its critique step/)
   const band = await $.ui.mount({ plugin: 'gemworks', surface: 'desktop', component: 'AbovePrompt', props: BAND })
-  expect(shown((await band.drawn()) as unknown as Drawn).join(' ')).toMatch(/会审：今天额度用完了/)
+  expect(shown((await band.drawn()) as unknown as Drawn).join(' ')).toMatch(/评论：今天评论额度用完了/)
   await band.unmount()
   // The tools tab says what the critiques cost today against the limit.
   await $.command.run({ command: 'gemworks', args: 'board tools', origin: COMPOSER, presentation: PRESENTATION })
   const pane = await $.ui.mount({ plugin: 'gemworks', surface: 'desktop', component: 'Pane', requestId: 'gemworks-board', props: PANE })
-  expect(shown((await pane.drawn()) as unknown as Drawn).join(' ')).toMatch(/会审花费.*今天 102 \/ 100 万 token 今天的会审额度用完了，明天接着审/)
+  expect(shown((await pane.drawn()) as unknown as Drawn).join(' ')).toMatch(/评论花费.*今天 102 \/ 100 万 token 今天的评论额度用完了，明天继续/)
   await pane.unmount()
 })
 
@@ -2288,7 +2287,7 @@ test('the background critique switched off: an item reaching its critique step i
   expect(String(done.text ?? done.result)).not.toMatch(/closed with gaps/)
 })
 
-test('好，做吧 pressed while a turn runs is sent once: the band says 排队中, then 进行中 through the turn it opened, and offers the button again only after that turn', async ($, on) => {
+test('开始执行 pressed while a turn runs is sent once: the band says 排队中, then 进行中 through the turn it opened, and offers the button again only after that turn', async ($, on) => {
   const w = world(on)
   w.sessionsDir = LOGS
   w.files.set(`${ROOT}/.geml/coach/bugfix.geml`, BUGFIX_JUDGED)
@@ -2307,7 +2306,7 @@ test('好，做吧 pressed while a turn runs is sent once: the band says 排队�
     await band.unmount()
     return found
   }
-  expect(await bandText($, 'desktop'), 'what comes next').toMatch(/接下来我去：改导出那一处/)
+  expect(await bandText($, 'desktop'), 'what comes next').toMatch(/下一步：改导出那一处/)
   expect(await button()).toBe(true)
   // The turn is still running when the person presses.
   const band = await $.ui.mount({ plugin: 'gemworks', surface: 'desktop', component: 'AbovePrompt', props: BAND })
@@ -2326,7 +2325,7 @@ test('好，做吧 pressed while a turn runs is sent once: the band says 排队�
   expect(await button(), 'its turn ended with the item as it was: offered again').toBe(true)
 })
 
-test('while the person\'s own turn is on the work item, the band and its row say 我在做 and offer no 好，做吧; reporting it, or the turn ending, offers it again', async ($, on) => {
+test('while the person\'s own turn is on the work item, the band and its row say 我在做 and offer no 开始执行; reporting it, or the turn ending, offers it again', async ($, on) => {
   const w = world(on)
   w.sessionsDir = LOGS
   w.files.set(`${ROOT}/.geml/coach/bugfix.geml`, BUGFIX_JUDGED)
@@ -2349,18 +2348,18 @@ test('while the person\'s own turn is on the work item, the band and its row say
   // The person types: their turn takes the item up.
   await $.prompt.submit({ text: '修吧', wait: false, origin: COMPOSER })
   await clock.advance(1)
-  expect(await bandText($, 'desktop')).toMatch(/我在做：改导出那一处/)
+  expect(await bandText($, 'desktop')).toMatch(/进行中：改导出那一处/)
   expect(await button(), 'not offered while it is being done').toBe(false)
   await $.command.run({ command: 'gemworks', args: 'board items', origin: COMPOSER, presentation: PRESENTATION })
   const pane = await $.ui.mount({ plugin: 'gemworks', surface: 'desktop', component: 'Pane', requestId: 'gemworks-board', props: { ...PANE, bodyColumns: 120 } })
   const row = shown((await pane.drawn()) as unknown as Drawn).join(' ')
   await pane.unmount()
-  expect(row, 'its row says so').toMatch(/我在做：改导出那一处/)
-  expect(row, 'and offers only 暂缓处理').not.toMatch(/好，做吧/)
+  expect(row, 'its row says so').toMatch(/进行中：改导出那一处/)
+  expect(row, 'and offers only 暂缓').not.toMatch(/开始执行/)
   // The turn reports it with what comes after: that is offered.
   await $.tool.call({ tool: 'mcp__gemworks__work', tool_use_id: 'w2', items: [{ id, title: '导出跳过不留', flow: 'bugfix', met: ['复现'], next: '再跑一遍导出' }] })
   await clock.advance(1)
-  expect(await bandText($, 'desktop')).toMatch(/接下来我去：再跑一遍导出/)
+  expect(await bandText($, 'desktop')).toMatch(/下一步：再跑一遍导出/)
   expect(await button()).toBe(true)
   await $.turn.complete({ answer: '改好了。', durationMs: 5, isAborted: false, turnId: 't2', reason: 'answer' })
   await clock.advance(1)
@@ -3133,7 +3132,7 @@ test('a question answered on the board while a turn runs leaves the board at onc
   await $.command.run({ command: 'gemworks', args: 'board items', origin: COMPOSER, presentation: PRESENTATION })
   const mount = () => $.ui.mount({ plugin: 'gemworks', surface: 'desktop', component: 'Pane', requestId: 'gemworks-board', props: { ...PANE, bodyColumns: 120 } })
   let pane = await mount()
-  expect(shown((await pane.drawn()) as unknown as Drawn).join(' ')).toMatch(/等你定.*菜单那项去掉还是保留？/)
+  expect(shown((await pane.drawn()) as unknown as Drawn).join(' ')).toMatch(/待你决定.*菜单那项去掉还是保留？/)
   await pane.press({ key: 'ask-0-0' })
   await clock.settle()
   expect(said.at(-1)).toBe('菜单那项去掉还是保留？：去掉')
@@ -3257,7 +3256,7 @@ test('the band keeps the line a plugin below it drew (gemsbang\'s) under its own
     const text = await bandText($, surface)
     const at = text.indexOf('@ xiaoping 空闲')
     expect(at > 0 && text.endsWith('@ xiaoping 空闲'), `${surface}: ${text}`).toBe(true)
-    expect(text.slice(0, at), surface).toContain('我在做 feat/x · build')
+    expect(text.slice(0, at), surface).toContain('进行中 feat/x · build')
   }
 })
 
@@ -3318,7 +3317,7 @@ test('n 条提议 on the band is a press: the flow tab opens, the proposal on to
   await band.unmount()
   const pane = await $.ui.mount({ plugin: 'gemworks', surface: 'desktop', component: 'Pane', requestId: 'gemworks-board', props: PANE })
   const words = shown((await pane.drawn()) as unknown as Drawn).join(' ')
-  expect(words, 'on the flow tab, the proposal on top').toContain('新的一类活「写规范」')
+  expect(words, 'on the flow tab, the proposal on top').toContain('新流程「写规范」')
   expect(await pane.find({ type: 'Button', key: 'proposal-yes-p1' })).toBeDefined()
   await pane.unmount()
 })
@@ -3334,7 +3333,7 @@ test('a step the project took out of the shipped flow stands crossed out where i
   on('tool.call', { tool: 'AskUserQuestion' }, ($, e) => {
     const q = (e.questions as { question: string }[])[0]!
     asked.push(q.question)
-    return { result: { questions: e.questions, answers: { [q.question]: '加回来' } }, text: '加回来' }
+    return { result: { questions: e.questions, answers: { [q.question]: '恢复' } }, text: '恢复' }
   })
   const clock = await start($, on)
   await clock.settle()
@@ -3348,12 +3347,12 @@ test('a step the project took out of the shipped flow stands crossed out where i
   await pane.unmount()
   pane = await mount()
   const words = shown((await pane.drawn()) as unknown as Drawn).join(' ')
-  expect(words, 'the steps the shipped flow has and this one lacks, each after the step it followed').toMatch(/复现 · 版本已确认 .*找根因 · 说得出为什么坏 参考里有 \[加回来\] 先写会失败的测试 · .* 参考里有 \[加回来\] 修 · 一个猜测一版 .*验证 · 测试通过 参考里有 \[加回来\]/)
+  expect(words, 'the steps the shipped flow has and this one lacks, each after the step it followed').toMatch(/复现 · 版本已确认 .*找根因 · 说得出为什么坏 参考里有 \[恢复\] 先写会失败的测试 · .* 参考里有 \[恢复\] 修 · 一个猜测一版 .*验证 · 测试通过 参考里有 \[恢复\]/)
   const crossed = findKey((await pane.drawn()) as unknown as Drawn, 'step-bugfix-missing-verify') as Drawn
   expect(JSON.stringify(crossed), 'crossed out').toContain('"strikethrough":true')
   await pane.press({ key: 'flow-step-back-bugfix-verify' })
   await clock.settle()
-  expect(asked, 'asked first').toEqual(['把「验证」加回bugfix？之后这类活都要过这一步。'])
+  expect(asked, 'asked first').toEqual(['把「验证」恢复到bugfix？之后此类工作都要经过这一步。'])
   const flow = w.files.get(`${ROOT}/.geml/coach/bugfix.geml`) ?? ''
   expect(flow, 'back after 修, the way on rewired through it').toMatch(/"verify": \{\s*"title": "验证"/)
   expect(flow).toMatch(/"from": "fix",\s*"to": "verify"/)
@@ -3414,14 +3413,14 @@ test('the screenshot button on Linux with no capture tool installed: a press say
   await linux.unmount()
 })
 
-test('an outward action is asked about before it runs, with no workflow: 这次放行 runs it, 不放行 or a question put away holds it, 以后都放行 runs it unasked after; 删除 on the tools tab asks again', async ($, on) => {
+test('an outward action is asked about before it runs, with no workflow: 本次放行 runs it, 不放行 or a question put away holds it, 始终放行 runs it unasked after; 删除 on the tools tab asks again', async ($, on) => {
   const w = world(on)
   w.workflow = false
   w.outward = ['Bash(npm test)']
   const ran: string[] = []
   on('tool.call', { tool: 'Bash' }, ($, e) => { ran.push(String(e.command)); return { result: { stdout: 'ok', stderr: '', interrupted: false }, text: 'ok' } })
   const asked: { question: string; header?: string; options: string[] }[] = []
-  const answers: (string | null)[] = ['这次放行', '不放行', null, '以后都放行', '删除']
+  const answers: (string | null)[] = ['本次放行', '拒绝', null, '始终放行', '删除']
   on('tool.call', { tool: 'AskUserQuestion' }, ($, e) => {
     const q = (e.questions as { question: string; header?: string; options: { label: string }[] }[])[0]!
     asked.push({ question: q.question, header: q.header, options: q.options.map((o) => o.label) })
@@ -3437,15 +3436,15 @@ test('an outward action is asked about before it runs, with no workflow: 这次�
   expect(asked, 'nothing outward: nothing asked').toEqual([])
   await call('b1', 'git push origin main')
   expect(w.sent.filter((r) => r.op === 'outward'), 'read once, when an outward action first comes').toHaveLength(1)
-  expect(asked[0]).toEqual({ question: 'gemworks：推到远端：git push origin main，放行吗？', header: '对外动作', options: ['这次放行', '以后都放行', '不放行'] })
-  expect(ran, '这次放行 runs it').toContain('git push origin main')
+  expect(asked[0]).toEqual({ question: 'gemworks：推到远端：git push origin main，放行吗？', header: '对外动作', options: ['本次放行', '始终放行', '拒绝'] })
+  expect(ran, '本次放行 runs it').toContain('git push origin main')
   const held = await call('b2', 'rtk git push')
   expect(String(held.deny), '不放行 holds it, and the model is told to ask').toMatch(/did not let this outward action through \(Bash\(git push\*\)\): ask them/)
   const away = await call('b3', 'git push --tags')
   expect(String(away.deny), 'a question put away holds it too').toMatch(/did not let this outward action through/)
   expect(ran.filter((c) => c.includes('push')), 'neither ran').toEqual(['git push origin main'])
   await call('b4', 'git push origin dev')
-  expect(w.outward, '以后都放行 is written into the dictionary').toEqual(['Bash(npm test)', 'Bash(git push*)'])
+  expect(w.outward, '始终放行 is written into the dictionary').toEqual(['Bash(npm test)', 'Bash(git push*)'])
   await call('b5', 'git push origin dev')
   expect(asked, 'let through: not asked again').toHaveLength(4)
   expect(ran.filter((c) => c === 'git push origin dev')).toHaveLength(2)
@@ -3455,12 +3454,12 @@ test('an outward action is asked about before it runs, with no workflow: 这次�
   await pane.press({ key: 'tab-tools' })
   await clock.settle()
   expect(await pane.find({ type: 'Text', text: '对外动作' })).toBeDefined()
-  expect(await pane.find({ type: 'Text', text: '次数是这两天真实用过的。' }), 'no workflow: the tools that ran are listed too, with nothing to classify them as').toBeDefined()
+  expect(await pane.find({ type: 'Text', text: '次数为近两天的实际调用。' }), 'no workflow: the tools that ran are listed too, with nothing to classify them as').toBeDefined()
   await pane.press({ key: 'outward-forget-Bash(git push*)' })
   await clock.settle()
   expect(asked.at(-1)?.question).toMatch(/^删除 .*git push.*？之后它再要运行时会先问你。$/)
   expect(w.outward, '删除 takes it out').toEqual(['Bash(npm test)'])
-  answers.push('不放行')
+  answers.push('拒绝')
   const again = await call('b6', 'git push origin dev')
   expect(asked, 'asked again').toHaveLength(6)
   expect(String(again.deny)).toMatch(/did not let this outward action through/)

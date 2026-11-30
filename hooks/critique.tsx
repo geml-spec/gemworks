@@ -65,8 +65,8 @@ export async function critiqueSpent($: EngineInterface, agentId: string, usage: 
  */
 export async function critiqueBand($: EngineInterface, t: T): Promise<Pressable | undefined> {
   const left = pendingTriage(((await read($, projectSessionsAtom)) as unknown as SessionSummary[] | null) ?? [], await workItems($)).reduce((n, x) => n + x.left.length, 0)
-  if (left > 0) return { key: 'band-critique', label: t('会审：{0} 条待你挑', left), action: { op: 'open-board', tab: 'items' } }
-  if (((await read($, critiqueHeldAtom)) ?? []).length > 0) return { key: 'band-critique', label: t('会审：今天额度用完了'), action: { op: 'open-board', tab: 'tools' } }
+  if (left > 0) return { key: 'band-critique', label: t('评论：{0} 条待处理', left), action: { op: 'open-board', tab: 'items' } }
+  if (((await read($, critiqueHeldAtom)) ?? []).length > 0) return { key: 'band-critique', label: t('评论：今天评论额度用完了'), action: { op: 'open-board', tab: 'tools' } }
   return undefined
 }
 

@@ -6,7 +6,7 @@
 import type { Lens } from "./lenses.js";
 import { progressOf } from "./progress.js";
 import type { CritiqueSize, SessionEvent, SessionSummary, TriagePick, Verdict } from "./session-log.js";
-import type { CoachFlow, CoachState, ItemEvent, WorkItem } from "./work.js";
+import { backgroundOwed, type CoachFlow, type CoachState, type ItemEvent, type WorkItem } from "./work.js";
 
 export type { CritiqueSize, TriagePick, Verdict };
 export const SIZES: readonly CritiqueSize[] = ["small", "medium", "large"];
@@ -48,7 +48,7 @@ export function critiqueDue(item: WorkItem, flow: CoachFlow, handedBack: boolean
   if (step === undefined || handedBack || item.unreviewed === true || item.status === "dropped" || item.status === "held") return false;
   if (item.met.some((m) => m.step === step.id)) return false;
   const before = flow.states.slice(0, flow.states.indexOf(step)).filter((s) => !s.final && s.background !== true).at(-1);
-  return before !== undefined && item.met.some((m) => m.step === before.id);
+  return before !== undefined && item.met.some((m) => m.step === before.id) && backgroundOwed(item, flow, step);
 }
 
 const SEES: Record<Lens["sees"], string> = { work: "sees only the finished work, as its reader would", source: "may also read the sources, to check the work against them" };

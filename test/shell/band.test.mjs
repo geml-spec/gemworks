@@ -55,7 +55,7 @@ test("no workflow of the project's own is no missing flow: the band leaves its l
   const shell = { status: null, policy: null, contextKey: null, problem: { text: "no workflow here", quiet: true }, suggest: { workflow: "coding", by: "code", file: "package.json" } };
   const input = (over = {}) => ({ shell, problem: null, setup: null, todo: null, inbox: [], timeline: [], now: NOW, t: wordsFor("zh"), ...over });
   const v = bandView(input());
-  assert.deepEqual([v.verb, v.title, v.actions], ["我在做", "", []], "no 没有流程, no offer to add one");
+  assert.deepEqual([v.verb, v.title, v.actions], ["进行中", "", []], "no 没有流程, no offer to add one");
   assert.equal(bandView(input({ problem: "gemworks：桥接没有应答（timed out）" })).tone, "error");
 });
 
@@ -65,14 +65,14 @@ test("the band's one thing: the first item waiting on the person, with its verb,
   const inbox = [
     { kind: "approve", key: "a", verb: "验收", title: "看板显示每件事做出来的东西", detail: ["待验收", "通过：人验收通过。"], actions: [option("done", "通过", true), option("doing", "要改"), option("parked", "不通过"), option("noted", "重来")] },
     { kind: "tick", key: "t", verb: "勾", title: "accept-now", detail: [], actions: [] },
-    { kind: "stuck", key: "s", verb: "被拦", title: "Bash(wrangler deploy)", detail: [], actions: [] },
+    { kind: "stuck", key: "s", verb: "已拦截", title: "Bash(wrangler deploy)", detail: [], actions: [] },
   ];
   const v = bandView(input({ inbox }));
   assert.deepEqual([v.verb, v.title, v.detail], ["验收", "看板显示每件事做出来的东西", "待验收 · 通过：人验收通过。"]);
   assert.deepEqual(v.actions.map((a) => a.label), ["通过", "要改", "不通过"], "three options at most, the main one first");
-  assert.deepEqual(v.more, { count: 2, detail: "勾 accept-now · 被拦 Bash(wrangler deploy)" });
+  assert.deepEqual(v.more, { count: 2, detail: "勾 accept-now · 已拦截 Bash(wrangler deploy)" });
   const working = bandView(input());
-  assert.deepEqual([working.verb, working.title, working.note, working.actions, working.more.count], ["我在做", "feat/rate-limit", "评审", [], 0], "nothing waits on the person: what is being worked on, and in which stage");
+  assert.deepEqual([working.verb, working.title, working.note, working.actions, working.more.count], ["进行中", "feat/rate-limit", "评审", [], 0], "nothing waits on the person: what is being worked on, and in which stage");
   assert.equal(working.detail, "评审 · 下一步「部署」 · 自动", "the hover says the way on in the flow's words: no state id, no variable");
   const noted = bandView(input({ shell: shell(status({ next: [edge({ name: "review→deploy", to: "deploy", note: "已合并，CI 通过。", reads: ["pr-merged"], holds: false })] })) }));
   assert.equal(noted.detail, "评审 · 下一步「部署」：已合并，CI 通过。");

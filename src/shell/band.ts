@@ -226,7 +226,7 @@ export function bandView(o: BandInput): BandView {
   // No workflow of the project's own is no missing flow: the light flows are always there, and the band names the work item on the way.
   if (s === null) {
     if (shell.problem !== undefined && !shell.problem.quiet) return { ...none, title: `gemworks：${shell.problem.text}`, tone: "error" };
-    return { ...none, verb: t("我在做"), title: "", tone: "dim" };
+    return { ...none, verb: t("进行中"), title: "", tone: "dim" };
   }
   if (s.item.kind === "inactive") return { ...none, title: s.item.reason, tone: "dim" };
   const name = s.title ?? s.item.id;
@@ -241,7 +241,7 @@ export function bandView(o: BandInput): BandView {
   const on = s.next.filter((x) => !x.toStart);
   const edge = on.find((x) => x.judge === "machine" && !x.approval) ?? on[0] ?? s.next[0];
   return {
-    ...none, verb: t("我在做"), title: name, tone: "normal", note: [stage, todo].filter((x) => x !== "").join(SEP),
+    ...none, verb: t("进行中"), title: name, tone: "normal", note: [stage, todo].filter((x) => x !== "").join(SEP),
     detail: [stage, edge !== undefined ? wayOnText(edge, t) : ""].filter((x) => x !== "").join(SEP),
   };
 }

@@ -20,7 +20,7 @@ test("durations and ages in words, in each language", () => {
   assert.equal(agoText("2026-10-11T14:00:00Z", NOW, t), "昨天");
   assert.equal(agoText("2026-10-01T14:00:00Z", NOW, wordsFor("ja")), "11 日前");
   assert.equal(agoText("nope", NOW, t), "");
-  assert.equal(waitedText("2026-10-12T14:40:00Z", NOW, t), "等了 12 分钟");
+  assert.equal(waitedText("2026-10-12T14:40:00Z", NOW, t), "已等待 12 分钟");
   assert.equal(waitedText("2026-10-12T14:40:00Z", NOW, wordsFor("en")), "waited 12 min");
   assert.equal(between("2026-10-12T14:40:00Z", NOW), 12 * 60_000);
   assert.match(hhmm(NOW), /^\d\d:\d\d$/);

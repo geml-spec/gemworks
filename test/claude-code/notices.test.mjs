@@ -13,8 +13,8 @@ const ask = (question) => ({ question, options: ["是", "否"] });
 
 test("a turn's end tells of a question the band asks and of this session's item at the person's step, each once", () => {
   const first = waitingNotices([ask("推到 main 吗？")], [item()], flows, "s1", [], t);
-  assert.equal(first.ask, "等你定：推到 main 吗？");
-  assert.equal(first.confirm, "等你确认：回退后状态带消失 · 你确认");
+  assert.equal(first.ask, "待你决定：推到 main 吗？");
+  assert.equal(first.confirm, "待你确认：回退后状态带消失 · 你确认");
   const again = waitingNotices([ask("推到 main 吗？")], [item()], flows, "s1", first.keys, t);
   assert.deepEqual([again.ask, again.confirm], [undefined, undefined], "said once: the next turn's end stays quiet while nothing new waits");
   assert.deepEqual(again.keys, first.keys);
@@ -22,7 +22,7 @@ test("a turn's end tells of a question the band asks and of this session's item 
 
 test("several new questions are one notice; an item still at the model's step, another session's, or closed says nothing", () => {
   const w = waitingNotices([ask("一"), ask("二"), ask("三")], [item({ met: [m("reproduce")] }), item({ id: "b", session: "s2" }), item({ id: "c", status: "done" })], flows, "s1", [], t);
-  assert.equal(w.ask, "等你定：一（另有 2 个问题）");
+  assert.equal(w.ask, "待你决定：一（另有 2 个问题）");
   assert.equal(w.confirm, undefined);
 });
 
@@ -30,5 +30,5 @@ test("a question settled and asked again later is told again: the keys are what 
   const w1 = waitingNotices([ask("一")], [], flows, "s1", [], t);
   const w2 = waitingNotices([], [], flows, "s1", w1.keys, t);
   assert.deepEqual(w2.keys, []);
-  assert.equal(waitingNotices([ask("一")], [], flows, "s1", w2.keys, t).ask, "等你定：一");
+  assert.equal(waitingNotices([ask("一")], [], flows, "s1", w2.keys, t).ask, "待你决定：一");
 });

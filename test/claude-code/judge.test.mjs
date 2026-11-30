@@ -9,7 +9,7 @@ const PENDING = [
   { kind: "approve", key: "a", verb: "决定", title: "pi 和 DSH 也记下写过的文件吗", detail: [], actions: [advance("doing", "按方案做", "m/pi.geml"), advance("parked", "先放着", "m/pi.geml")] },
   { kind: "resume", key: "r", verb: "回到", title: "样式：画布换上新标志", detail: [], actions: [{ key: "resume", label: "继续", action: { op: "switch-file", file: "m/styles.geml", say: "继续：样式" } }] },
   { kind: "suggest", key: "s", verb: "决定", title: "node --test 算作跑测试", detail: [], actions: [{ key: "count", label: "算", action: { op: "learn", lessons: [] } }] },
-  { kind: "stuck", key: "k", verb: "被拦", title: "Bash(x)", detail: [], actions: [{ key: "pass", label: "放行一次", action: { op: "pass-once", keys: ["x"] } }] },
+  { kind: "stuck", key: "k", verb: "已拦截", title: "Bash(x)", detail: [], actions: [{ key: "pass", label: "放行一次", action: { op: "pass-once", keys: ["x"] } }] },
 ];
 
 test("the options a judgement may pick: the ways out of a work item and a work item to come back to; a suggestion or a block is the person's to press", () => {

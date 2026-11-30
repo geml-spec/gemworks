@@ -145,7 +145,7 @@ export type BoardAction =
   | { op: "practice-share"; id: string }
   /** A practice for every time, asked to be written into CLAUDE.md, the change shown to the person first. */
   | { op: "practice-claude-md"; id: string }
-  /** 设为通用做法: a practice hung on every flow and step, as what it asks was said off its step too. */
+  /** 设为通用化做法: a practice hung on every flow and step, as what it asks was said off its step too. */
   | { op: "practice-everywhere"; id: string }
   /** 记为做法: a theme of corrections written as a practice, on the step it was said at (or every one), and linked to the theme. */
   | { op: "practice-from-theme"; theme: string; rule: string; flow: string; step: string; why: string }

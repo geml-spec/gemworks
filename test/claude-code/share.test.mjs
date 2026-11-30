@@ -23,7 +23,7 @@ test("where it stands, for a message or a PR comment: the work item, its flow an
     { sha: "e1f56bcd00000000", at: "2026-10-12T13:40:00Z", subject: "d", files: [], ours: true },
     { sha: "053f317c00000000", at: "2026-10-12T13:30:00Z", subject: "e", files: [], ours: true },
   ] };
-  const pending = [decide("今天的样稿：状态带和各页签"), decide("pi 也记写入吗"), accept("看板显示每件事做出来的东西"), { kind: "stuck", key: "s", verb: "被拦", title: "Bash(wrangler deploy)", detail: [], actions: [] }];
+  const pending = [decide("今天的样稿：状态带和各页签"), decide("pi 也记写入吗"), accept("看板显示每件事做出来的东西"), { kind: "stuck", key: "s", verb: "已拦截", title: "Bash(wrangler deploy)", detail: [], actions: [] }];
   assert.equal(statusShareText(shell, pending, artifacts, t), [
     "feat/rate-limit · 开发流程 · 评审",
     "需决定：今天的样稿：状态带和各页签（还有 2 件）",

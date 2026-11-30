@@ -78,7 +78,7 @@ test("a variable a person ticks, read by a guard of this state's edges, is asked
 
 test("repeated refusals of one key since the stage was entered are 'stuck': allow once, allow here when the dictionary denied it, see the journal", () => {
   const [stuck] = items().filter((i) => i.kind === "stuck");
-  assert.deepEqual([stuck.verb, stuck.title], ["被拦", "Bash(wrangler deploy*--env staging)"]);
+  assert.deepEqual([stuck.verb, stuck.title], ["已拦截", "Bash(wrangler deploy*--env staging)"]);
   assert.deepEqual(stuck.detail, ['"npm run deploy:staging" is deploy-staging, which is used only in #deploy; the workflow is in #review', "9 分钟内 3 次"]);
   assert.equal(stuck.since, "2026-10-12T09:11:00Z");
   assert.deepEqual(stuck.actions.map((a) => [a.key, a.label, a.action]), [

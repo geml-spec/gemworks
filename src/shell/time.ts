@@ -38,7 +38,7 @@ export function agoText(atIso: string, nowIso: string, t: T): string {
 /** How long something has waited: `等了 12 分钟`; unreadable, empty. */
 export function waitedText(sinceIso: string, nowIso: string, t: T): string {
   const ms = between(sinceIso, nowIso);
-  return Number.isFinite(ms) ? t("等了 {0}", durationText(ms, t)) : "";
+  return Number.isFinite(ms) ? t("已等待 {0}", durationText(ms, t)) : "";
 }
 
 /** The day of an ISO time as a heading, in the host's local time: `今天`, `昨天`, else its month and day; unreadable, empty. */

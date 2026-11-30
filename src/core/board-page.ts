@@ -103,7 +103,7 @@ export function waitingOf(flows: readonly CoachFlow[], items: readonly WorkItem[
   }
   for (const p of proposals.filter((x) => x.status === "open")) {
     const what = p.kind === "new-flow"
-      ? t("新的一类活「{0}」：{1}", p.title ?? p.flow, (p.steps ?? []).map((s) => s.title).join(" → "))
+      ? t("新流程「{0}」：{1}", p.title ?? p.flow, (p.steps ?? []).map((s) => s.title).join(" → "))
       : p.kind === "add-step" ? t("{0} 加一步「{1}」", p.flow, p.step?.title ?? "") : t("{0} 去掉「{1}」", p.flow, p.remove ?? "");
     const name = p.title ?? p.step?.title ?? p.remove ?? p.flow;
     out.push({ label: t("提议 {0}", p.id), ask: `${what}${p.why !== "" ? t("（{0}）", p.why) : ""}`, say: [t("加上{0}", name), t("不用{0}", name)] });
@@ -157,7 +157,7 @@ export function boardPage(i: BoardPageInput): string {
     t("Gemworks 每回合改写这一页。VS Code 系编辑器里打开预览会自动刷新；浏览器里按 F5 刷新。下面要你定的事，都在对话里回答。"),
     "===",
     "",
-    `# ${t("等你")} {#waiting}`,
+    `# ${t("待你处理")} {#waiting}`,
     "",
     ...table(`| ${t("事项")} | ${t("要你定")} | ${t("在对话里说")} |`, waitingRows(i, open, t), "asks", t("没有要你定的事。")),
     "",
@@ -197,7 +197,7 @@ export function boardPage(i: BoardPageInput): string {
   });
   out.push(...(pictured.length > 0 ? pictured.slice(0, -1) : [t("没有工作项在流程上。")]));
   const decided = i.decisions.slice(-SHOWN.decisions).reverse();
-  out.push("", `# ${t("别的会话的决定")} {#decisions}`, "");
+  out.push("", `# ${t("其他会话的决定")} {#decisions}`, "");
   out.push(...(decided.length > 0 ? decided.map((d) => `- ${t("{0}（{1}，{2}）", t(d.by === "person" ? "你定：{0}" : "模型记：{0}", literal(d.text)), literal(i.hostName(d.host)), i.clock(d.at))}`) : [t("还没有。")]));
   return `${out.join("\n")}\n`;
 }

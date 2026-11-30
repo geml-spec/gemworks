@@ -124,20 +124,20 @@ test("流程: the flow by its title, the picture, a row of its states, and the o
     "flow",
     "构建 review* deploy done",
     "# review (此刻在这里)",
-    "§ 这里能用",
+    "§ 此步可用",
     "改文件 | Edit",
-    "哪里都能用 | Read",
-    "§ 这里不能用",
+    "所有步骤可用 | Read",
+    "§ 此步不可用",
     "跑测试 | 只在构建",
     "部署到 production | 只在deploy",
     "出图 | 哪一格都没有",
     "WebFetch | 词典里拒绝",
-    "没归类的工具哪里都照常能用。",
+    "未分类的工具在所有步骤照常可用。",
     "review-waited：停留满 PT2H  还有 1 小时 54 分",
   ], "the current state is picked at first; its clock, counted from its entry");
   assert.deepEqual(rows[2].items.map((b) => b.action), ["build", "review", "deploy", "done"].map((id) => ({ op: "flow-state", id })));
   assert.deepEqual(look(flow({ selected: "build" })).slice(2, 11), [
-    "构建* review deploy done", "# 构建", "写代码和测试，直到测试通过。", "§ 这里能用", "改文件 | Edit", "跑测试 | npm test", "哪里都能用 | Read", "§ 这里不能用", "部署到 production | 只在deploy",
+    "构建* review deploy done", "# 构建", "写代码和测试，直到测试通过。", "§ 此步可用", "改文件 | Edit", "跑测试 | npm test", "所有步骤可用 | Read", "§ 此步不可用", "部署到 production | 只在deploy",
   ], "another state, picked: its description, its uses with the commands bound to them");
   assert.equal(rows[0].action.action.op, "flow-switch");
 });
@@ -156,7 +156,7 @@ test("流程: switching — the installed workflows to use, the bundled ones to 
   const gate = status(undefined, { next: [next({ name: "review→done", to: "done", reads: ["review-done"], missing: ["review-done"], holds: false })] });
   const ticks = flow({ status: gate });
   const at = ticks.findIndex((r) => r.key === "ticks");
-  assert.deepEqual([ticks[at].text, ticks[at + 1].items.map((b) => [b.label, b.action])], ["你来勾", [["[ ] review-done", { op: "mark", variable: "review-done", checked: true }]]]);
+  assert.deepEqual([ticks[at].text, ticks[at + 1].items.map((b) => [b.label, b.action])], ["待你勾选", [["[ ] review-done", { op: "mark", variable: "review-done", checked: true }]]]);
   assert.ok(!flow({ status: { ...gate, paused: true } }).some((r) => r.key === "ticks"), "a held work item takes no tick");
   assert.ok(flow({ status: gate, selected: "build" }).every((r) => r.key !== "ticks"), "ticks belong to the current state");
   assert.equal(projectPath("C:\\w\\app", ".geml/workflows/dev/flow.geml"), "C:/w/app/.geml/workflows/dev/flow.geml");
@@ -179,7 +179,7 @@ test("the flow picture: held, or no item, nothing is pressable; the words follow
 
 test("工作项: what waits on the person on top, one card each with its options; then the work items by where they ended up — being worked on, merged, closed and dropped counted and listed on a press; then the backlog", () => {
   const approve = { kind: "approve", key: "approve-review", verb: "决定", title: "feat/x", detail: ["review · pr-merged ✓"], since: "2026-10-12T08:58:00Z", actions: [{ key: "approve-deploy", label: "部署", primary: true, action: { op: "advance", to: "deploy", say: "部署：feat/x" } }] };
-  const stuck = { kind: "stuck", key: "stuck-wrangler", verb: "被拦", title: "Bash(wrangler deploy)", detail: ["x"], actions: [] };
+  const stuck = { kind: "stuck", key: "stuck-wrangler", verb: "已拦截", title: "Bash(wrangler deploy)", detail: ["x"], actions: [] };
   const board = { ...BOARD, items: [
     { id: "feat/x", state: "review", rev: 3, at: "2026-10-12T09:04:00Z", paused: false },
     { id: ".geml/matters/pi", state: "build", rev: 2, at: "2026-10-12T08:30:00Z", paused: false, file: ".geml/matters/pi.geml", title: "pi 和 DSH 也记下写过的文件吗",
@@ -195,13 +195,13 @@ test("工作项: what waits on the person on top, one card each with its options
     "ask 决定 feat/x | review · pr-merged ✓ | 部署",
     "ask 决定 pi 和 DSH 也记下写过的文件吗 (构建) | 直接做：小事 | 直接做 先放着",
     "done 验收 feat/other (deploy) | 通过：人验收通过。 | ",
-    "warn 被拦 Bash(wrangler deploy) | x | ",
+    "warn 已拦截 Bash(wrangler deploy) | x | ",
     "§ 在做 2",
     "feat/rate-limit (review)",
     "→ .geml/matters/old (模型提出 · 构建 · 已暂停)",
     "§ 已合并 0",
     "§ 已收尾 1 [展开]",
-    "§ 放下 0",
+    "§ 放弃 0",
     "§ 待办与进行中",
     "  rate-limit  登录接口加限流 → feat/rate-limit · #review",
     "backlog 中 1 项未关联工作项",
@@ -222,8 +222,8 @@ test("工作项: what waits on the person on top, one card each with its options
   const made = { ...board, artifacts: { item: "feat/x", written: [], commits: [{ sha: "053f317c9d0e1f2a", at: NOW, subject: "feat: band", files: [], ours: true }] } };
   assert.equal(look(items({ board: made, inbox: [approve] }))[1], "ask 决定 feat/x (053f317c) | review · pr-merged ✓ | 部署", "the work the current item made, as the tag of its card");
   assert.equal(look(items({ board: made, inbox: [] })).find((x) => x.startsWith("feat/x")), "feat/x (当前 · review · 053f317c)");
-  assert.deepEqual(look(items({ board: { ...board, items: [], backlog: null }, status: null })), ["§ 待处理", "暂无", "§ 在做 0", "  没有", "§ 已合并 0", "§ 已收尾 0", "§ 放下 0"]);
-  assert.deepEqual(look(items({ board: null, inbox: [stuck] })), ["§ 待处理", "warn 被拦 Bash(wrangler deploy) | x | "], "before the board is read, what waits on the person still shows");
+  assert.deepEqual(look(items({ board: { ...board, items: [], backlog: null }, status: null })), ["§ 待处理", "暂无", "§ 在做 0", "  没有", "§ 已合并 0", "§ 已收尾 0", "§ 放弃 0"]);
+  assert.deepEqual(look(items({ board: null, inbox: [stuck] })), ["§ 待处理", "warn 已拦截 Bash(wrangler deploy) | x | "], "before the board is read, what waits on the person still shows");
   const accept = { ...approve, verb: "验收", closes: true };
   assert.equal(items({ board, inbox: [accept] })[1].icon, "done", "accepting the work has its own icon");
   const said = { ...board, items: board.items.map((i) => (i.id === "feat/x" ? { ...i, gist: "状态带加了看板按钮。" } : i)) };
@@ -252,24 +252,24 @@ test("工具: every tool by kind, with its use and how often it ran — the ones
   assert.deepEqual(look(tools()), [
     "[找工具]",
     "§ 命令行",
-    "node --test | 没归类 | 像跑测试？ | 46 次",
-    "git commit | 没归类 | 18 次",
+    "node --test | 未分类 | 像跑测试？ | 46 次",
+    "git commit | 未分类 | 18 次",
     "npm test | 跑测试（首选） | 7 次",
     "wrangler deploy | 部署到 production（首选） | 0",
     "§ 文件",
     "Edit | 改文件（首选） | 139 次",
-    "Read | 哪里都能用 | 0",
+    "Read | 所有步骤可用 | 0",
     "§ MCP",
-    "visualize | 没归类 | 11 次",
+    "visualize | 未分类 | 11 次",
     "gemworks | gemworks 自己的 | 3 次",
     "img | 出图（首选） | 0",
     "§ 网页请求",
-    "WebFetch | 没归类 | 0",
+    "WebFetch | 未分类 | 0",
     "§ 其他",
-    "TodoWrite | 没归类 | 0",
+    "TodoWrite | 未分类 | 0",
     "§ Skill · 模型服务",
-    "这两天都没用过",
-    "次数是这两天真实用过的。没归类的工具在每个阶段都照常能用；点一行可以给它归类。",
+    "近两天未使用",
+    "次数为近两天的实际调用。未分类的工具在每个阶段都照常可用；点一行可以给它分类。",
   ], "what ran first, by how often; a use's preferred tool that did not run next; every other one after, nothing folded");
   const rows = tools();
   assert.deepEqual(rows.find((r) => r.name === "node --test").action, { op: "tool-menu", key: "Bash(node --test)" });
@@ -278,7 +278,7 @@ test("工具: every tool by kind, with its use and how often it ran — the ones
   const at = menu.findIndex((r) => r.name === "npm test");
   assert.deepEqual(look(menu.slice(at + 1, at + 4)), ["  归类为", "改文件 跑测试* 部署到 production 出图 新用途…", "删掉这一行 取消"], "classify as any of the flow's uses or a new one; a preferred row is not made preferred again");
   assert.deepEqual(menu[at + 2].items[0].action, { op: "learn", lessons: [{ kind: "use", key: "Bash(npm test)", use: "edit" }] });
-  assert.deepEqual(menu[at + 3].items[0].action, { op: "learn", lessons: [{ kind: "forget", key: "Bash(npm test)" }], confirm: { question: "删掉 Bash(npm test) 这一行？之后它按没归类的工具处理。", yes: "删掉" } }, "deleting a row asks first");
+  assert.deepEqual(menu[at + 3].items[0].action, { op: "learn", lessons: [{ kind: "forget", key: "Bash(npm test)" }], confirm: { question: "删除 Bash(npm test) 这一行？之后按未分类的工具处理。", yes: "删除" } }, "deleting a row asks first");
   const loose = tools({ menu: "Bash(git commit)", naming: "Bash(git commit)" });
   const lat = loose.findIndex((r) => r.name === "git commit");
   assert.deepEqual(loose[lat + 3], { kind: "input", key: "new-use-Bash(git commit)", placeholder: "git commit 的新用途", field: "new-use", target: "Bash(git commit)" });
@@ -290,8 +290,8 @@ test("工具: every tool by kind, with its use and how often it ran — the ones
   assert.equal(inputAction("add-tool", "  "), undefined);
   const busy = Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`Bash(tool${i})`, 20 - i]));
   const many = look(toolRows({ board: { ...BOARD, tools: [] }, columns: 100, t: wordsFor("zh"), usage: busy, suggestions: [], query: "", menu: null, naming: null, open: [] }));
-  assert.deepEqual(many.slice(2, 11), ["tool0 | 没归类 | 20 次", "tool1 | 没归类 | 19 次", "tool2 | 没归类 | 18 次", "tool3 | 没归类 | 17 次", "tool4 | 没归类 | 16 次", "tool5 | 没归类 | 15 次", "tool6 | 没归类 | 14 次", "tool7 | 没归类 | 13 次", "tool8 | 没归类 | 12 次"], "all of them, the most run first: none folded");
-  assert.deepEqual(look(tools({ query: "GIT" })).slice(1, 3), ["§ 命令行", "git commit | 没归类 | 18 次"], "the search narrows to what matches, folded ones too");
+  assert.deepEqual(many.slice(2, 11), ["tool0 | 未分类 | 20 次", "tool1 | 未分类 | 19 次", "tool2 | 未分类 | 18 次", "tool3 | 未分类 | 17 次", "tool4 | 未分类 | 16 次", "tool5 | 未分类 | 15 次", "tool6 | 未分类 | 14 次", "tool7 | 未分类 | 13 次", "tool8 | 未分类 | 12 次"], "all of them, the most run first: none folded");
+  assert.deepEqual(look(tools({ query: "GIT" })).slice(1, 3), ["§ 命令行", "git commit | 未分类 | 18 次"], "the search narrows to what matches, folded ones too");
   assert.equal(look(tools({ query: "nothing-like-this" })).at(-2), "没有对得上的工具");
 });
 
@@ -326,7 +326,7 @@ test("工作项 by the outline: each with where it is and what it has; a merged 
     "§ 已合并 1",
     "feat/runtime ()",
     "§ 已收尾 1 [展开]",
-    "§ 放下 1 [展开]",
+    "§ 放弃 1 [展开]",
   ]);
   const card = rows.find((r) => r.key === "close-feat/runtime");
   assert.deepEqual(card.actions.map((a) => a.action), [{ op: "close-item", id: "feat/runtime", worktree: "../geml-agent-runtime" }, { op: "dismiss", key: "close-feat/runtime" }]);
@@ -368,7 +368,7 @@ test("记录: where a value came from, and what an entry says, in the flow's wor
   assert.deepEqual(words({ state: "build", cause: "rollback", by: "human", restores: 2 }), { label: "阶段变更", text: "回到构建 · 你", why: "恢复第 2 条修订", tone: "normal" });
   assert.deepEqual(words({ state: "review", cause: "patch", by: "human", changed: { "review-ready": false } }), { label: "凭据", text: "review-ready 被取消", why: "你勾的", tone: "normal" });
   assert.deepEqual(words({ state: "review", cause: "expire", changed: { "tests-pass": false } }), { label: "凭据", text: "tests-pass 已失效", why: "内容已变更", tone: "dim" });
-  assert.deepEqual(entryWords({ kind: "refused", n: 2, rev: 5, at: NOW, tool: "Bash", key: "Bash(git push*)", reason: "push is release, used only in #release; switching the work item is always allowed: x" }, BOARD, {}, t), { label: "被拦", text: "Bash(git push*)", why: "push is release, used only in #release", tone: "error" });
+  assert.deepEqual(entryWords({ kind: "refused", n: 2, rev: 5, at: NOW, tool: "Bash", key: "Bash(git push*)", reason: "push is release, used only in #release; switching the work item is always allowed: x" }, BOARD, {}, t), { label: "已拦截", text: "Bash(git push*)", why: "push is release, used only in #release", tone: "error" });
   assert.deepEqual(entryDetail({ kind: "refused", n: 2, rev: 5, at: NOW, tool: "Bash", reason: "r", call: "c9" }, BOARD, t), ["r", "哪次调用：c9"]);
 });
 
@@ -444,8 +444,8 @@ test("the pane: rows for the tab, a problem above them, and the reason when ther
     "§ 命令行", "grep | 72 次", "git log · PowerShell | 24 次",
     "§ 文件", "Read | 59 次",
     "§ MCP", "gemworks | gemworks 自己的 | 7 次", "Claude_Browser | 5 次",
-    "§ Skill · 网页请求 · 模型服务", "这两天都没用过",
-    "次数是这两天真实用过的。",
+    "§ Skill · 网页请求 · 模型服务", "近两天未使用",
+    "次数为近两天的实际调用。",
     "§ 对外动作", "推送、发布、部署、发消息之前都先问你；还没有放行过的。",
   ], "no workflow: every tool that ran, the most first, no use beside it, then the outward actions let through");
   assert.equal(bare.some((r) => r.kind === "tool" && r.action !== undefined), false, "no workflow: no row opens a menu, there is no use to classify it as");
@@ -476,7 +476,7 @@ test("two flows in play: the jumped-into work item's steps and where it came fro
     "几条流程并排与依赖 (记下)",
     "§ 已合并",
     "§ 已收尾",
-    "§ 放下",
+    "§ 放弃",
   ]);
   assert.match(rows[4].text, /^\d\d:\d\d 由开发流程「样式：画布换上新标志」转入，完成后返回。$/);
   assert.deepEqual(stepsOf(BOARD, "review").map((s) => [s.title, s.passed, s.current]), [["构建", true, false], ["review", false, true], ["deploy", false, false], ["done", false, false]], "a state the journal entered is passed, the current one marked");
@@ -595,14 +595,14 @@ test("流程: who waits is named by what it has — no flow, no stage words, no 
   const texts = flow({ board: { ...BOARD, items: [...BOARD.items, waiter] } }).filter((r) => r.kind === "text").map((r) => r.text);
   assert.deepEqual(texts.slice(0, 2), [" · noted · 等「feat/x」", "由「.geml/matters/w」转入，完成后返回「.geml/matters/w」。"]);
   const noted = { ...BOARD, states: BOARD.states.map((s) => (s.id === "review" ? { ...s, uses: ["edit", "note"] } : s)) };
-  assert.deepEqual(flow({ board: noted }).filter((r) => r.kind === "entry" && r.key.startsWith("use-")).map((r) => [r.title, r.tag]), [["改文件", "Edit"], ["写事项", "没有绑工具"], ["哪里都能用", "Read"]]);
+  assert.deepEqual(flow({ board: noted }).filter((r) => r.kind === "entry" && r.key.startsWith("use-")).map((r) => [r.title, r.tag]), [["改文件", "Edit"], ["写事项", "没有绑工具"], ["所有步骤可用", "Read"]]);
 });
 
-test("流程: a state with nothing to use and nothing barred says 没有 and lists no 这里不能用; a fence on a state the board does not know names it by its id", () => {
+test("流程: a state with nothing to use and nothing barred says 没有 and lists no 此步不可用; a fence on a state the board does not know names it by its id", () => {
   const bare = { ...BOARD, tools: ROWS.filter((r) => r.tool !== "Read" && r.tool !== "WebFetch"), fences: [] };
   const rows = flow({ board: bare, selected: "done" });
   const below = rows.slice(rows.findIndex((r) => r.key === "state-title") + 1).map((r) => (r.kind === "section" ? `§ ${r.text}` : r.kind === "text" ? r.text : r.kind));
-  assert.deepEqual(below, ["§ 这里能用", "  没有", "没归类的工具哪里都照常能用。"]);
+  assert.deepEqual(below, ["§ 此步可用", "  没有", "未分类的工具在所有步骤照常可用。"]);
   const ghost = { ...BOARD, fences: [{ use: "image", states: ["ghost"] }] };
   assert.equal(flow({ board: ghost, selected: "build" }).find((r) => r.key === "fence-image").tag, "只在ghost");
 });
@@ -648,7 +648,7 @@ test("工作项 without a clock: no line under an item that has nothing else to 
     "§ 在做 3", "feat/a (gemworks 记的 · 构建)", "feat/b (triage)", "feat/d (构建)",
     "§ 已合并 1", "feat/x (当前)",
     "§ 已收尾 1 [收起]", "feat/c (done)",
-    "§ 放下 0",
+    "§ 放弃 0",
     "§ 待办与进行中", "  x  甲 → feat/x · #review", "  z  丙 → feat/gone", "backlog 中 1 项未关联工作项", "  y  乙（待办）",
   ], "the current work item is bound already: the loose one is listed, not offered to bind");
   const entries = Object.fromEntries(rows.filter((r) => r.kind === "entry").map((r) => [r.title, [r.detail, r.current ?? false]]));
@@ -715,7 +715,7 @@ test("工具: tools that ran as often as each other stand by name; a classified 
   assert.equal(rows[at].use, "跑测试");
   assert.deepEqual(rows[at + 3].items.map((b) => [b.label, b.action]), [
     ["设为同类首选", { op: "learn", lessons: [{ kind: "default", key: "Bash(pnpm test)", use: "test" }] }],
-    ["删掉这一行", { op: "learn", lessons: [{ kind: "forget", key: "Bash(pnpm test)" }], confirm: { question: "删掉 Bash(pnpm test) 这一行？之后它按没归类的工具处理。", yes: "删掉" } }],
+    ["删掉这一行", { op: "learn", lessons: [{ kind: "forget", key: "Bash(pnpm test)" }], confirm: { question: "删除 Bash(pnpm test) 这一行？之后按未分类的工具处理。", yes: "删除" } }],
     ["取消", { op: "tool-menu", key: null }],
   ]);
 });
@@ -723,7 +723,7 @@ test("工具: tools that ran as often as each other stand by name; a classified 
 test("记录: an entry's evidence — what it was judged on, which call, on which content and whether that still holds; a refusal with no call is its reason alone", () => {
   const t = wordsFor("zh");
   const snap = (over) => ({ kind: "snapshot", rev: 5, at: NOW, state: "review", cause: "patch", ...over });
-  assert.deepEqual(entryDetail(snap({ changed: { "tests-pass": true, n: 2 }, call: "c7", tree: "tree:a1b2c3f" }), BOARD, t), ["凭什么：tests-pass=true n=2", "哪次调用：c7", "在哪份内容上：tree:a1b2c3f", "之后没改过，还算数"]);
+  assert.deepEqual(entryDetail(snap({ changed: { "tests-pass": true, n: 2 }, call: "c7", tree: "tree:a1b2c3f" }), BOARD, t), ["依据：tests-pass=true n=2", "哪次调用：c7", "在哪份内容上：tree:a1b2c3f", "之后没改过，还算数"]);
   assert.deepEqual(entryDetail(snap({ tree: "tree:0123456789abcdef0123456789abcdef" }), BOARD, t), ["在哪份内容上：tree:0123456789abcdef012…", "内容变了，过期"], "a long tree cut; changed since");
   assert.deepEqual(entryDetail(snap({ tree: "tree:x" }), { ...BOARD, tree: undefined }, t), ["在哪份内容上：tree:x"], "the content now not known: nothing said of it");
   assert.deepEqual(entryDetail(snap({}), BOARD, t), []);
@@ -839,7 +839,7 @@ test("工作项 on the pane with the coach: the groups listed whole, the item un
   const rows = pane({ tab: "items", madeAll, coach: { items: [wi(), wi({ id: "h1", title: "放着的", status: "held" })], flows: coachFlows, focus: null, own: "s1", open: ["held"], unfolded: "a1", sessions: [], gone, doing: null } });
   const a1 = rows.find((r) => r.key === "work-a1");
   assert.deepEqual([a1.detail, a1.made.label, a1.open.action], ["排队中 出样稿", "产物 1 ›", { op: "work-unfold", id: null }]);
-  assert.equal(rows[rows.indexOf(a1) + 1].text, "还没有经过");
+  assert.equal(rows[rows.indexOf(a1) + 1].text, "尚未经过");
   assert.deepEqual(rows.find((r) => r.key === "work-held").fold.label, "收起");
   assert.ok(rows.some((r) => r.key === "work-h1"));
 });
@@ -850,11 +850,11 @@ test("流程 on the pane with the coach: the work under its flow as the person's
   const rules = [{ id: "r1", flow: "design", requires: "mockup", key: "Bash(x)", text: "样稿过了才写", why: "", at: NOW, layer: "project" }];
   const ledger = { cards: [{ kind: "repeat", key: "repeat:t1", theme: "t1", rule: "先给样稿", n: 3, quotes: [] }], counts: {} };
   const rows = pane({ coach: { items: [wi()], flows: coachFlows, focus: null, practices: anywhere, expanded: ["design", "*"], anywhereFrom: 20, own: "s1", unfolded: null, sessions: [], gone: [], doing: { id: "a1", next: "出样稿", at: wi().at }, proposals, rules, skipped: [{ flow: "design", step: "mockup", skipped: 4 }], ledger } });
-  assert.equal(rows.find((r) => r.key === "work-a1").detail, "我在做：出样稿");
+  assert.equal(rows.find((r) => r.key === "work-a1").detail, "进行中：出样稿");
   assert.equal(rows.find((r) => r.key === "ledger-repeat:t1").title, "重复纠正 3 次：先给样稿");
   assert.equal(rows.find((r) => r.key === "proposal-q1").title, "在「讨论」后面加一步「写简报」");
   assert.deepEqual(rows.find((r) => r.key === "step-design-mockup").rules, ["规定：样稿过了才写"]);
-  assert.equal(rows.find((r) => r.key === "skipped-design-mockup").title, "「出样稿」最近 5 件里 4 件跳过了，删掉这一步吗？");
+  assert.equal(rows.find((r) => r.key === "skipped-design-mockup").title, "「出样稿」在最近 5 项中被跳过 4 次，删除这一步吗？");
   assert.equal(rows.find((r) => r.key === "manual-anywhere-first").label, "前 20 条已收起 · 回到开头");
 });
 
