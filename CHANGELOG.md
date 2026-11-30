@@ -1,5 +1,51 @@
 # Changelog
 
+## [0.4.14] — 2026-11-30
+
+- **Expert critique on the docs flow.** After 照着做一遍, a docs work item is
+  critiqued in the background: the model runs one read-only subagent per lens
+  (audience, style, facts and getting started) and hands back the merged
+  findings, each checked against the sources, with a severity and a fix. It
+  never interrupts the conversation or holds the final confirm. Lenses are data
+  in three layers — shipped, `~/.gemworks/lenses.geml` and the project's
+  `.geml/lenses.geml` — merged by id; a row adds one, its id with
+  `"deleted":true` takes one out.
+
+- **Findings are triaged on the board.** The band says how many wait; under the
+  item on the work items tab each finding has 收 / 不收 / 以后 / 已改, the
+  recommended one chosen, and 确定 gives every word at once. A finding taken
+  becomes a work item on the same flow, re-checked at its own critique by the
+  lenses that raised it; one for later is put aside; declined and already fixed
+  ones are written on the sign-off sheet.
+
+- **The critique is sized, capped and can be switched off.** The model measures
+  the change as small, medium or large and runs one lens, the first two or
+  three, or all; the size is on the board and the sheet. What critiques spend is
+  counted per project per day, cache reads at a tenth: past 1M tokens no new
+  critique starts until the next day, and the tools tab shows the spend.
+  后台会审 in the board settings, on by default, switches it off; an item that
+  reaches its critique then is recorded as not critiqued.
+
+- **The process audit says where acceptance falls short.** The sign-off sheet
+  lists each step met without evidence, with evidence of a run that failed or
+  that the session never saw, judged yours without your words, skipped, or left
+  unfinished on an item closed early, and its verdict counts the steps that
+  passed. The flow tab counts finished items with gaps, and the work tool names
+  them when an item is closed short. Gaps are reported, never refused.
+
+- **Online documents a turn wrote are among its artifacts.** A Lark, Google,
+  Notion, Confluence, Office online, Tencent Docs, Yuque, DingTalk or Kingsoft
+  document written with a CLI or an MCP tool is listed under 在线文档 on the 产物
+  tab and under its work item, one version per turn; past transcripts are read
+  the same way.
+
+- **Fixed:** a reply reminding of an older question no longer counts as a
+  question waiting — only the questions the model registers wait on you; an
+  answer pressed on the band is recorded as your prompt, so a choice made with
+  it is yours; a work item whose flow has since dropped a step it met can still
+  be closed; `scripts/sync-dev.mjs` removes from the install folder what the
+  checkout no longer holds.
+
 ## [0.4.0] — 2026-11-27
 
 - **Five more hosts.** OpenCode, Devin (formerly Windsurf), TRAE and Kiro each
