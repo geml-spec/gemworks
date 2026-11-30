@@ -21,6 +21,10 @@ export interface Settings {
     learn: {
         enabled: boolean;
     };
+    /** The background critique: whether a work item reaching its critique step has its lenses run (docs/critique.zh.md §3.4). */
+    critique: {
+        enabled: boolean;
+    };
     /** The diagnosis trace: presses, drawings, loads into .geml/trace.log and the transcript. Off unless a board problem is being chased: on, it floods the conversation. */
     trace: {
         enabled: boolean;
@@ -28,7 +32,7 @@ export interface Settings {
 }
 export declare const DEFAULT_SETTINGS: Settings;
 /** The settings keys a `setting` action names, `group.field`. */
-export declare const SETTING_KEYS: readonly ["language", "notify.inbox", "notify.confirm", "notify.refusal", "notify.stage", "notify.update", "judge.enabled", "learn.enabled", "trace.enabled"];
+export declare const SETTING_KEYS: readonly ["language", "notify.inbox", "notify.confirm", "notify.refusal", "notify.stage", "notify.update", "judge.enabled", "learn.enabled", "critique.enabled", "trace.enabled"];
 export type SettingKey = (typeof SETTING_KEYS)[number];
 /** A stored value read as settings: every field as stored when it is of the right type, else its default. */
 export declare function settingsFrom(stored: unknown): Settings;

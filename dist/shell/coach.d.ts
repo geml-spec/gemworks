@@ -1,5 +1,6 @@
 import type { Cell } from "../core/progress.js";
 import type { SessionSummary, SessionTurn } from "../core/session-log.js";
+import { type Finding, type PendingTriage, type Verdict } from "../core/critique.js";
 import { type Practice } from "../core/practices.js";
 import type { LedgerCard, PracticeCount } from "../core/corrections.js";
 import type { Asked } from "../core/ask-tool.js";
@@ -47,7 +48,30 @@ export interface WorkRowsOptions {
     made?: readonly MadeAllEntry[];
     /** Now: another session's item whose session has been silent past QUIET_MS says so. */
     now?: string;
+    /** The critiques with findings waiting on the person's word (core/critique.ts pendingTriage), each listed under its item. */
+    triage?: readonly PendingTriage[];
+    /** How the person's triage stands on the board: what is unfolded, what is chosen. */
+    triageView?: TriageView;
 }
+/**
+ * How the person's triage stands on the board: listed whole unless folded — the items whose findings the person folded,
+ * the severities folded under an item (`<item>:<severity>`) — and the word chosen on each finding so far
+ * (`<item>:<finding>`); none chosen, the recommended.
+ */
+export interface TriageView {
+    folded: readonly string[];
+    groupsFolded: readonly string[];
+    choices: Readonly<Record<string, Verdict>>;
+    details?: readonly string[];
+}
+/** The word chosen on a finding: the person's, else the recommended one. */
+export declare const choiceOf: (view: TriageView, item: string, f: Finding) => Verdict;
+/**
+ * A critique waiting on the person, as sketch A has it, unfolded unless the person folded it: a line under its item, its
+ * findings by severity, each with 收 / 不收 / 以后 / 已改 (the chosen one marked), and 确定 that gives every word at once;
+ * folded, the line alone.
+ */
+export declare function triageRows(x: PendingTriage, t: T, view?: TriageView): BoardRow[];
 /** How long a session's record stays silent before its items are drawn as left by it (在别的会话里（已结束）). */
 export declare const QUIET_MS = 86400000;
 /**

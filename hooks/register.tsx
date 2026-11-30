@@ -46,6 +46,9 @@ import { checkRequest, flowRequest, labelRequest, linkKey, promptId, readChecks,
 import type { LabelledPrompt } from '../dist/core/corrections.js'
 import { ARTIFACT_TOOL, isMadeForPeople } from '../dist/core/artifact-tool.js'
 import { ASK_PROMPT, ASK_TOOL, askedOf } from '../dist/core/ask-tool.js'
+import { processGaps } from '../dist/core/audit.js'
+import { FINDINGS_TOOL } from '../dist/core/critique.js'
+import type { PendingTriage, Verdict } from '../dist/core/critique.js'
 import { COACH_FLOWS, coachBand, goneOnAfterTurn, itemProgress, readCoachFlow, stripText, turnItem, turnWords, WORK_REMINDER, WORK_TOOL, workContext, workEvents, workItemsOf, workPrompt } from '../dist/shell/coach.js'
 import type { CoachFlow, CoachFocus, Doing, GoneOn, WorkGroup, WorkItem } from '../dist/shell/coach.js'
 import { memoryMoveContext, PRACTICE_PROMPT, PRACTICE_TOOL, practiceAnswer, practiceContext } from '../dist/hosts/claude-code/practice.js'
@@ -91,6 +94,7 @@ import { langOf, wordsFor } from '../dist/shell/text.js'
 import type { T } from '../dist/shell/text.js'
 import { act } from './act.tsx'
 import { drawHeading, drawJudges, drawPractice, drawPracticeBlock, drawPresses, drawStep } from './manual.tsx'
+import { critiqueBand, critiqueContext, critiqueSpawned, critiqueSpent, drawCritique, recordFindings, waitingTriage } from './critique.tsx'
 import { loadOutward, outwardHold, outwardKept } from './outward.tsx'
 import { artifactsOnTurn, noteOnlineDocs, publishedArtifact, recordArtifact, uploadsOnPrompt } from './artifacts.tsx'
 
@@ -248,6 +252,10 @@ const manualMenuAtom = atom({ plugin: 'gemworks', key: 'manualMenu' } as const, 
 const manualAnywhereAtom = atom({ plugin: 'gemworks', key: 'manualAnywhere' } as const, 0 as number)
 /** The work item unfolded under its row on the work items tab (its history). */
 const workUnfoldedAtom = atom({ plugin: 'gemworks', key: 'workUnfolded' } as const, null as string | null)
+const triageFoldedAtom = atom({ plugin: 'gemworks', key: 'triageFolded' } as const, [] as string[])
+const triageGroupsFoldedAtom = atom({ plugin: 'gemworks', key: 'triageGroupsFolded' } as const, [] as string[])
+const triageChoicesAtom = atom({ plugin: 'gemworks', key: 'triageChoices' } as const, null as GemworksJson)
+const triageDetailsAtom = atom({ plugin: 'gemworks', key: 'triageDetails' } as const, [] as string[])
 /** The 好，做吧 the person pressed, on their way until their own turn ends (coach.ts GoneOn). */
 const goneOnAtom = atom({ plugin: 'gemworks', key: 'goneOn' } as const, [] as GemworksJson)
 const goneOnKept = async ($: EngineInterface): Promise<GoneOn[]> => ((await read($, goneOnAtom)) as unknown as GoneOn[] | null) ?? []
@@ -1079,6 +1087,9 @@ async function practicesKept($: EngineInterface): Promise<{ list: Practice[]; me
   return (await read($, practicesAtom)) as unknown as { list: Practice[]; memoryMoved: boolean } | null
 }
 
+/** An item's findings waiting on the person (critique.tsx), for act.tsx. */
+async function triageOf($: EngineInterface, id: string): Promise<PendingTriage | undefined> { return waitingTriage($, id) }
+
 // ---- the ledger of corrections (core/corrections.ts): labelled and put in themes by the session's own model ----------
 
 /** The model that labels the person's prompts and puts their corrections in themes. */
@@ -1251,7 +1262,7 @@ async function recordWork($: EngineInterface, event: unknown): Promise<ToolCallR
   await appendOwn($, (so) => {
     // A failure says what failed: the log not written is no reason to blame the model's list.
     try {
-      const r = workEvents(toolArgs(event as Record<string, unknown>), flows, items, at, currentTurn(so), (n) => `${stamp}${n}`, runs)
+      const r = workEvents(toolArgs(event as Record<string, unknown>), flows, items, at, currentTurn(so), (n) => `${stamp}${n}`, runs, personPrompts(so))
       errors = r.errors
       made = r.events
       return r.events
@@ -1266,7 +1277,13 @@ async function recordWork($: EngineInterface, event: unknown): Promise<ToolCallR
   await loadProjectSessions($)
   signoffAfter($, made.flatMap((e) => (e.t === 'item' ? [e.id] : [])))
   const said = made.map((e) => (e.t === 'item' ? `#${e.id} «${e.title}» (${e.flow}: ${e.state}${e.status !== 'open' ? `, ${e.status}` : ''})` : '')).join('; ')
-  return { result: `Recorded ${said}.${errors.length > 0 ? ` Left out: ${errors.join('; ')}.` : ''}` }
+  // The process audit, told back: an item closed short of what its steps' judges ask for is recorded all the same.
+  const short = made.flatMap((e) => {
+    const flow = e.t === 'item' && e.status === 'done' ? flows.find((f) => f.name === e.flow) : undefined
+    const gaps = e.t === 'item' && flow !== undefined ? processGaps({ met: e.met ?? [], status: e.status, ...(e.unreviewed === true ? { unreviewed: true as const } : {}) }, flow) : []
+    return gaps.length > 0 && e.t === 'item' ? [`#${e.id} closed with gaps (${gaps.map((g) => `${g.step} ${g.kind}`).join(', ')}): its sign-off sheet lists them`] : []
+  })
+  return { result: `Recorded ${said}.${short.length > 0 ? ` ${short.join('; ')}.` : ''}${errors.length > 0 ? ` Left out: ${errors.join('; ')}.` : ''}` }
 }
 
 /** The sign-off sheets of these work items written again (store/signoffs.ts), in the person's language; nothing waits on it. */
@@ -2329,6 +2346,7 @@ function drawRow($: EngineInterface, els: Els, row: BoardRow, i: number, toolWid
     )
     case 'judges': return drawJudges(els, row, i)
     case 'presses': return drawPresses($, els, row)
+    case 'critique': return drawCritique($, els, row)
     case 'card': return (
       <Box key={row.key} flexDirection="column" borderStyle="round" borderDimColor paddingX={1}>
         <Box gap={1}>
@@ -2468,7 +2486,7 @@ function drawRow($: EngineInterface, els: Els, row: BoardRow, i: number, toolWid
     // A work item on the way: its flow's word, its name and the arrow to its flow; its steps as cells (one line of marks
     // where no pictures are drawn); what it needs or what comes next, and the presses that are the person's.
     case 'work': return (
-      <Box key={row.key} flexDirection="column" paddingX={1}>
+      <Box key={row.key} flexDirection="column" paddingX={1} {...(els.Svg !== undefined ? { marginTop: 'xs' } : {})}>
         <Box gap={1}>
           {row.tag !== '' && <Text {...toneProps(row.flow === 'bugfix' ? 'error' : row.flow === 'design' ? 'warning' : 'success')}>{els.Svg !== undefined ? row.tag : `[${row.tag}]`}</Text>}
           <Box flexShrink={1} minWidth={0}>{row.open !== undefined ? <Button key={row.open.key} plain label={row.title} onPress={press($, row.open.action)} /> : <Text wrap="truncate-end">{row.title}</Text>}</Box>
@@ -2712,6 +2730,7 @@ async function dialogRows($: EngineInterface, t: T, dialog: Dialog, columns: num
     }, text(t('状态带、看板、提醒的文字跟着换；流程自己的标题和说明保持作者写的语言。'), 'dim'))
     rows.push(label('judge', t('状态带')), check('judge.enabled', s.judge.enabled, t('打字就能回答状态带上的问题'), t('用小模型把你打的字对上等你定的问题；有把握直接选，否则先问。')))
     rows.push(label('learn', t('学习')), check('learn.enabled', s.learn.enabled, t('从你的纠正里提议做法和流程步骤'), t('每条提示词交给小模型归类，攒成纠正账本、提议流程步骤；关掉后不再读你的提示词。')))
+    rows.push(label('critique', t('后台会审')), check('critique.enabled', s.critique.enabled, t('工作项做完后在后台请几个视角挑刺'), t('每个项目每天最多花 100 万 token；关掉后走到会审这一步的工作项记为没审。')))
     if (terminal) {
       rows.push(label('notify', t('桌面提醒')),
         check('notify.inbox', s.notify.inbox, t('有问题等你定')),
@@ -2875,6 +2894,7 @@ async function tabRows($: EngineInterface, e: { surface: string; props: { bodyCo
       own: await $.session.id().catch(() => ''), open: ((await read($, workOpenAtom)) ?? []) as WorkGroup[],
       practices: (await practicesKept($))?.list ?? [], expanded: (await read($, manualExpandedAtom)) as string[] | null, menu: (await read($, manualMenuAtom)) as string | null,
       anywhereFrom: Number((await read($, manualAnywhereAtom)) ?? 0) || 0,
+      triageView: { folded: ((await read($, triageFoldedAtom)) as string[] | null) ?? [], groupsFolded: ((await read($, triageGroupsFoldedAtom)) as string[] | null) ?? [], choices: ((await read($, triageChoicesAtom)) as unknown as Record<string, Verdict> | null) ?? {}, details: ((await read($, triageDetailsAtom)) as string[] | null) ?? [] },
       unfolded: (await read($, workUnfoldedAtom)) as string | null, sessions: ((await read($, projectSessionsAtom)) as unknown as SessionSummary[] | null) ?? [],
       proposals: await proposalsKept($), rules: await rulesKept($), skipped: skippedSteps(await workItems($), await coachFlowsKept($), await proposalsKept($)),
       gone: await goneOnKept($), doing: await doingKept($),
@@ -2882,7 +2902,7 @@ async function tabRows($: EngineInterface, e: { surface: string; props: { bodyCo
     } } : {}),
     exportedFor, doneOpen, droppedOpen, sessionItem: sessionFlow as string | null, ...(tab === 'sessions' ? { moved: await movedOf($, t) } : {}), sessionLimit: await read($, turnsShownAtom), picked: ((await read($, pickedAtom)) as string[] | null) ?? [], tidying: (await read($, tidyingAtom)) === true, sessionRuns: (sessionRuns as unknown as string[] | null) ?? [],
     flowState, switching, workflows: workflows as unknown as { bundled: string[]; installed: string[] } | null,
-    usage, dismissed, toolQuery, toolMenu, toolNaming, toolsOpen: (toolsOpen as unknown as string[] | null) ?? [], outward: await outwardKept($),
+    usage, dismissed, toolQuery, toolMenu, toolNaming, toolsOpen: (toolsOpen as unknown as string[] | null) ?? [], outward: await outwardKept($), ...(tab === 'tools' ? { spends: (await read($, projectSessionsAtom)) as unknown as SessionSummary[] | null } : {}),
     exported, artifactMenu, docsOpen, ...(memory !== undefined ? { memory } : {}),
   })
   const here = await attention
@@ -2949,6 +2969,7 @@ export const register: Register = (on) => {
     await registerOne($, ARTIFACT_TOOL.name, () => $.tool.register({ name: ARTIFACT_TOOL.name, description: ARTIFACT_TOOL.description, inputSchema: ARTIFACT_TOOL.inputSchema as unknown as Record<string, unknown>, isDeferred: false }))
     await registerOne($, ASK_TOOL.name, () => $.tool.register({ name: ASK_TOOL.name, description: ASK_TOOL.description, inputSchema: ASK_TOOL.inputSchema as unknown as Record<string, unknown>, isDeferred: false }))
     await registerOne($, WORK_TOOL.name, () => $.tool.register({ name: WORK_TOOL.name, description: WORK_TOOL.description, inputSchema: WORK_TOOL.inputSchema as unknown as Record<string, unknown>, isDeferred: false }))
+    await registerOne($, FINDINGS_TOOL.name, () => $.tool.register({ name: FINDINGS_TOOL.name, description: FINDINGS_TOOL.description, inputSchema: FINDINGS_TOOL.inputSchema as unknown as Record<string, unknown>, isDeferred: false }))
     await registerOne($, PRACTICE_TOOL.name, () => $.tool.register({ name: PRACTICE_TOOL.name, description: PRACTICE_TOOL.description, inputSchema: PRACTICE_TOOL.inputSchema as unknown as Record<string, unknown>, isDeferred: false }))
     await registerOne($, PROPOSE_TOOL.name, () => $.tool.register({ name: PROPOSE_TOOL.name, description: PROPOSE_TOOL.description, inputSchema: PROPOSE_TOOL.inputSchema as unknown as Record<string, unknown>, isDeferred: false }))
     await registerOne($, RULE_TOOL.name, () => $.tool.register({ name: RULE_TOOL.name, description: RULE_TOOL.description, inputSchema: RULE_TOOL.inputSchema as unknown as Record<string, unknown>, isDeferred: false }))
@@ -3036,7 +3057,7 @@ export const register: Register = (on) => {
     if (e.agentId === undefined && (CLAUDE_CODE_TOOLS.write.includes(tool) || CLAUDE_CODE_TOOLS.run.includes(tool) || tool === 'Artifact' || tool === `mcp__gemworks__${ASK_TOOL.name}`)) turnActed = true
     // How often each tool is used: every call is noted under its day as it starts, by the key the dictionary would give it, gemworks's own too.
     await noteUsage($, tool, toolArgs(e as unknown as Record<string, unknown>))
-    if (isOwnTool(tool) || tool === `mcp__gemworks__${NOTE_TOOL.name}` || tool === `mcp__gemworks__${ARTIFACT_TOOL.name}` || tool === `mcp__gemworks__${ASK_TOOL.name}` || tool === `mcp__gemworks__${WORK_TOOL.name}` || tool === `mcp__gemworks__${PRACTICE_TOOL.name}` || tool === `mcp__gemworks__${PROPOSE_TOOL.name}` || tool === `mcp__gemworks__${RULE_TOOL.name}`) return next(e)
+    if (isOwnTool(tool) || tool === `mcp__gemworks__${NOTE_TOOL.name}` || tool === `mcp__gemworks__${ARTIFACT_TOOL.name}` || tool === `mcp__gemworks__${ASK_TOOL.name}` || tool === `mcp__gemworks__${WORK_TOOL.name}` || tool === `mcp__gemworks__${FINDINGS_TOOL.name}` || tool === `mcp__gemworks__${PRACTICE_TOOL.name}` || tool === `mcp__gemworks__${PROPOSE_TOOL.name}` || tool === `mcp__gemworks__${RULE_TOOL.name}`) return next(e)
     // A rule the person made holds a call while the step it requires is unmet; an outward action not let through is asked
     // about (outward.tsx); a check that fails lets the call through.
     try {
@@ -3167,6 +3188,7 @@ export const register: Register = (on) => {
   on('tool.call', { tool: 'mcp__gemworks__artifact' }, ($, e) => recordArtifact($, e)).catch(() => ({ result: 'gemworks could not record that' }))
   on('tool.call', { tool: 'mcp__gemworks__ask' }, ($, e) => registerAsk($, e)).catch(() => ({ result: 'gemworks could not register that' }))
   on('tool.call', { tool: 'mcp__gemworks__work' }, ($, e) => recordWork($, e)).catch(() => ({ result: 'gemworks could not record that' }))
+  on('tool.call', { tool: 'mcp__gemworks__findings' }, ($, e) => recordFindings($, e)).catch(() => ({ result: 'gemworks could not record that' }))
   on('tool.call', { tool: 'mcp__gemworks__practice' }, ($, e) => recordPractices($, e)).catch(() => ({ result: 'gemworks could not record that' }))
   on('tool.call', { tool: 'mcp__gemworks__propose' }, ($, e) => recordProposals($, e)).catch(() => ({ result: 'gemworks could not record that' }))
   on('tool.call', { tool: 'mcp__gemworks__rule' }, ($, e) => recordRule($, e)).catch(() => ({ result: 'gemworks could not record that' }))
@@ -3190,8 +3212,15 @@ export const register: Register = (on) => {
   }).catch(async ($, e, next) => { await noteEngineGap($, next.error); return next(e) })
 
   // A main-loop turn's end: the first sentence of its answer goes on its prompt's row, as what the turn did.
+  // The critique's subagents: kept as they start, their cost recorded as their runs end (hooks/critique.tsx).
+  on('agent.spawn', async ($, e, next) => {
+    const r = await next(e)
+    try { await critiqueSpawned($, e.description, r.agentId) } catch { /* its cost goes uncounted */ }
+    return r
+  }).catch(($, e, next) => next(e))
   on('turn.complete', async ($, e, next) => {
     const done = await next(e)
+    if (e.agentId !== undefined) try { await critiqueSpent($, e.agentId, e.usage) } catch { /* its cost goes uncounted */ }
     if (e.agentId === undefined) {
       turnBusy = false
       try { await setQueued($, (q) => q.filter((x) => !x.entered)) } catch { /* shown till the next */ }
@@ -3252,6 +3281,8 @@ export const register: Register = (on) => {
     const news = [...(await prefaceFor($)), ...(person ? [...(await attentionOnPrompt($, e.text)), ...(await sessionsOnPrompt($, heard).catch(() => [] as string[]))] : [])]
     // The work items on the way, by id, so the turn's report updates them rather than reporting them anew.
     try { news.push(...workContext(await workItems($), await coachFlows($))) } catch { /* the model reports them anew */ }
+    // A work item whose critique is due: the model is told once to run its lenses in the background.
+    try { news.push(...(await critiqueContext($))) } catch { /* the critique waits for the next prompt */ }
     // The practices of the step this session's work item stands at; on a project's first start, the ask to move its memory onto the steps.
     try {
       const kept = await practicesKept($)
@@ -3439,6 +3470,9 @@ export const register: Register = (on) => {
     // (their flows unfolded), and the proposals waiting.
     let proposed: Pressable | undefined
     let learned: Pressable | undefined
+    // The critiques' findings waiting on the person's word: a press that opens the work items tab, where they are triaged.
+    let critiqued: Pressable | undefined
+    try { critiqued = await critiqueBand($, t) } catch { /* nothing said of it */ }
     try {
       const nowAt = await nowIso($)
       const openProposals = (await proposalsKept($)).filter((p) => p.status === 'open')
@@ -3469,7 +3503,7 @@ export const register: Register = (on) => {
     const reserve = [...options, ...tail].reduce((w, b) => w + (b.key === 'board' && Svg !== undefined ? 4 : cellWidth(b.label) + 5), 0) + (at !== '' ? cellWidth(at) + 1 : 0) + (capture !== undefined ? 4 : 0)
     const lead = 2 + (view.verb !== '' ? cellWidth(view.verb) + 1 : 0)
     // What grew (新学到, 提议) counts in the line's width too.
-    const sides = (learned !== undefined ? cellWidth(learned.label) + 1 : 0) + (proposed !== undefined ? cellWidth(proposed.label) + 1 : 0)
+    const sides = (critiqued !== undefined ? cellWidth(critiqued.label) + 1 : 0) + (learned !== undefined ? cellWidth(learned.label) + 1 : 0) + (proposed !== undefined ? cellWidth(proposed.label) + 1 : 0)
     const roomAll = columns - reserve - lead - sides
     // Words that do not fit beside their options go on rows of their own, the options on a row under them: a question
     // always did, and so does a line with options (等你 and its 好了 / 没好), never squeezed to a character a row.
@@ -3477,8 +3511,8 @@ export const register: Register = (on) => {
     const rows = question !== undefined ? cellWidth(question) > roomAll : options.length > 0 && cellWidth(lineWords) > roomAll
     // What grew goes where it does not fit (the flow tab lists both): on the options' row, or beside the one thing
     // where that would leave it fewer than ROOM_MIN cells.
-    if (rows ? reserve + sides > columns - 2 : roomAll < ROOM_MIN) { learned = undefined; proposed = undefined }
-    const room = Math.max(8, columns - reserve - lead - (learned !== undefined || proposed !== undefined ? sides : 0))
+    if (rows ? reserve + sides > columns - 2 : roomAll < ROOM_MIN) { critiqued = undefined; learned = undefined; proposed = undefined }
+    const room = Math.max(8, columns - reserve - lead - (critiqued !== undefined || learned !== undefined || proposed !== undefined ? sides : 0))
     // Whole where the room holds it; otherwise the note gets at most a third of it.
     const whole = view.note !== '' ? `${SEP}${view.note}` : ''
     const fits = cellWidth(view.title) + cellWidth(whole) <= room
@@ -3509,8 +3543,9 @@ export const register: Register = (on) => {
     const icons = shot !== false && Svg !== undefined
       ? <Box key="band-icons" flexShrink={0} gap={1} alignItems="center">{shot}{boardPress}</Box>
       : boardPress
-    const grew = (learned !== undefined || proposed !== undefined) && (
+    const grew = (critiqued !== undefined || learned !== undefined || proposed !== undefined) && (
       <Box key="band-grew" flexShrink={0} gap={1} alignItems="center">
+        {critiqued !== undefined && <Button key={critiqued.key} plain label={critiqued.label} onPress={press($, critiqued.action)}><Text {...toneProps('warning')}>{critiqued.label}</Text></Button>}
         {learned !== undefined && <Button key={learned.key} plain label={learned.label} onPress={press($, learned.action)}><Text {...toneProps('warning')}>{learned.label}</Text></Button>}
         {proposed !== undefined && <Button key={proposed.key} plain label={proposed.label} onPress={press($, proposed.action)}><Text {...toneProps('warning')}>{proposed.label}</Text></Button>}
       </Box>
@@ -3723,5 +3758,5 @@ export {
   loadGrowth, loadMade, loadMemory, loadPractices, loadProjectSessions, loadWorkflows, nowIso, openBoard,
   openDialog, openFile, otherSessionText, outwardChanged, practicesKept, press, proposalsKept, readAttention, readBoard, readPrompts,
   readSettings, reasonOf, reloadBoardLater, rulesKept, saveProposals, saveRules, sessionText, setQueued, share, startBridge,
-  storePrompts, takeOption, themeLedger, trace, turnBusy, within, words, workItems, writeOwnFlow,
+  storePrompts, takeOption, themeLedger, trace, triageOf, turnBusy, within, words, workItems, writeOwnFlow,
 }

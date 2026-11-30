@@ -178,6 +178,16 @@ declare module 'claude-code' {
       workOpen: string[]
       /** Every layer's practices (core/practices.ts) and whether the project's memory was moved in; null until read. */
       practices: GemworksJson
+      /** The critique's lenses, every layer made one (core/lenses.ts); null until read. */
+      lenses: GemworksJson
+      /** The work items this session told the model to critique (their ids): told once, not at every prompt. */
+      critiqueTold: string[]
+      /** The critique subagents running, by their id: the work item each critiques (its description's `critique #<id>`). */
+      critiqueAgents: GemworksJson
+      /** How many critique subagents each work item's critique started, by its id; cleared once its findings are back. */
+      critiqueRuns: GemworksJson
+      /** The work items whose critique came due when the day's limit was spent: briefed on a later prompt, a later day. */
+      critiqueHeld: string[]
       /** The person's ledger of corrections as the flow tab shows it (protocol.ts CorrectionsView); null until read. */
       corrections: GemworksJson
       /** Whether this session was asked to move the project's memory onto the steps. */
@@ -190,6 +200,14 @@ declare module 'claude-code' {
       manualAnywhere: number
       /** The work item unfolded under its row on the work items tab (its history). */
       workUnfolded: string | null
+      /** The work items whose critique's findings the person folded on the board (coach.ts TriageView); listed whole otherwise. */
+      triageFolded: string[]
+      /** The severities folded under an item, as `<item>:<severity>`. */
+      triageGroupsFolded: string[]
+      /** The word chosen on each finding before 确定, by `<item>:<finding>`; null, none chosen. */
+      triageChoices: GemworksJson
+      /** The findings whose why, where and fix are open under them, as `<item>:<finding>`. */
+      triageDetails: string[]
       /** The 好，做吧 the person pressed, on their way until their own turn ends. */
       goneOn: GemworksJson
       /** The work item the person's own turn took up (coach.ts Doing), as it stood then; null when no such turn runs. */

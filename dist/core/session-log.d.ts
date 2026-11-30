@@ -59,7 +59,9 @@ export type SessionEvent =
  * A work item the turn was about, as the model reported it (the work tool) or a press set it: which flow, the steps whose
  * leave requirement is met (`met`; an event written before steps were met names only `state`), the step it stands at,
  * what it still needs, what comes next and what it should be at the end. The newest event of an id, in any session, is
- * the item as it stands.
+ * the item as it stands. `parent` and `finding`: an item made from a finding of another's critique, the person taking
+ * it (core/critique.ts triageEvents) — the item and the finding's id in its critique. `unreviewed`: its critique came
+ * due while the background critique was switched off, so it was not critiqued.
  */
  | {
     t: "item";
@@ -74,6 +76,9 @@ export type SessionEvent =
     status: ItemStatus;
     met?: MetStep[];
     next?: string;
+    parent?: string;
+    finding?: string;
+    unreviewed?: boolean;
 }
 /**
  * A question the turn ends with, as the model registered it (the ask tool) on a host with no status band: what the
@@ -87,7 +92,64 @@ export type SessionEvent =
     options: string[];
     recommended?: string;
     item?: string;
+}
+/**
+ * A work item's critique handed back (the findings tool, core/critique.ts): the findings its lenses raised, merged and
+ * checked. The newest of an item, in any session, is its critique as it stands. `size`: how big the model measured the
+ * item's results, which set how many lenses ran.
+ */
+ | {
+    t: "findings";
+    turn: number;
+    at: string;
+    item: string;
+    findings: FindingRecord[];
+    size?: CritiqueSize;
+}
+/**
+ * The person's word on findings of a work item's critique (core/critique.ts): each taken (a work item made of it,
+ * `child`), declined, or left for later (a work item put aside). `critique`: the findings event's time, so a later
+ * critique of the item starts untriaged.
+ */
+ | {
+    t: "triage";
+    turn: number;
+    at: string;
+    item: string;
+    critique: string;
+    picks: TriagePick[];
+}
+/**
+ * What one of a work item's critique subagents cost when its run ended (core/critique.ts spendOf): its tokens weighed
+ * by price, cache reads a tenth. A project's critiques stop for the day once its spend reaches the daily limit.
+ */
+ | {
+    t: "spend";
+    turn: number;
+    at: string;
+    item: string;
+    agent: string;
+    tokens: number;
 };
+/** How big a critique's work item is, as the model measured it: small, medium, large (docs/critique.zh.md §3.4). */
+export type CritiqueSize = "small" | "medium" | "large";
+/** How the person took a finding: taken, declined, later, or already fixed; the work item made of it when one was. */
+export type Verdict = "take" | "decline" | "later" | "fixed";
+export interface TriagePick {
+    finding: string;
+    verdict: Verdict;
+    child?: string;
+}
+/** A finding as the record keeps it (core/critique.ts Finding). */
+export interface FindingRecord {
+    id: string;
+    severity: "must" | "should" | "taste";
+    title: string;
+    why: string;
+    where?: string;
+    fix?: string;
+    lenses: string[];
+}
 /**
  * Whose a decision is: `person` — their press, or their own words (`said`) found in a prompt they typed in the session
  * that recorded it; `model` — a model's note with no such words. Only the person's are passed on as theirs.
@@ -98,7 +160,8 @@ export type ItemStatus = "open" | "held" | "done" | "dropped";
 /**
  * A step whose leave requirement is met: when, in which turn, and how — a step the person judges by their words or
  * their press (`said` then holds the button's words); a fact step by what proves it as the model gave it
- * (`evidence`), and the run this session saw that matches it (`seen`).
+ * (`evidence`), and the run this session saw that matches it (`seen`). `heard`: whether the words the model gave for a
+ * step the person judges were found in the person's prompts (left out where they were never checked).
  */
 export interface MetStep {
     step: string;
@@ -106,6 +169,7 @@ export interface MetStep {
     turn: number;
     said?: string;
     pressed?: boolean;
+    heard?: boolean;
     evidence?: string;
     seen?: SeenRun;
 }
@@ -202,6 +266,18 @@ export interface SessionSummary {
     /** The questions its last turn ended with (the ask tool, on a host with no status band); gone at its next prompt. */
     asks?: Extract<SessionEvent, {
         t: "ask";
+    }>[];
+    /** The critiques it handed back, the newest of each item. */
+    findings?: Extract<SessionEvent, {
+        t: "findings";
+    }>[];
+    /** The person's word on critiques' findings, every one in order. */
+    triages?: Extract<SessionEvent, {
+        t: "triage";
+    }>[];
+    /** What its critique subagents cost, one event a subagent's run. */
+    spends?: Extract<SessionEvent, {
+        t: "spend";
     }>[];
 }
 /** A log read as one session; undefined for a log with no session line. */

@@ -31,6 +31,9 @@ function inRowsOfThisHost(row) {
             ...(row.open ? row.detail.map((d) => ({ kind: "text", text: `    ${d}`, tone: "dim" })) : []),
         ];
         case "tool": return [{ kind: "text", text: [row.name, row.use, row.guess].filter((x) => x !== "").join("  "), tone: row.tone }];
+        // A finding to triage: its words, read here; it is triaged on the Claude Code board.
+        case "critique": return [{ kind: "text", text: [row.text, ...row.counts.map((c) => `${c.word} ${c.n}`)].join("  "), tone: "normal" },
+            ...row.groups.flatMap((g) => [{ kind: "text", text: g.text, tone: g.tone }, ...g.findings.map((f) => ({ kind: "text", text: `  ${f.title}  ${f.lenses}`, tone: "normal" }))])];
         case "image": return [{ kind: "text", text: row.alt, tone: "normal" }];
         case "steps": return [{ kind: "text", text: row.steps.map((s) => `${s.title}${s.passed ? " ✓" : ""}${s.current ? " ●" : ""}`).join(" → "), tone: "normal" }];
         case "heading": return [{ kind: "text", text: [row.text, row.sub].filter((x) => x !== "").join("  "), tone: "normal" }];

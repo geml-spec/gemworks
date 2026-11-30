@@ -10,6 +10,19 @@
 /** The directory under the project's shared `.geml/` that holds the logs, and the ignore file that keeps them out of git. */
 export const SESSIONS_DIR = "sessions";
 export const SESSIONS_GITIGNORE = "*\n";
+const isPick = (v) => {
+    if (typeof v !== "object" || v === null)
+        return false;
+    const p = v;
+    return typeof p["finding"] === "string" && (p["verdict"] === "take" || p["verdict"] === "decline" || p["verdict"] === "later" || p["verdict"] === "fixed") && (p["child"] === undefined || typeof p["child"] === "string");
+};
+const isFinding = (v) => {
+    if (typeof v !== "object" || v === null)
+        return false;
+    const f = v;
+    return typeof f["id"] === "string" && (f["severity"] === "must" || f["severity"] === "should" || f["severity"] === "taste") && typeof f["title"] === "string" && typeof f["why"] === "string"
+        && (f["where"] === undefined || typeof f["where"] === "string") && (f["fix"] === undefined || typeof f["fix"] === "string") && Array.isArray(f["lenses"]) && f["lenses"].every((l) => typeof l === "string");
+};
 const isSeenRun = (v) => {
     if (typeof v !== "object" || v === null)
         return false;
@@ -22,7 +35,7 @@ const isMetStep = (v) => {
     const m = v;
     const text = (k) => m[k] === undefined || typeof m[k] === "string";
     return typeof m["step"] === "string" && typeof m["at"] === "string" && typeof m["turn"] === "number"
-        && text("said") && (m["pressed"] === undefined || typeof m["pressed"] === "boolean") && text("evidence") && (m["seen"] === undefined || isSeenRun(m["seen"]));
+        && text("said") && (m["pressed"] === undefined || typeof m["pressed"] === "boolean") && (m["heard"] === undefined || typeof m["heard"] === "boolean") && text("evidence") && (m["seen"] === undefined || isSeenRun(m["seen"]));
 };
 const safe = (s) => s.replace(/[^A-Za-z0-9._-]+/g, "-");
 /** A log's file name: the host and the session's id, neither able to leave the directory. */
@@ -60,7 +73,13 @@ function isEvent(v) {
             && (e["recommended"] === undefined || typeof e["recommended"] === "string") && (e["item"] === undefined || typeof e["item"] === "string");
         case "item": return typeof e["turn"] === "number" && ["id", "flow", "title", "state", "needs", "goal"].every((k) => typeof e[k] === "string")
             && (e["status"] === "open" || e["status"] === "held" || e["status"] === "done" || e["status"] === "dropped")
-            && (e["met"] === undefined || (Array.isArray(e["met"]) && e["met"].every(isMetStep))) && (e["next"] === undefined || typeof e["next"] === "string");
+            && (e["met"] === undefined || (Array.isArray(e["met"]) && e["met"].every(isMetStep))) && (e["next"] === undefined || typeof e["next"] === "string")
+            && (e["parent"] === undefined || typeof e["parent"] === "string") && (e["finding"] === undefined || typeof e["finding"] === "string")
+            && (e["unreviewed"] === undefined || typeof e["unreviewed"] === "boolean");
+        case "findings": return typeof e["turn"] === "number" && typeof e["item"] === "string" && Array.isArray(e["findings"]) && e["findings"].every(isFinding)
+            && (e["size"] === undefined || e["size"] === "small" || e["size"] === "medium" || e["size"] === "large");
+        case "triage": return typeof e["turn"] === "number" && typeof e["item"] === "string" && typeof e["critique"] === "string" && Array.isArray(e["picks"]) && e["picks"].every(isPick);
+        case "spend": return typeof e["turn"] === "number" && typeof e["item"] === "string" && typeof e["agent"] === "string" && typeof e["tokens"] === "number" && Number.isFinite(e["tokens"]);
         default: return false;
     }
 }
@@ -191,6 +210,15 @@ export function summarize(events) {
                 tn.moved = [...(tn.moved ?? []).filter((x) => x.id !== e.id), move];
                 break;
             }
+            case "findings":
+                s.findings = [...(s.findings ?? []).filter((x) => x.item !== e.item), e];
+                break;
+            case "triage":
+                s.triages = [...(s.triages ?? []), e];
+                break;
+            case "spend":
+                s.spends = [...(s.spends ?? []), e];
+                break;
         }
     }
     // An earlier decision is the person's press when its words are one of their prompts; a model's note otherwise.

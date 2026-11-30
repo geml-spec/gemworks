@@ -1,5 +1,5 @@
 import { type Judge, type Progress } from "./progress.js";
-import type { ItemStatus, MetStep, SeenRun, SessionEvent, SessionSummary } from "./session-log.js";
+import { type ItemStatus, type MetStep, type SeenRun, type SessionEvent, type SessionSummary } from "./session-log.js";
 /** The light flows, by file name: the bundled `coach/<name>.geml`, or the project's own `.geml/coach/<name>.geml`. */
 export declare const COACH_FLOWS: readonly ["design", "feature", "bugfix", "optimize", "incident", "review", "research", "refactor", "docs", "analysis"];
 /**
@@ -15,6 +15,7 @@ export interface CoachState {
     prevents: string;
     answers: readonly [string, string] | null;
     expires?: boolean;
+    background?: boolean;
 }
 /** A way between states; `back` when it does not go on to the next state in order (a way back, drawn dashed). */
 export interface CoachEdge {
@@ -63,6 +64,9 @@ export interface WorkItem {
     session: string;
     met: MetStep[];
     next: string;
+    parent?: string;
+    finding?: string;
+    unreviewed?: true;
 }
 /** Where the board looks when a work item's arrow is pressed: its flow first, the item marked. */
 export interface CoachFocus {
@@ -164,9 +168,11 @@ export declare function workContext(items: readonly WorkItem[], flows: readonly 
  * the person judges, newly met, needs their words in `said`. Every step met, or
  * a final one named, finishes the item; an id must be one on the way. `newId`
  * names a new item. A fact step newly met keeps the item's `evidence` and the
- * run of `runs` (this session's, oldest first) it names.
+ * run of `runs` (this session's, oldest first) it names. A step the person
+ * judges, newly met by their words, records whether those words are found in
+ * `prompts` (the person's in this session); given none, it records nothing.
  */
-export declare function workEvents(args: Record<string, unknown>, flows: readonly CoachFlow[], items: readonly WorkItem[], at: string, turn: number, newId: (n: number) => string, runs?: readonly SeenRun[]): {
+export declare function workEvents(args: Record<string, unknown>, flows: readonly CoachFlow[], items: readonly WorkItem[], at: string, turn: number, newId: (n: number) => string, runs?: readonly SeenRun[], prompts?: readonly string[]): {
     events: ItemEvent[];
     errors: string[];
 };

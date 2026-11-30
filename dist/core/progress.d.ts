@@ -5,6 +5,7 @@ export interface ProgressStep {
     id: string;
     judge: Judge;
     final: boolean;
+    background?: boolean;
 }
 /** A step as the item stands: met, the one it stands at, not reached yet, or passed with its requirement unmet. */
 export type Cell = "met" | "here" | "ahead" | "skipped";

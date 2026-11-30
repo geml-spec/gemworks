@@ -1,5 +1,8 @@
+import { processGaps } from "../core/audit.js";
+import { recommended } from "../core/critique.js";
 import { isNew } from "../core/practices.js";
 import { hhmm } from "./time.js";
+import { cellWidth } from "./band.js";
 import { madePress } from "./made.js";
 import { COACH_FLOWS, readCoachFlow, metOf, itemProgress, workItemsOf, WORK_TOOL, WORK_REMINDER, workPrompt, workContext, workEvents, pressEvent, holdEvent, closeEvent, turnItem } from "../core/work.js";
 export { COACH_FLOWS, readCoachFlow, metOf, itemProgress, workItemsOf, WORK_TOOL, WORK_REMINDER, workPrompt, workContext, workEvents, pressEvent, holdEvent, closeEvent, turnItem };
@@ -37,6 +40,62 @@ export function stripText(cells) {
     const mark = { met: "✓", here: "▸", ahead: "·", skipped: "⚠" };
     return cells.map((c) => `${mark[c.cell]}${c.title}`).join(" ");
 }
+const SEVERITY = { must: "必须改", should: "建议改", taste: "品味之争" };
+const TONE = { must: "error", should: "warning", taste: "dim" };
+const SEVERITIES = ["must", "should", "taste"];
+/** The words a finding can be given, in the order its cells stand: 收 / 不收 / 以后 / 已改. */
+const VERDICTS = ["take", "decline", "later", "fixed"];
+const SIZE_WORDS = { small: "小档", medium: "中档", large: "大档" };
+/** The widest the lenses' column gets, in cells; longer lenses are cut. */
+const LENS_MAX = 14;
+/** The word chosen on a finding: the person's, else the recommended one. */
+export const choiceOf = (view, item, f) => view.choices[`${item}:${f.id}`] ?? recommended(f);
+/**
+ * A critique waiting on the person, as sketch A has it, unfolded unless the person folded it: a line under its item, its
+ * findings by severity, each with 收 / 不收 / 以后 / 已改 (the chosen one marked), and 确定 that gives every word at once;
+ * folded, the line alone.
+ */
+export function triageRows(x, t, view = { folded: [], groupsFolded: [], choices: {} }) {
+    const id = x.item.id;
+    const counts = SEVERITIES.map((sev) => ({ word: t(SEVERITY[sev]), n: x.left.filter((f) => f.severity === sev).length, tone: TONE[sev] })).filter((c) => c.n > 0);
+    const recommendAll = { key: `triage-${id}-all`, label: t("全按推荐"), primary: true, action: { op: "critique-pick", item: id, critique: x.critique.at, picks: x.left.map((f) => ({ finding: f.id, verdict: recommended(f) })) } };
+    const open = !view.folded.includes(id);
+    const fold = { key: `triage-${id}-open`, label: open ? t("收起 ▴") : t("逐条看 ▾"), action: { op: "triage-open", item: id, open: !open } };
+    // How big the model measured the item: it set how many lenses ran.
+    const size = x.critique.size !== undefined ? ` · ${t(SIZE_WORDS[x.critique.size])}` : "";
+    const head = { kind: "critique", key: `triage-${id}`, text: `${t("会审挑出 {0} 条", x.left.length)}${size}`, counts };
+    if (!open)
+        return [{ ...head, actions: [fold, recommendAll], groups: [] }];
+    const labels = [t("收"), t("不收"), t("以后"), t("已改")];
+    const width = Math.max(...labels.map(cellWidth)) + 2;
+    const lensWidth = Math.min(LENS_MAX, Math.max(...x.left.map((f) => cellWidth(f.lenses.join(" · ")))));
+    const groups = [];
+    for (const sev of SEVERITIES) {
+        const group = x.left.filter((f) => f.severity === sev);
+        if (group.length === 0)
+            continue;
+        const shown = !view.groupsFolded.includes(`${id}:${sev}`);
+        groups.push({
+            key: `triage-${id}-${sev}`, text: `${t(SEVERITY[sev])} · ${group.length}`, tone: TONE[sev], open: shown,
+            fold: { key: `triage-${id}-${sev}-fold`, label: shown ? "▾" : "▸", action: { op: "triage-group", group: `${id}:${sev}`, open: !shown } },
+            findings: !shown ? [] : group.map((f) => {
+                const on = choiceOf(view, id, f);
+                // Its why, where and fix under it while the person has it open: what they judge it by.
+                const opened = (view.details ?? []).includes(`${id}:${f.id}`);
+                const detail = opened ? [t("为什么：{0}", f.why), ...(f.where !== undefined ? [t("在哪：{0}", f.where)] : []), ...(f.fix !== undefined ? [t("怎么改：{0}", f.fix)] : [])] : undefined;
+                return {
+                    key: `triage-${id}-${f.id}`, title: f.title, lenses: f.lenses.join(" · "), lensWidth,
+                    toggle: { key: `triage-${id}-${f.id}-detail`, label: f.title, action: { op: "triage-detail", item: id, finding: f.id, open: !opened } }, ...(detail !== undefined ? { detail } : {}),
+                    options: VERDICTS.map((verdict, n) => ({ press: { key: `triage-${id}-${f.id}-${verdict}`, label: labels[n], action: { op: "triage-choose", item: id, finding: f.id, verdict } }, on: on === verdict, width })),
+                };
+            }),
+        });
+    }
+    const chosen = x.left.map((f) => ({ finding: f.id, verdict: choiceOf(view, id, f) }));
+    const tally = VERDICTS.map((v, n) => ({ word: labels[n], n: chosen.filter((c) => c.verdict === v).length })).filter((c) => c.n > 0);
+    const confirm = { key: `triage-${id}-confirm`, label: t("确定：{0}", tally.map((c) => `${c.word} ${c.n}`).join(" · ")), primary: true, action: { op: "critique-pick", item: id, critique: x.critique.at, picks: chosen } };
+    return [{ ...head, actions: [fold], groups, confirm }];
+}
 /** How long a session's record stays silent before its items are drawn as left by it (在别的会话里（已结束）). */
 export const QUIET_MS = 86_400_000;
 /**
@@ -71,7 +130,8 @@ export function doingNote(i, doing, t) {
 export function workRows(items, flows, t, o = {}) {
     flows = flowsIn(flows, t);
     const asks = o.asks ?? [];
-    const shown = items.filter((i) => i.status === "open" || i.status === "held");
+    const triaged = new Set((o.triage ?? []).map((x) => x.item.id));
+    const shown = items.filter((i) => i.status === "open" || i.status === "held" || (i.status === "done" && triaged.has(i.id)));
     const loose = asks.filter((q) => q.item === undefined || !shown.some((i) => i.id === q.item));
     const rows = loose.length > 0 ? [{ kind: "section", key: "asks", text: t("等你定"), count: loose.length }, ...loose.map((q) => askCard(q, asks.indexOf(q), t))] : [];
     const placed = shown.map((i) => place(i, flows, o));
@@ -95,7 +155,9 @@ export function workRows(items, flows, t, o = {}) {
 function place(i, flows, o) {
     const flow = flows.find((f) => f.name === i.flow);
     const p = flow !== undefined ? itemProgress(i, flow, o.running?.get(i.id)) : undefined;
-    const group = i.status === "held" ? "held" : p === undefined || p.whose === "done" ? "me" : p.whose;
+    // Findings of its critique waiting on the person: theirs to triage, closed or not.
+    const waits = (o.triage ?? []).some((x) => x.item.id === i.id);
+    const group = i.status === "held" ? "held" : waits ? "you" : p === undefined || p.whose === "done" ? "me" : p.whose;
     return { i, flow, p, group };
 }
 /**
@@ -111,10 +173,14 @@ function itemRows({ i, flow, p, group }, flows, asks, t, o, tag = true) {
             const elsewhere = o.own !== undefined && i.session !== o.own;
             const actions = [];
             let detail = i.needs !== "" ? t("还差：{0}", i.needs) : here !== undefined && here.need !== "" ? t("还差：{0}", here.need) : "";
+            const triage = (o.triage ?? []).find((x) => x.item.id === i.id);
+            // Closed with findings waiting: what it needed is behind it; the line under it says what waits.
+            if (triage !== undefined && i.status === "done")
+                detail = "";
             if (group === "held") {
                 actions.push({ key: `work-unhold-${i.id}`, label: t("取消暂缓"), action: { op: "work-hold", id: i.id, held: false } });
             }
-            else if (group === "you" && here !== undefined) {
+            else if (group === "you" && here !== undefined && i.status !== "done") {
                 const [yes, no] = here.answers ?? [t("好了"), t("没好")];
                 actions.push({ key: `work-yes-${i.id}`, label: yes, primary: true, action: { op: "work-meet", id: i.id, step: here.id, yes: true, label: yes } }, { key: `work-no-${i.id}`, label: no, action: { op: "work-meet", id: i.id, step: here.id, yes: false, label: no } });
             }
@@ -146,7 +212,7 @@ function itemRows({ i, flow, p, group }, flows, asks, t, o, tag = true) {
                 kind: "work", key: `work-${i.id}`, flow: i.flow, tag: tag ? flow?.title ?? i.flow : "", title: i.title, cells, detail, actions, go,
                 open: { key: `work-open-${i.id}`, label: i.title, action: { op: "work-unfold", id: unfolded ? null : i.id } },
                 ...(made !== undefined ? { made } : {}),
-            }, ...asks.filter((q) => q.item === i.id).map((q) => askCard(q, asks.indexOf(q), t)));
+            }, ...asks.filter((q) => q.item === i.id).map((q) => askCard(q, asks.indexOf(q), t)), ...(triage !== undefined ? triageRows(triage, t, o.triageView) : []));
             // Unfolded: how it came here — each turn that moved it, what it decided — then its prompts and its flow.
             if (unfolded) {
                 const history = itemHistory(i.id, o.sessions ?? [], flows, t);
@@ -415,8 +481,12 @@ export function manualRows(items, flows, practices, t, o) {
             ], t));
         }
         const went = items.filter((i) => i.flow === f.name);
-        if (went.length > 0)
-            rows.push({ kind: "text", text: t("走过 {0} 件 · {1} 件走完", went.length, went.filter((i) => i.status === "done").length), tone: "dim" });
+        if (went.length > 0) {
+            // The process audit's count: the items closed short of what their steps' judges ask for (their sheets list how).
+            const closed = went.filter((i) => i.status === "done");
+            const short = closed.filter((i) => processGaps(i, f).length > 0).length;
+            rows.push({ kind: "text", text: short > 0 ? t("走过 {0} 件 · {1} 件走完 · {2} 件有差距", went.length, closed.length, short) : t("走过 {0} 件 · {1} 件走完", went.length, closed.length), tone: "dim" });
+        }
         // The work on its way through this flow, each where it stands and with the person's presses, as the work items tab
         // lists it; the work put aside, counted.
         const going = open.filter((i) => i.flow === f.name).sort((a, b) => (a.at < b.at ? 1 : -1)).map((i) => place(i, [f], o.work ?? {}));

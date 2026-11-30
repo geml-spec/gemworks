@@ -6,10 +6,11 @@ export const DEFAULT_SETTINGS = Object.freeze({
     notify: Object.freeze({ inbox: true, confirm: true, refusal: true, stage: false, update: true }),
     judge: Object.freeze({ enabled: true }),
     learn: Object.freeze({ enabled: true }),
+    critique: Object.freeze({ enabled: true }),
     trace: Object.freeze({ enabled: false }),
 });
 /** The settings keys a `setting` action names, `group.field`. */
-export const SETTING_KEYS = ["language", "notify.inbox", "notify.confirm", "notify.refusal", "notify.stage", "notify.update", "judge.enabled", "learn.enabled", "trace.enabled"];
+export const SETTING_KEYS = ["language", "notify.inbox", "notify.confirm", "notify.refusal", "notify.stage", "notify.update", "judge.enabled", "learn.enabled", "critique.enabled", "trace.enabled"];
 const LANGUAGES = new Set(["system", "zh", "en", "ja"]);
 /** A stored value read as settings: every field as stored when it is of the right type, else its default. */
 export function settingsFrom(stored) {
@@ -22,6 +23,7 @@ export function settingsFrom(stored) {
         notify: { inbox: bool(n, "inbox", true), confirm: bool(n, "confirm", true), refusal: bool(n, "refusal", true), stage: bool(n, "stage", false), update: bool(n, "update", true) },
         judge: { enabled: bool(group("judge"), "enabled", true) },
         learn: { enabled: bool(group("learn"), "enabled", true) },
+        critique: { enabled: bool(group("critique"), "enabled", true) },
         trace: { enabled: bool(group("trace"), "enabled", false) },
     };
 }
@@ -38,6 +40,8 @@ export function withSetting(s, key, value) {
         return { ...s, judge: { ...s.judge, [field]: value } };
     if (group === "learn" && field in s.learn)
         return { ...s, learn: { ...s.learn, [field]: value } };
+    if (group === "critique" && field in s.critique)
+        return { ...s, critique: { ...s.critique, [field]: value } };
     if (group === "trace" && field in s.trace)
         return { ...s, trace: { ...s.trace, [field]: value } };
     return s;

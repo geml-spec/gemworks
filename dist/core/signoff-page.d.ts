@@ -1,5 +1,6 @@
 import type { ArtifactRow } from "./artifacts.js";
 import { type Say } from "./board-page.js";
+import type { CritiqueSize, FindingRecord, TriagePick } from "./session-log.js";
 import { type CoachFlow, type WorkItem } from "./work.js";
 /** A commit made in the turns that worked on the item. */
 export interface SignoffCommit {
@@ -23,6 +24,12 @@ export interface SignoffInput {
     t?: Say;
     /** The artifact name the sheet itself is kept under: left out of its own list. */
     self?: string;
+    /** The item's critique handed back (core/critique.ts), when it has been. */
+    findings?: readonly FindingRecord[];
+    /** The person's word on those findings, by finding id: taken, declined, later, fixed (core/critique.ts picksOf). */
+    picks?: ReadonlyMap<string, TriagePick>;
+    /** How big the critique measured the item, which set how many lenses ran. */
+    size?: CritiqueSize;
 }
 /** The page. */
 export declare function signoffPage(i: SignoffInput): string;

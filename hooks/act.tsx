@@ -9,6 +9,7 @@ import { picksText } from '../dist/shell/attention.js'
 import { currentTurn, isDeferral } from '../dist/core/session-log.js'
 import { linkKey } from '../dist/core/corrections.js'
 import { closeEvent, holdEvent, pressEvent, readCoachFlow } from '../dist/shell/coach.js'
+import { triageEvents } from '../dist/core/critique.js'
 import type { GoneOn } from '../dist/shell/coach.js'
 import { newPractices } from '../dist/core/practices.js'
 import { applyToFlow, exportText as flowExport, flowText, referenceName, referenceProposals, newFlow, parseRules, ruleAsk, rulesText, type Proposal } from '../dist/shell/growth.js'
@@ -30,7 +31,7 @@ import {
   loadGrowth, loadMade, loadMemory, loadPractices, loadProjectSessions, loadWorkflows, nowIso, openBoard,
   openDialog, openFile, otherSessionText, outwardChanged, practicesKept, proposalsKept, readAttention, readBoard, readPrompts,
   readSettings, reasonOf, rulesKept, saveProposals, saveRules, sessionText, setQueued, share, startBridge,
-  signoffAfter, storePrompts, takeOption, themeLedger, trace, turnBusy, words, workItems, writeOwnFlow,
+  signoffAfter, storePrompts, takeOption, themeLedger, trace, triageOf, turnBusy, words, workItems, writeOwnFlow,
 } from './register.tsx'
 // The atoms act reads and updates, declared here as register.tsx declares them: the same plugin and key is the same
 // value, and the validator reads a state source only from an atom made in the file that reads it.
@@ -90,6 +91,10 @@ const toolsOpenAtom = atom({ plugin: 'gemworks', key: 'toolsOpen' } as const, []
 const turnsShownAtom = atom({ plugin: 'gemworks', key: 'turnsShown' } as const, TURNS_SHOWN as number)
 const workOpenAtom = atom({ plugin: 'gemworks', key: 'workOpen' } as const, [] as string[])
 const workUnfoldedAtom = atom({ plugin: 'gemworks', key: 'workUnfolded' } as const, null as string | null)
+const triageFoldedAtom = atom({ plugin: 'gemworks', key: 'triageFolded' } as const, [] as string[])
+const triageGroupsFoldedAtom = atom({ plugin: 'gemworks', key: 'triageGroupsFolded' } as const, [] as string[])
+const triageChoicesAtom = atom({ plugin: 'gemworks', key: 'triageChoices' } as const, null as GemworksJson)
+const triageDetailsAtom = atom({ plugin: 'gemworks', key: 'triageDetails' } as const, [] as string[])
 const workflowsAtom = atom({ plugin: 'gemworks', key: 'workflows' } as const, null as GemworksJson)
 
 /** How long a region capture may stay open: the longest a command may run (the engine's ten minutes). */
@@ -147,6 +152,21 @@ export async function act($: EngineInterface, action: BoardAction, surface?: str
         const step = flow?.states.find((s) => s.id === action.step)?.title ?? action.step
         await act($, { op: 'say', text: `${item.title} · ${step}：${action.label}` }, surface)
       }
+      return
+    }
+    // The person's word on findings of a critique: the items made of those taken or left for later, the critique step
+    // met once every finding has it (core/critique.ts triageEvents); the sheet says each word.
+    case 'critique-pick': {
+      const waiting = await triageOf($, action.item)
+      const flow = (await coachFlowsKept($)).find((f) => f.name === waiting?.item.flow)
+      if (waiting === undefined || flow === undefined || waiting.critique.at !== action.critique) return
+      const at = await nowIso($)
+      const stamp = Date.parse(at).toString(36).slice(-6)
+      await appendOwn($, (so) => triageEvents(waiting.item, flow, waiting.critique, action.picks, waiting.picks, at, currentTurn(so), (n) => `${stamp}${n}`))
+      // Given: the item's choices go, and its findings fold.
+      await update($, triageChoicesAtom, (was) => Object.fromEntries(Object.entries((was ?? {}) as Record<string, string>).filter(([k]) => !k.startsWith(`${action.item}:`))))
+      await loadProjectSessions($)
+      signoffAfter($, [action.item])
       return
     }
     // 好，做吧: the button gives way first, so a second press finds 排队中/进行中 instead of sending the step again.
@@ -207,6 +227,11 @@ export async function act($: EngineInterface, action: BoardAction, surface?: str
       return
     }
     case 'work-unfold': await update($, workUnfoldedAtom, () => action.id); return
+    // The triage's view, listed whole unless folded: an item's findings folded or not, a severity's, a word chosen before 确定.
+    case 'triage-open': await update($, triageFoldedAtom, (was) => [...((was ?? []) as string[]).filter((i) => i !== action.item), ...(action.open ? [] : [action.item])]); return
+    case 'triage-group': await update($, triageGroupsFoldedAtom, (was) => [...((was ?? []) as string[]).filter((g) => g !== action.group), ...(action.open ? [] : [action.group])]); return
+    case 'triage-detail': await update($, triageDetailsAtom, (was) => [...((was ?? []) as string[]).filter((k) => k !== `${action.item}:${action.finding}`), ...(action.open ? [`${action.item}:${action.finding}`] : [])]); return
+    case 'triage-choose': await update($, triageChoicesAtom, (was) => ({ ...((was ?? {}) as Record<string, string>), [`${action.item}:${action.finding}`]: action.verdict })); return
     // A work item's prompts: the sessions tab, showing only the turns that moved it.
     case 'session-item':
       await update($, sessionFlowAtom, () => action.id)

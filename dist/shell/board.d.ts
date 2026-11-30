@@ -8,7 +8,7 @@ import type { BoardData, MadeAll, Artifacts, ShellStatus, TimelineEntry } from "
 import { type MadeView } from "./made.js";
 import { type PromptRecord } from "./sessions.js";
 import type { SessionSummary } from "../core/session-log.js";
-import { type CoachFlow, type CoachFocus, type Doing, type GoneOn, type ManualOptions, type WorkGroup, type WorkItem } from "./coach.js";
+import { type TriageView, type CoachFlow, type CoachFocus, type Doing, type GoneOn, type ManualOptions, type WorkGroup, type WorkItem } from "./coach.js";
 import type { Cell, Judge } from "../core/progress.js";
 import type { Practice } from "../core/practices.js";
 import type { Proposal, Rule } from "./growth.js";
@@ -27,6 +27,33 @@ export declare function tabs(t?: T, ids?: readonly BoardTab[]): {
 }[];
 /** What a field's text means when submitted. */
 export type InputField = "add-tool" | "import-workflow" | "tool-search" | "new-use" | "memory-hook" | "import-reference";
+/** A severity's findings in a critique's block: its heading (words, colour, the press that folds it) and, open, its findings. */
+export interface TriageGroup {
+    key: string;
+    text: string;
+    tone: Tone;
+    open: boolean;
+    fold: Pressable;
+    findings: FindingLine[];
+}
+/**
+ * A finding to triage: its title whole (wrapped in its column), a press on it opening `detail` under it (why, where, how
+ * to fix) and closing it; its lenses in a column `lensWidth` cells wide; 收 / 不收 / 以后 each `width` cells wide, the one
+ * chosen `on`.
+ */
+export interface FindingLine {
+    key: string;
+    title: string;
+    lenses: string;
+    lensWidth: number;
+    options: {
+        press: Pressable;
+        on: boolean;
+        width: number;
+    }[];
+    toggle: Pressable;
+    detail?: string[];
+}
 export type BoardRow = {
     kind: "text";
     text: string;
@@ -294,6 +321,25 @@ export type BoardRow = {
     check?: boolean | null;
     checkLabel?: string;
 }
+/**
+ * A work item's critique waiting on the person (coach.ts triageRows), sketch A of 2026-11-29, drawn as one block under
+ * its item: a line — how many it raised, how many of each severity (`tone` its colour), its presses (收起 ▴, or 逐条看 ▾
+ * and 全按推荐 folded); unfolded, a heading per severity that folds its findings, each finding a line (finding.ts
+ * FindingLine), and 确定 at the end.
+ */
+ | {
+    kind: "critique";
+    key: string;
+    text: string;
+    counts: {
+        word: string;
+        n: number;
+        tone: Tone;
+    }[];
+    actions: Pressable[];
+    groups: TriageGroup[];
+    confirm?: Pressable;
+}
 /** A row's menu, opened by a press on it: a short column of entries under it. */
  | {
     kind: "menu";
@@ -514,6 +560,7 @@ export interface PaneInput {
         gone?: readonly GoneOn[];
         doing?: Doing | null;
         ledger?: ManualOptions["ledger"];
+        triageView?: TriageView;
     };
     /** Whether the flow tab lists the workflows to switch to; and those workflows, once read. */
     switching: boolean;
@@ -530,12 +577,21 @@ export interface PaneInput {
     toolsOpen: readonly string[];
     /** The project dictionary's keys that let a call through in every state (core/outward.ts): the tools tab lists the outward ones. */
     outward?: readonly string[];
+    /** The project's sessions on the tools tab: what their critiques cost (spendRows). */
+    spends?: readonly SessionSummary[] | null;
 }
 /**
  * The tools tab's outward actions let through, with a workflow or none: each key 以后都放行 wrote, and 删除 beside it,
  * which asks first; with none, a line saying they are asked about.
  */
 export declare function outwardRows(keys: readonly string[], t: T | undefined, columns: number): BoardRow[];
+/** A time's local day, `2026-11-29`: the day the critiques' daily limit counts in. */
+export declare function localDay(iso: string): string;
+/**
+ * What the critiques cost (docs/critique.zh.md §3.4): today against the daily limit, then the last days with any, in
+ * ten thousands of tokens weighed by price. Nothing when none was spent.
+ */
+export declare function spendRows(sessions: readonly SessionSummary[], t: T | undefined, columns: number, now?: string): BoardRow[];
 /**
  * The pane's rows under its tabs: the tab's rows, under the reason the board
  * could not be read again when it could not (the last board stays); the

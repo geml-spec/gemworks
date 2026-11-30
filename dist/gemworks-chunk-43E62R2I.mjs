@@ -1,7 +1,7 @@
 import {
   langOf,
   wordsFor
-} from "./gemworks-chunk-GDN3LU4X.mjs";
+} from "./gemworks-chunk-TWQYOODP.mjs";
 import {
   TOOLS_FILE,
   blockText,
@@ -87,8 +87,8 @@ import {
 // src/bridge.ts
 import { createHash as createHash2 } from "node:crypto";
 import { cpSync, mkdirSync as mkdirSync8, readdirSync as readdirSync5 } from "node:fs";
-import { homedir as homedir3, hostname, userInfo } from "node:os";
-import { basename as basename7, dirname as dirname8, extname, isAbsolute as isAbsolute4, join as join12, relative as relative4, resolve as resolve4, sep as sep4 } from "node:path";
+import { homedir as homedir4, hostname, userInfo } from "node:os";
+import { basename as basename7, dirname as dirname8, extname, isAbsolute as isAbsolute4, join as join13, relative as relative4, resolve as resolve4, sep as sep4 } from "node:path";
 
 // src/attribution.ts
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
@@ -489,7 +489,7 @@ var HOST_TOOLS = Object.freeze({ claude: CLAUDE_CODE_TOOLS, pi: PI_TOOLS, dsh: D
 // src/bridge.ts
 import { PARSER_VERSION } from "./vendor/geml/geml.js";
 import { guardText } from "./vendor/geml/statechart.js";
-import { readFileSync as readFileSync8 } from "node:fs";
+import { readFileSync as readFileSync9 } from "node:fs";
 
 // src/store/outline.ts
 import { join as join2, relative as relative2, sep as sep2 } from "node:path";
@@ -1199,10 +1199,78 @@ function sharePractices(root, ids, home) {
   return moving.length;
 }
 
-// src/store/corrections.ts
-import { existsSync as existsSync3, readdirSync, readFileSync as readFileSync3, statSync as statSync3 } from "node:fs";
+// src/store/lenses.ts
+import { existsSync as existsSync3, readFileSync as readFileSync3 } from "node:fs";
 import { homedir as homedir2 } from "node:os";
-import { basename as basename3, join as join6 } from "node:path";
+import { join as join6 } from "node:path";
+
+// src/core/lenses.ts
+var OPEN2 = "=== data {#lenses format=jsonl}";
+function isLens(v) {
+  if (typeof v !== "object" || v === null || Array.isArray(v)) return false;
+  const l = v;
+  if (l["deleted"] === true) return typeof l["id"] === "string" && l["id"] !== "";
+  const text = (k) => l[k] === void 0 || typeof l[k] === "string";
+  return ["id", "flow", "name", "checks"].every((k) => typeof l[k] === "string" && l[k] !== "") && (l["sees"] === "work" || l["sees"] === "source") && text("skill") && text("model") && text("severity") && (l["deleted"] === void 0 || typeof l["deleted"] === "boolean");
+}
+function parseLenses(text, layer) {
+  const lines = text.split(/\r?\n/);
+  const open = lines.findIndex((l) => l.trim() === OPEN2);
+  if (open < 0) return [];
+  const close = lines.findIndex((l, i) => i > open && l.trim() === "===");
+  const out = [];
+  for (const line of lines.slice(open + 1, close < 0 ? void 0 : close)) {
+    if (line.trim() === "") continue;
+    try {
+      const v = JSON.parse(line);
+      if (isLens(v)) out.push(v.deleted === true ? { id: v.id, flow: "*", name: v.id, checks: "", sees: "work", deleted: true, layer } : { ...v, layer });
+    } catch {
+    }
+  }
+  return out;
+}
+function mergeLenses(layers) {
+  const out = [];
+  for (const layer of layers) {
+    for (const l of layer) {
+      const at = out.findIndex((x) => x.id === l.id);
+      if (l.deleted === true) {
+        if (at >= 0) out.splice(at, 1);
+        continue;
+      }
+      if (at >= 0) out[at] = l;
+      else out.push(l);
+    }
+  }
+  return out;
+}
+
+// src/shipped-lenses.ts
+import { fileURLToPath } from "node:url";
+var SHIPPED_LENSES = fileURLToPath(new URL("../flows/lenses.geml", import.meta.url));
+
+// src/store/lenses.ts
+var LENSES_FILE = "lenses.geml";
+function lensPaths(root, home = homedir2(), shipped = SHIPPED_LENSES) {
+  return { bundled: shipped, personal: join6(home, ".gemworks", LENSES_FILE), project: join6(journalBaseOf(root), ".geml", LENSES_FILE) };
+}
+function readLayer2(path, layer) {
+  if (!existsSync3(path)) return [];
+  try {
+    return parseLenses(readFileSync3(path, "utf8"), layer);
+  } catch {
+    return [];
+  }
+}
+function readLenses(root, home, shipped) {
+  const paths = lensPaths(root, home, shipped);
+  return mergeLenses([readLayer2(paths.bundled, "bundled"), readLayer2(paths.personal, "personal"), readLayer2(paths.project, "project")]);
+}
+
+// src/store/corrections.ts
+import { existsSync as existsSync4, readdirSync, readFileSync as readFileSync4, statSync as statSync3 } from "node:fs";
+import { homedir as homedir3 } from "node:os";
+import { basename as basename3, join as join7 } from "node:path";
 
 // src/core/corrections.ts
 var KINDS = ["task", "decide", "correct", "status", "nudge", "inform", "interrupt"];
@@ -1538,12 +1606,12 @@ function reportText(r, cells, unlabelled = 0) {
 // src/store/corrections.ts
 var isObj2 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 var CORRECTIONS_FILE = "corrections.geml";
-var correctionsPath = (home = homedir2()) => join6(home, ".gemworks", CORRECTIONS_FILE);
+var correctionsPath = (home = homedir3()) => join7(home, ".gemworks", CORRECTIONS_FILE);
 function readLedger(home) {
   const path = correctionsPath(home);
-  if (!existsSync3(path)) return EMPTY_LEDGER;
+  if (!existsSync4(path)) return EMPTY_LEDGER;
   try {
-    return parseLedger(readFileSync3(path, "utf8"));
+    return parseLedger(readFileSync4(path, "utf8"));
   } catch {
     return EMPTY_LEDGER;
   }
@@ -1666,9 +1734,9 @@ function unlabelledPrompts(ledger, transcripts, o = {}) {
     }
   };
   for (const folder of list(transcripts)) {
-    const dir = join6(transcripts, folder);
+    const dir = join7(transcripts, folder);
     for (const name of list(dir).filter((n) => n.endsWith(".jsonl"))) {
-      const file = join6(dir, name);
+      const file = join7(dir, name);
       try {
         if (statSync3(file).mtimeMs < from) continue;
       } catch {
@@ -1676,7 +1744,7 @@ function unlabelledPrompts(ledger, transcripts, o = {}) {
       }
       let text;
       try {
-        text = readFileSync3(file, "utf8");
+        text = readFileSync4(file, "utf8");
       } catch {
         continue;
       }
@@ -1725,6 +1793,16 @@ function waitsOnPerson(next, sources2) {
 // src/core/session-log.ts
 var SESSIONS_DIR = "sessions";
 var SESSIONS_GITIGNORE = "*\n";
+var isPick = (v) => {
+  if (typeof v !== "object" || v === null) return false;
+  const p = v;
+  return typeof p["finding"] === "string" && (p["verdict"] === "take" || p["verdict"] === "decline" || p["verdict"] === "later" || p["verdict"] === "fixed") && (p["child"] === void 0 || typeof p["child"] === "string");
+};
+var isFinding = (v) => {
+  if (typeof v !== "object" || v === null) return false;
+  const f = v;
+  return typeof f["id"] === "string" && (f["severity"] === "must" || f["severity"] === "should" || f["severity"] === "taste") && typeof f["title"] === "string" && typeof f["why"] === "string" && (f["where"] === void 0 || typeof f["where"] === "string") && (f["fix"] === void 0 || typeof f["fix"] === "string") && Array.isArray(f["lenses"]) && f["lenses"].every((l) => typeof l === "string");
+};
 var isSeenRun = (v) => {
   if (typeof v !== "object" || v === null) return false;
   const r = v;
@@ -1734,7 +1812,7 @@ var isMetStep = (v) => {
   if (typeof v !== "object" || v === null) return false;
   const m = v;
   const text = (k) => m[k] === void 0 || typeof m[k] === "string";
-  return typeof m["step"] === "string" && typeof m["at"] === "string" && typeof m["turn"] === "number" && text("said") && (m["pressed"] === void 0 || typeof m["pressed"] === "boolean") && text("evidence") && (m["seen"] === void 0 || isSeenRun(m["seen"]));
+  return typeof m["step"] === "string" && typeof m["at"] === "string" && typeof m["turn"] === "number" && text("said") && (m["pressed"] === void 0 || typeof m["pressed"] === "boolean") && (m["heard"] === void 0 || typeof m["heard"] === "boolean") && text("evidence") && (m["seen"] === void 0 || isSeenRun(m["seen"]));
 };
 var safe = (s) => s.replace(/[^A-Za-z0-9._-]+/g, "-");
 function logName(host, id) {
@@ -1767,7 +1845,13 @@ function isEvent(v) {
     case "ask":
       return typeof e["turn"] === "number" && typeof e["question"] === "string" && Array.isArray(e["options"]) && e["options"].every((o) => typeof o === "string") && (e["recommended"] === void 0 || typeof e["recommended"] === "string") && (e["item"] === void 0 || typeof e["item"] === "string");
     case "item":
-      return typeof e["turn"] === "number" && ["id", "flow", "title", "state", "needs", "goal"].every((k) => typeof e[k] === "string") && (e["status"] === "open" || e["status"] === "held" || e["status"] === "done" || e["status"] === "dropped") && (e["met"] === void 0 || Array.isArray(e["met"]) && e["met"].every(isMetStep)) && (e["next"] === void 0 || typeof e["next"] === "string");
+      return typeof e["turn"] === "number" && ["id", "flow", "title", "state", "needs", "goal"].every((k) => typeof e[k] === "string") && (e["status"] === "open" || e["status"] === "held" || e["status"] === "done" || e["status"] === "dropped") && (e["met"] === void 0 || Array.isArray(e["met"]) && e["met"].every(isMetStep)) && (e["next"] === void 0 || typeof e["next"] === "string") && (e["parent"] === void 0 || typeof e["parent"] === "string") && (e["finding"] === void 0 || typeof e["finding"] === "string") && (e["unreviewed"] === void 0 || typeof e["unreviewed"] === "boolean");
+    case "findings":
+      return typeof e["turn"] === "number" && typeof e["item"] === "string" && Array.isArray(e["findings"]) && e["findings"].every(isFinding) && (e["size"] === void 0 || e["size"] === "small" || e["size"] === "medium" || e["size"] === "large");
+    case "triage":
+      return typeof e["turn"] === "number" && typeof e["item"] === "string" && typeof e["critique"] === "string" && Array.isArray(e["picks"]) && e["picks"].every(isPick);
+    case "spend":
+      return typeof e["turn"] === "number" && typeof e["item"] === "string" && typeof e["agent"] === "string" && typeof e["tokens"] === "number" && Number.isFinite(e["tokens"]);
     default:
       return false;
   }
@@ -1874,6 +1958,15 @@ function summarize(events) {
         tn.moved = [...(tn.moved ?? []).filter((x) => x.id !== e.id), move];
         break;
       }
+      case "findings":
+        s.findings = [...(s.findings ?? []).filter((x) => x.item !== e.item), e];
+        break;
+      case "triage":
+        s.triages = [...s.triages ?? [], e];
+        break;
+      case "spend":
+        s.spends = [...s.spends ?? [], e];
+        break;
     }
   }
   if (unsaid.size > 0) {
@@ -2267,20 +2360,20 @@ function newTurns(tr, events) {
 }
 
 // src/store/sessions.ts
-import { existsSync as existsSync4, mkdirSync as mkdirSync4, readdirSync as readdirSync2, readFileSync as readFileSync4, unlinkSync as unlinkSync3, writeFileSync as writeFileSync4 } from "node:fs";
-import { basename as basename4, join as join7, resolve as resolve2 } from "node:path";
+import { existsSync as existsSync5, mkdirSync as mkdirSync4, readdirSync as readdirSync2, readFileSync as readFileSync5, unlinkSync as unlinkSync3, writeFileSync as writeFileSync4 } from "node:fs";
+import { basename as basename4, join as join8, resolve as resolve2 } from "node:path";
 function sessionsDirOf(root) {
-  return join7(journalBaseOf(root), GEML_DIR, SESSIONS_DIR);
+  return join8(journalBaseOf(root), GEML_DIR, SESSIONS_DIR);
 }
 function appendSession(root, host, id, make, now = (/* @__PURE__ */ new Date()).toISOString()) {
   const dir = sessionsDirOf(root);
-  const path = join7(dir, logName(host, id));
+  const path = join8(dir, logName(host, id));
   let text = "";
   try {
-    text = readFileSync4(path, "utf8");
+    text = readFileSync5(path, "utf8");
   } catch {
     try {
-      text = readFileSync4(join7(dir, legacyLogName(host, id)), "utf8");
+      text = readFileSync5(join8(dir, legacyLogName(host, id)), "utf8");
     } catch {
       text = "";
     }
@@ -2291,8 +2384,8 @@ function appendSession(root, host, id, make, now = (/* @__PURE__ */ new Date()).
     const branch = repoFacts(root).branch;
     head.push({ t: "session", id, host, at: now, ...branch !== void 0 ? { branch } : {}, checkout: root });
     mkdirSync4(dir, { recursive: true });
-    const ignore = join7(dir, ".gitignore");
-    if (!existsSync4(ignore)) writeFileSync4(ignore, SESSIONS_GITIGNORE, "utf8");
+    const ignore = join8(dir, ".gitignore");
+    if (!existsSync5(ignore)) writeFileSync4(ignore, SESSIONS_GITIGNORE, "utf8");
   }
   const added = [...head, ...make([...events, ...head])];
   if (added.length > 0) writeFileSync4(path, appendEvents(text, added), "utf8");
@@ -2310,7 +2403,7 @@ function readSessions(root) {
   const out = [];
   for (const n of names) {
     try {
-      const s = summarize(parseLog(readFileSync4(join7(dir, n), "utf8")));
+      const s = summarize(parseLog(readFileSync5(join8(dir, n), "utf8")));
       if (s !== void 0) out.push(s);
     } catch {
     }
@@ -2329,7 +2422,7 @@ function readSessionLogs(root) {
   const out = [];
   for (const n of names) {
     try {
-      out.push(parseLog(readFileSync4(join7(dir, n), "utf8")));
+      out.push(parseLog(readFileSync5(join8(dir, n), "utf8")));
     } catch {
     }
   }
@@ -2377,13 +2470,13 @@ var OPEN_MS = 5 * 6e4;
 var OPEN_KEPT_MS = 24 * 60 * 6e4;
 function markOpen(root, host, id, now = /* @__PURE__ */ new Date()) {
   const logs = sessionsDirOf(root);
-  const dir = join7(logs, "open");
+  const dir = join8(logs, "open");
   const mine = `${logName(host, id).replace(/\.geml$/, "")}.json`;
   const branch = repoFacts(root).branch;
   try {
     mkdirSync4(dir, { recursive: true });
-    if (!existsSync4(join7(logs, ".gitignore"))) writeFileSync4(join7(logs, ".gitignore"), SESSIONS_GITIGNORE, "utf8");
-    writeFileSync4(join7(dir, mine), JSON.stringify({ id, host, checkout: root, ...branch !== void 0 ? { branch } : {}, at: now.toISOString() }), "utf8");
+    if (!existsSync5(join8(logs, ".gitignore"))) writeFileSync4(join8(logs, ".gitignore"), SESSIONS_GITIGNORE, "utf8");
+    writeFileSync4(join8(dir, mine), JSON.stringify({ id, host, checkout: root, ...branch !== void 0 ? { branch } : {}, at: now.toISOString() }), "utf8");
   } catch {
   }
   let names;
@@ -2396,14 +2489,14 @@ function markOpen(root, host, id, now = /* @__PURE__ */ new Date()) {
   for (const n of names) {
     let s;
     try {
-      s = JSON.parse(readFileSync4(join7(dir, n), "utf8"));
+      s = JSON.parse(readFileSync5(join8(dir, n), "utf8"));
     } catch {
       continue;
     }
     const age = now.getTime() - Date.parse(s.at);
     if (age > OPEN_KEPT_MS) {
       try {
-        unlinkSync3(join7(dir, n));
+        unlinkSync3(join8(dir, n));
       } catch {
       }
       continue;
@@ -2438,7 +2531,7 @@ import { todo } from "./vendor/geml/media-verbs.js";
 // src/shell/protocol.ts
 var PROTOCOL_VERSION = 1;
 var TODO_CAP = 999;
-var OPS = /* @__PURE__ */ new Set(["status", "refresh", "before", "after", "verb", "learn", "mark", "advance", "pause", "resume", "rollback", "new-item", "bind", "use", "add", "import", "board", "made", "attention", "export", "artifacts", "artifact", "backfill-list", "backfill-one", "signoff", "turn-ids", "memory", "memory-set", "memory-delete", "practices", "practice-add", "practice-set", "practice-share", "corrections", "corrections-add", "corrections-themes", "corrections-dismiss", "corrections-check", "outward"]);
+var OPS = /* @__PURE__ */ new Set(["status", "refresh", "before", "after", "verb", "learn", "mark", "advance", "pause", "resume", "rollback", "new-item", "bind", "use", "add", "import", "board", "made", "attention", "export", "artifacts", "artifact", "backfill-list", "backfill-one", "signoff", "turn-ids", "memory", "memory-set", "memory-delete", "practices", "lenses", "practice-add", "practice-set", "practice-share", "corrections", "corrections-add", "corrections-themes", "corrections-dismiss", "corrections-check", "outward"]);
 var EXPORT_KINDS = /* @__PURE__ */ new Set(["journal", "workflow", "text"]);
 var EXPORT_FORMATS = /* @__PURE__ */ new Set(["geml", "md", "json"]);
 var VERBS = /* @__PURE__ */ new Set(["status", "move", "set"]);
@@ -2557,9 +2650,9 @@ function mediaTodoCount(root, file, opts = {}) {
 
 // src/project.ts
 import { readdirSync as readdirSync3, statSync as statSync4 } from "node:fs";
-import { basename as basename5, dirname as dirname4, join as join8, resolve as resolve3 } from "node:path";
-import { fileURLToPath } from "node:url";
-var BUNDLED = fileURLToPath(new URL("../flows/strict/", import.meta.url));
+import { basename as basename5, dirname as dirname4, join as join9, resolve as resolve3 } from "node:path";
+import { fileURLToPath as fileURLToPath2 } from "node:url";
+var BUNDLED = fileURLToPath2(new URL("../flows/strict/", import.meta.url));
 function bundledWorkflows() {
   return readdirSync3(BUNDLED, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort();
 }
@@ -2580,12 +2673,12 @@ function suggestWorkflow(root) {
       return false;
     }
   };
-  if (has("episodes") && isDir(join8(root, "episodes"))) return { workflow: "video", by: "media", file: "episodes/" };
+  if (has("episodes") && isDir(join9(root, "episodes"))) return { workflow: "video", by: "media", file: "episodes/" };
   for (const n of names) {
     if (!n.endsWith(".geml")) continue;
     let head = "";
     try {
-      head = readText(join8(root, n)).slice(0, 2e3);
+      head = readText(join9(root, n)).slice(0, 2e3);
     } catch {
       continue;
     }
@@ -2606,21 +2699,21 @@ function configText(name) {
 function setDefault(root, home, name) {
   const doc = projectDocOf(root, home);
   const text = doc === void 0 ? void 0 : withItemState(readText(doc), "flow-workflow", name);
-  writeAtomic(join8(home, PROJECT_DOC), text ?? configText(name));
+  writeAtomic(join9(home, PROJECT_DOC), text ?? configText(name));
 }
 var usesOf = (sc) => new Set([...sc.states.values()].flatMap((s) => s.uses));
 function addWorkflow(root, name, o) {
   const names = bundledWorkflows();
   if (!names.includes(name)) return { ok: false, code: 2, reason: `unknown template "${name}"; expected ${names.join(" or ")}` };
   const home = homeOf(root);
-  const target2 = join8(home, WORKFLOWS_DIR, `${name}.geml`);
+  const target2 = join9(home, WORKFLOWS_DIR, `${name}.geml`);
   if (installedWorkflows(root, home).some((w) => w.name === name)) return { ok: false, code: 1, reason: `${WORKFLOWS_DIR}/${name}.geml already exists; not overwriting`, target: target2 };
-  const dir = join8(BUNDLED, name);
-  writeWorkflow(home, name, mergedWorkflow(name, readText(join8(dir, FLOW_FILE)), (f) => readIn(dir, f)));
+  const dir = join9(BUNDLED, name);
+  writeWorkflow(home, name, mergedWorkflow(name, readText(join9(dir, FLOW_FILE)), (f) => readIn(dir, f)));
   const tools = readIn(dir, TOOLS_FILE);
   if (tools !== void 0) mergeTools(home, tools);
   if (o.activate) setDefault(root, home, name);
-  ensureGitignore(join8(home, GEML_DIR));
+  ensureGitignore(join9(home, GEML_DIR));
   return { ok: true, name, target: target2, activated: o.activate };
 }
 function importWorkflow(root, path) {
@@ -2628,7 +2721,7 @@ function importWorkflow(root, path) {
   let dir, flow, name;
   if (exists(given) && statSync4(given).isDirectory()) {
     dir = given;
-    flow = join8(dir, FLOW_FILE);
+    flow = join9(dir, FLOW_FILE);
     name = basename5(dir);
   } else if (/\.geml$/i.test(given)) {
     flow = given;
@@ -2642,14 +2735,14 @@ function importWorkflow(root, path) {
   if (loaded.statechart === void 0 || errors.length > 0) return { ok: false, reason: `${path} does not load: ${errors.map((d) => d.message).join("; ") || "no statechart"}` };
   const home = homeOf(root);
   const installed = installedWorkflows(root, home);
-  const target2 = join8(home, WORKFLOWS_DIR, `${name}.geml`);
+  const target2 = join9(home, WORKFLOWS_DIR, `${name}.geml`);
   if (installed.some((w) => w.name === name)) return { ok: false, reason: `${WORKFLOWS_DIR}/${name}.geml already exists; not overwriting` };
   const activate = installed.length === 0 && projectDocOf(root, home) === void 0;
   writeWorkflow(home, name, mergedWorkflow(name, readText(flow), (f) => readIn(dir, f)));
   const dict = dictionaryPathOf(flow);
   if (exists(dict)) mergeTools(home, readText(dict), basename5(flow).toLowerCase() === FLOW_FILE ? void 0 : usesOf(loaded.statechart));
   if (activate) setDefault(root, home, name);
-  ensureGitignore(join8(home, GEML_DIR));
+  ensureGitignore(join9(home, GEML_DIR));
   return { ok: true, name, target: target2, activated: activate };
 }
 function useWorkflow(root, name) {
@@ -2762,28 +2855,28 @@ ${ws.context() ?? NO_STAGE_CONTEXT}` };
 }
 
 // src/store/signoffs.ts
-import { mkdirSync as mkdirSync7, readFileSync as readFileSync7, writeFileSync as writeFileSync7 } from "node:fs";
-import { dirname as dirname7, join as join11 } from "node:path";
+import { mkdirSync as mkdirSync7, readFileSync as readFileSync8, writeFileSync as writeFileSync7 } from "node:fs";
+import { dirname as dirname7, join as join12 } from "node:path";
 
 // src/store/board.ts
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync as existsSync5, mkdirSync as mkdirSync6, readFileSync as readFileSync6, writeFileSync as writeFileSync6 } from "node:fs";
+import { existsSync as existsSync6, mkdirSync as mkdirSync6, readFileSync as readFileSync7, writeFileSync as writeFileSync6 } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename as basename6, dirname as dirname6, isAbsolute as isAbsolute3, join as join10 } from "node:path";
+import { basename as basename6, dirname as dirname6, isAbsolute as isAbsolute3, join as join11 } from "node:path";
 
 // src/core/progress.ts
 function progressOf(steps, met, running = /* @__PURE__ */ new Set()) {
   const work = steps.filter((s) => !s.final);
   let furthest = -1;
   work.forEach((s, i) => {
-    if (met.has(s.id)) furthest = i;
+    if (met.has(s.id) && s.background !== true) furthest = i;
   });
-  const at = work.findIndex((s, i) => i > furthest && !met.has(s.id));
+  const at = work.findIndex((s, i) => i > furthest && !met.has(s.id) && s.background !== true);
   const here = at < 0 ? null : work[at];
   const cells = steps.map((s) => {
     if (s.final) return { id: s.id, cell: here === null ? "met" : "ahead" };
     const i = work.indexOf(s);
-    const cell = met.has(s.id) ? "met" : i === at ? "here" : i < furthest ? "skipped" : "ahead";
+    const cell = met.has(s.id) ? "met" : i === at ? "here" : i < furthest && s.background !== true ? "skipped" : "ahead";
     return { id: s.id, cell };
   });
   if (here === null) return { cells, here: null, whose: "done" };
@@ -2814,7 +2907,8 @@ function readCoachFlow(name, text, reference) {
     const ref = reference?.states.find((r) => r.id === id);
     const judge = JUDGES.find((j) => j === s["judge"]) ?? ref?.judge ?? "model";
     const expires = s["expires"] === true || s["expires"] === void 0 && ref?.expires === true;
-    return [{ id, title: str2(s["title"]) || id, need: str2(s["description"]), final: s["final"] === true, judge, prevents: str2(s["prevents"]) || ref?.prevents || "", answers: pair(s["answers"]) ?? ref?.answers ?? null, ...expires ? { expires: true } : {} }];
+    const background = s["background"] === true || s["background"] === void 0 && ref?.background === true;
+    return [{ id, title: str2(s["title"]) || id, need: str2(s["description"]), final: s["final"] === true, judge, prevents: str2(s["prevents"]) || ref?.prevents || "", answers: pair(s["answers"]) ?? ref?.answers ?? null, ...expires ? { expires: true } : {}, ...background ? { background: true } : {} }];
   });
   if (states.length === 0) return void 0;
   const at = (id) => states.findIndex((s) => s.id === id);
@@ -2852,9 +2946,14 @@ function workItemsOf(sessions, flows = []) {
   for (const s of sessions) {
     for (const e of s.items ?? []) {
       const was = by.get(e.id);
-      if (was !== void 0 && was.at >= e.at) continue;
+      if (was !== void 0 && was.at >= e.at) {
+        if (was.parent === void 0 && e.parent !== void 0) by.set(e.id, { ...by.get(e.id), parent: e.parent, ...e.finding !== void 0 ? { finding: e.finding } : {} });
+        if (was.unreviewed === void 0 && e.unreviewed === true) by.set(e.id, { ...by.get(e.id), unreviewed: true });
+        continue;
+      }
       const met = metOf(e, flows.find((f) => f.name === e.flow));
-      by.set(e.id, { id: e.id, flow: e.flow, title: e.title, state: e.state, needs: e.needs, goal: e.goal, status: e.status, at: e.at, session: s.id, met, next: e.next ?? "" });
+      const parent = e.parent ?? was?.parent, finding = e.finding ?? was?.finding, unreviewed = e.unreviewed === true || was?.unreviewed === true;
+      by.set(e.id, { id: e.id, flow: e.flow, title: e.title, state: e.state, needs: e.needs, goal: e.goal, status: e.status, at: e.at, session: s.id, met, next: e.next ?? "", ...parent !== void 0 ? { parent } : {}, ...finding !== void 0 ? { finding } : {}, ...unreviewed ? { unreviewed: true } : {} });
     }
   }
   return [...by.values()].sort((a, b) => a.at < b.at ? 1 : a.at > b.at ? -1 : 0);
@@ -2906,7 +3005,7 @@ function workContext(items, flows, limit = 8) {
   };
   return [`[gemworks] work items on the way: ${open.map((i) => `#${i.id} \xAB${i.title}\xBB (${i.flow}: ${where(i)}${i.needs !== "" ? `, needs ${i.needs}` : ""})`).join("; ")}`];
 }
-function workEvents(args, flows, items, at, turn, newId, runs = []) {
+function workEvents(args, flows, items, at, turn, newId, runs = [], prompts) {
   const given = Array.isArray(args["items"]) ? args["items"] : [];
   const events = [];
   const errors = [];
@@ -2937,6 +3036,7 @@ function workEvents(args, flows, items, at, turn, newId, runs = []) {
       }
       const steps = x["met"].map((m) => stepNamed(str2(m)));
       named2 = steps.some((s) => s.final) ? flow.states.filter((s) => !s.final) : steps;
+      named2 = named2.filter((s) => s.background !== true);
     } else if (str2(x["state"]) !== "") {
       const state = stepNamed(str2(x["state"]));
       if (state === void 0) {
@@ -2952,7 +3052,8 @@ function workEvents(args, flows, items, at, turn, newId, runs = []) {
       return;
     }
     const before = was?.met ?? [];
-    const metIds = [...new Set(named2 !== void 0 ? named2.map((s) => s.id) : before.map((m) => m.step))];
+    const kept = before.filter((m) => stepNamed(m.step)?.background === true).map((m) => m.step);
+    const metIds = [...new Set(named2 !== void 0 ? [...named2.map((s) => s.id), ...kept] : before.map((m) => m.step))];
     const said = str2(x["said"]).trim();
     const theirs = metIds.map(stepNamed).filter((s) => s !== void 0 && s.judge === "you" && !before.some((m) => m.step === s.id));
     if (theirs.length > 0 && said === "") {
@@ -2966,7 +3067,7 @@ function workEvents(args, flows, items, at, turn, newId, runs = []) {
       step: s,
       at,
       turn,
-      ...theirs.some((t) => t.id === s) ? { said } : {},
+      ...theirs.some((t) => t.id === s) ? { said, ...prompts !== void 0 ? { heard: saidByPerson(said, prompts) } : {} } : {},
       ...facts.includes(s) && evidence !== "" ? { evidence, ...seen !== void 0 ? { seen } : {} } : {}
     });
     const p = itemProgress({ met }, flow);
@@ -2984,7 +3085,8 @@ function workEvents(args, flows, items, at, turn, newId, runs = []) {
       goal: typeof x["goal"] === "string" ? x["goal"].trim() : was?.goal ?? "",
       status,
       met,
-      ...next !== "" ? { next } : {}
+      ...next !== "" ? { next } : {},
+      ...was?.unreviewed === true && was.flow === flow.name ? { unreviewed: true } : {}
     });
   });
   return { events, errors };
@@ -3180,9 +3282,9 @@ function baseName(path) {
 }
 
 // src/loop.ts
-import { mkdirSync as mkdirSync5, readdirSync as readdirSync4, readFileSync as readFileSync5, writeFileSync as writeFileSync5 } from "node:fs";
-import { dirname as dirname5, join as join9 } from "node:path";
-import { fileURLToPath as fileURLToPath2 } from "node:url";
+import { mkdirSync as mkdirSync5, readdirSync as readdirSync4, readFileSync as readFileSync6, writeFileSync as writeFileSync5 } from "node:fs";
+import { dirname as dirname5, join as join10 } from "node:path";
+import { fileURLToPath as fileURLToPath3 } from "node:url";
 
 // src/core/ask-tool.ts
 var MOST_OPTIONS = 4;
@@ -3207,11 +3309,11 @@ function askedOf(input) {
   const given = Array.isArray(input["options"]) ? input["options"].filter((o) => typeof o === "string").map((o) => o.trim()).filter((o) => o !== "") : [];
   const options = [...new Set(given)];
   if (options.length < 2 || options.length > MOST_OPTIONS) return { error: `options are two to ${MOST_OPTIONS} answers` };
-  const recommended = typeof input["recommended"] === "string" ? input["recommended"].trim() : "";
-  if (recommended !== "" && !options.includes(recommended)) return { error: "recommended is one of options" };
-  const ordered = recommended === "" ? options : [recommended, ...options.filter((o) => o !== recommended)];
+  const recommended2 = typeof input["recommended"] === "string" ? input["recommended"].trim() : "";
+  if (recommended2 !== "" && !options.includes(recommended2)) return { error: "recommended is one of options" };
+  const ordered = recommended2 === "" ? options : [recommended2, ...options.filter((o) => o !== recommended2)];
   const item = typeof input["item"] === "string" ? input["item"].trim().replace(/^#/, "") : "";
-  return { question, options: ordered, ...recommended !== "" ? { recommended } : {}, ...item !== "" ? { item } : {} };
+  return { question, options: ordered, ...recommended2 !== "" ? { recommended: recommended2 } : {}, ...item !== "" ? { item } : {} };
 }
 var ASK_TOOL_ON_BOARD = {
   ...ASK_TOOL,
@@ -3516,26 +3618,26 @@ function practiceContext(items, flows, practices, session, counts = {}) {
 }
 
 // src/loop.ts
-var SHIPPED_COACH = fileURLToPath2(new URL("../flows/starter/", import.meta.url));
+var SHIPPED_COACH = fileURLToPath3(new URL("../flows/starter/", import.meta.url));
 var LOOP_TOOLS = [WORK_TOOL, PRACTICE_TOOL, PROPOSE_TOOL_ON_BOARD, ANSWER_TOOL, ASK_TOOL_ON_BOARD, ARTIFACT_TOOL];
 var isLoopTool = (name) => LOOP_TOOLS.some((t) => t.name === name);
-var gemlHome = (root) => join9(journalBaseOf(root), GEML_DIR);
+var gemlHome = (root) => join10(journalBaseOf(root), GEML_DIR);
 var readAt = (path) => {
   try {
-    return readFileSync5(path, "utf8");
+    return readFileSync6(path, "utf8");
   } catch {
     return void 0;
   }
 };
 var stampOf = (at) => Date.parse(at).toString(36).slice(-6);
 function coachFlowsAt(root, shipped = SHIPPED_COACH) {
-  const own = join9(gemlHome(root), "coach");
+  const own = join10(gemlHome(root), "coach");
   const flows = [];
   for (const name of COACH_FLOWS) {
-    const shippedText = readAt(join9(shipped, `${name}.geml`));
+    const shippedText = readAt(join10(shipped, `${name}.geml`));
     const reference = shippedText !== void 0 ? readCoachFlow(name, shippedText) : void 0;
-    const ownText = readAt(join9(own, `${name}.geml`));
-    const teamText = ownText === void 0 ? readAt(join9(root, ".gemworks", "flows", `${name}.geml`)) : void 0;
+    const ownText = readAt(join10(own, `${name}.geml`));
+    const teamText = ownText === void 0 ? readAt(join10(root, ".gemworks", "flows", `${name}.geml`)) : void 0;
     const flow = (ownText !== void 0 ? readCoachFlow(name, ownText, reference) : teamText !== void 0 ? readCoachFlow(name, teamText, reference) : void 0) ?? reference;
     if (flow !== void 0) flows.push(flow);
   }
@@ -3545,7 +3647,7 @@ function coachFlowsAt(root, shipped = SHIPPED_COACH) {
   } catch {
   }
   for (const file of added) {
-    const text = readAt(join9(own, file));
+    const text = readAt(join10(own, file));
     const flow = text !== void 0 ? readCoachFlow(file.slice(0, -".geml".length), text) : void 0;
     if (flow !== void 0) flows.push(flow);
   }
@@ -3565,9 +3667,9 @@ function ruleHold(root, session, tool, input, tools = CLAUDE_CODE_TOOLS) {
     const writes = tools.write.includes(tool);
     const paths = writes ? writtenPaths(input) : [];
     if (paths.some(isRulesFile)) return RULES_FILE_HELD;
-    const file = join9(gemlHome(root), "rules.geml");
+    const file = join10(gemlHome(root), "rules.geml");
     const project = parseRules(readAt(file) ?? "", "project");
-    const rules = [...project, ...parseRules(readAt(join9(root, ".gemworks", "rules.geml")) ?? "", "team")];
+    const rules = [...project, ...parseRules(readAt(join10(root, ".gemworks", "rules.geml")) ?? "", "team")];
     if (rules.length === 0) return void 0;
     const flows = coachFlowsAt(root);
     const item = turnItem(workItemsAt(root, flows), session);
@@ -3627,11 +3729,11 @@ function recordPractices(root, host, session, args, now = (/* @__PURE__ */ new D
   return { ok: true, text: answer2.text };
 }
 function proposalsAt(root) {
-  const text = readAt(join9(gemlHome(root), "proposals.geml"));
+  const text = readAt(join10(gemlHome(root), "proposals.geml"));
   return text !== void 0 ? parseProposals(text) : [];
 }
 function saveProposals(root, list) {
-  const path = join9(gemlHome(root), "proposals.geml");
+  const path = join10(gemlHome(root), "proposals.geml");
   mkdirSync5(dirname5(path), { recursive: true });
   writeFileSync5(path, proposalsText(list), "utf8");
 }
@@ -3656,7 +3758,7 @@ function answerProposal(root, args) {
   if (yes) {
     const flow = p.kind === "new-flow" ? newFlow(p) : coachFlowsAt(root).find((f) => f.name === p.flow);
     if (flow === void 0) return { ok: false, text: `Nothing done: there is no flow ${p.flow} to change.` };
-    const path = join9(gemlHome(root), "coach", `${flow.name}.geml`);
+    const path = join10(gemlHome(root), "coach", `${flow.name}.geml`);
     mkdirSync5(dirname5(path), { recursive: true });
     writeFileSync5(path, flowText(p.kind === "new-flow" ? flow : applyToFlow(flow, p)), "utf8");
   }
@@ -3736,6 +3838,56 @@ function loopContext(root, session, flows = coachFlowsAt(root)) {
   return [...workContext(items, flows), ...practiceContext(items, flows, practices, session, counts)];
 }
 
+// src/core/audit.ts
+function metGap(m, judge) {
+  if (judge === "fact") {
+    if (m.evidence === void 0 || m.evidence === "") return "no-evidence";
+    if (m.seen === void 0) return "unseen";
+    return m.seen.exit !== 0 ? "failed" : void 0;
+  }
+  if (judge === "you" && m.pressed !== true && m.heard === false) return "unheard";
+  return void 0;
+}
+function processGaps(item, flow) {
+  const p = itemProgress(item, flow);
+  const out = [];
+  for (const s of flow.states.filter((x) => !x.final)) {
+    const m = item.met.find((x) => x.step === s.id);
+    const cell = p.cells.find((c) => c.id === s.id)?.cell;
+    const closed = item.status === "done" || p.whose === "done";
+    const kind = m !== void 0 ? s.background === true ? void 0 : metGap(m, s.judge) : s.background === true ? closed && item.unreviewed !== true ? "pending" : void 0 : cell === "skipped" ? "skipped" : closed ? "unfinished" : void 0;
+    if (kind !== void 0) out.push({ step: s.id, kind });
+  }
+  return out;
+}
+
+// src/shell/band.ts
+var WIDE = [
+  [4352, 4447],
+  [11904, 12350],
+  [12353, 13311],
+  [13312, 19903],
+  [19968, 40959],
+  [40960, 42191],
+  [44032, 55203],
+  [63744, 64255],
+  [65072, 65103],
+  [65280, 65376],
+  [65504, 65510],
+  [127744, 128591],
+  [129280, 129535],
+  [131072, 262141]
+];
+function cellWidth(text) {
+  let width = 0;
+  for (const ch of text) {
+    const c = ch.codePointAt(0);
+    if (c === 8205 || c >= 768 && c <= 879 || c >= 65024 && c <= 65039) continue;
+    width += WIDE.some(([a, b]) => c >= a && c <= b) ? 2 : 1;
+  }
+  return width;
+}
+
 // src/shell/coach.ts
 function flowsIn(flows, t) {
   const say = (s) => s === "" ? "" : t(s);
@@ -3761,7 +3913,7 @@ function boardLang(env = process.env) {
   }
   return langOf(env["GEMWORKS_LANG"], env["LC_ALL"] || env["LC_MESSAGES"] || env["LANG"] || system);
 }
-var boardPath = (root) => join10(gemlHome(root), BOARD_FILE);
+var boardPath = (root) => join11(gemlHome(root), BOARD_FILE);
 var pad = (n) => String(n).padStart(2, "0");
 var clock = (iso) => {
   const d = new Date(iso);
@@ -3770,8 +3922,8 @@ var clock = (iso) => {
 var day = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 function linkOf(row, home) {
   if (row.kind === "link") return /^https?:\/\//i.test(row.where) ? row.where : void 0;
-  if (row.where === "git") return fileUrl(join10(home, row.name.replace(/`/g, "")));
-  if (row.where.startsWith("artifacts/")) return fileUrl(join10(home, GEML_DIR, row.where));
+  if (row.where === "git") return fileUrl(join11(home, row.name.replace(/`/g, "")));
+  if (row.where.startsWith("artifacts/")) return fileUrl(join11(home, GEML_DIR, row.where));
   return isAbsolute3(row.where) ? fileUrl(row.where) : void 0;
 }
 function boardText(root, now = /* @__PURE__ */ new Date(), lang = boardLang()) {
@@ -3812,7 +3964,7 @@ function writeBoard(root, now = /* @__PURE__ */ new Date(), lang = boardLang()) 
     const text = boardText(root, now, lang);
     let was = "";
     try {
-      was = readFileSync6(path, "utf8");
+      was = readFileSync7(path, "utf8");
     } catch {
     }
     const body = (s) => s.replace(/^updated = .*$/m, "");
@@ -3847,8 +3999,8 @@ function openBoardOnce(root, session, platform = process.platform) {
     writeBoard(root);
     return void 0;
   }
-  const mark = join10(tmpdir(), "gemworks-board", `${session.replace(/[^A-Za-z0-9._-]/g, "_")}.opened`);
-  if (existsSync5(mark)) {
+  const mark = join11(tmpdir(), "gemworks-board", `${session.replace(/[^A-Za-z0-9._-]/g, "_")}.opened`);
+  if (existsSync6(mark)) {
     writeBoard(root);
     return void 0;
   }
@@ -3876,12 +4028,19 @@ function openBoard(root, platform = process.platform) {
 }
 
 // src/core/signoff-page.ts
+var SIZE_WORDS = { small: "\u5C0F\u6863", medium: "\u4E2D\u6863", large: "\u5927\u6863" };
+var SEVERITY_WORDS = { must: "\u5FC5\u987B\u6539", should: "\u5EFA\u8BAE\u6539", taste: "\u54C1\u5473\u4E4B\u4E89" };
+function pickWords(p, t) {
+  if (p === void 0) return t("\u5F85\u4F60\u6311");
+  const child = p.child !== void 0 ? ` \u2192 #${p.child}` : "";
+  return p.verdict === "take" ? `${t("\u6536")}${child}` : p.verdict === "later" ? `${t("\u4EE5\u540E")}${child}` : p.verdict === "fixed" ? t("\u5DF2\u6539") : t("\u4E0D\u6536\uFF08\u4F60\u653E\u8FC7\u7684\uFF09");
+}
 var JUDGE_WORDS2 = { fact: "\u4E8B\u5B9E", you: "\u4F60\u5224", model: "\u6A21\u578B\u5224" };
 var quoted = (text) => text.replace(/"/g, "'").replace(/[\r\n]+/g, " ");
 function grounds(m, judge, t, clock3) {
   if (judge === "you") {
     if (m.pressed === true) return m.said !== void 0 && m.said !== "" ? t("\u4F60\u6309\u4E86\u300C{0}\u300D", literal(m.said)) : t("\u4F60\u6309\u4E86\u786E\u8BA4");
-    if (m.said !== void 0 && m.said !== "") return t("\u4F60\u7684\u539F\u8BDD\uFF1A\u300C{0}\u300D", literal(m.said));
+    if (m.said !== void 0 && m.said !== "") return m.heard === false ? t("\u6A21\u578B\u8BF4\u4F60\u8BF4\u8FC7\u300C{0}\u300D\uFF0C\u5728\u4F60\u7684\u63D0\u793A\u91CC\u6CA1\u627E\u5230", literal(m.said)) : t("\u4F60\u7684\u539F\u8BDD\uFF1A\u300C{0}\u300D", literal(m.said));
     return t("\u8BB0\u4E3A\u5DF2\u8FC7");
   }
   if (judge === "fact") {
@@ -3890,6 +4049,24 @@ function grounds(m, judge, t, clock3) {
     return `${t("\u6A21\u578B\u7ED9\u7684\u51ED\u636E\uFF1A{0}", literal(m.evidence))}${t("\uFF1B")}${seen}`;
   }
   return t("\u6A21\u578B\u5728\u7B2C {0} \u8F6E\u62A5\u544A\u505A\u5B8C", m.turn);
+}
+function gapWords(kind, m, t) {
+  switch (kind) {
+    case "no-evidence":
+      return t("\u4E8B\u5B9E\u6B65\u6CA1\u6709\u51ED\u636E\uFF0C\u53EA\u6709\u6A21\u578B\u7684\u62A5\u544A");
+    case "unseen":
+      return t("\u51ED\u636E\u91CC\u7684\u547D\u4EE4\u672C\u4F1A\u8BDD\u6CA1\u770B\u5230");
+    case "failed":
+      return t("\u51ED\u636E\u91CC\u7684\u547D\u4EE4\u9000\u51FA\u7801\u662F {0}", m?.seen?.exit ?? "");
+    case "unheard":
+      return t("\u6A21\u578B\u8BF4\u662F\u4F60\u7684\u539F\u8BDD\uFF0C\u5728\u4F60\u7684\u63D0\u793A\u91CC\u6CA1\u627E\u5230");
+    case "skipped":
+      return t("\u8DF3\u8FC7\u4E86\uFF1A\u540E\u9762\u7684\u6B65\u9AA4\u8FC7\u4E86\uFF0C\u8FD9\u4E00\u6B65\u6CA1\u8FC7");
+    case "unfinished":
+      return t("\u6CA1\u8D70\u5230\u8FD9\u4E00\u6B65\u5C31\u62A5\u4E86\u5B8C\u6210");
+    case "pending":
+      return t("\u4F1A\u5BA1\u8FD8\u6CA1\u6311\u5B8C");
+  }
 }
 function signoffPage(i) {
   const t = i.t ?? SAY_ZH;
@@ -3913,9 +4090,35 @@ function signoffPage(i) {
     `# ${t("\u7ED3\u8BBA")} {#verdict}`,
     ""
   ];
-  const verdict = done ? t("\u5DF2\u5B8C\u6210\uFF1A{0} \u6B65\u90FD\u8FC7\u4E86\u3002", steps.filter((s) => item.met.some((m) => m.step === s.id)).length) : item.status === "dropped" ? t("\u5DF2\u653E\u4E0B\u3002") : t("{0}\uFF1A\u505C\u5728\u300C{1}\u300D\u3002", status, literal(here?.title ?? item.state));
+  const gaps = processGaps(item, flow);
+  const passed = steps.filter((s) => item.met.some((m) => m.step === s.id)).length;
+  const off = (s) => s.background === true && item.unreviewed === true && !item.met.some((m) => m.step === s.id);
+  const counted = steps.filter((s) => !off(s)).length;
+  const verdict = done ? gaps.length === 0 && passed === counted ? t("\u5DF2\u5B8C\u6210\uFF1A{0} \u6B65\u90FD\u8FC7\u4E86\u3002", passed) : t("\u5DF2\u5B8C\u6210\uFF1A{0} \u6B65\u91CC\u8FC7\u4E86 {1} \u6B65\uFF0C\u6709 {2} \u5904\u5DEE\u8DDD\uFF0C\u89C1\u4E0B\u3002", steps.length, passed, gaps.length) : item.status === "dropped" ? t("\u5DF2\u653E\u4E0B\u3002") : t("{0}\uFF1A\u505C\u5728\u300C{1}\u300D\u3002", status, literal(here?.title ?? item.state));
   out.push(`${verdict}${item.needs !== "" ? t("\u8FD8\u8BB0\u7740\uFF1A{0}", literal(item.needs)) : ""}`);
   if (item.goal !== "") out.push("", t("\u76EE\u6807\uFF1A{0}", literal(item.goal)));
+  if (gaps.length > 0) {
+    out.push("", `# ${t("\u5DEE\u8DDD")} {#gaps}`, "");
+    for (const g of gaps) {
+      const s = steps.find((x) => x.id === g.step);
+      out.push(`- ${t("\u300C{0}\u300D\uFF1A{1}", literal(s?.title ?? g.step), gapWords(g.kind, item.met.find((m) => m.step === g.step), t))}`);
+    }
+  }
+  if (i.findings === void 0 && item.unreviewed === true) out.push("", `# ${t("\u4F1A\u5BA1")} {#critique}`, "", t("\u540E\u53F0\u4F1A\u5BA1\u5173\u7740\uFF0C\u8FD9\u4E00\u9879\u6CA1\u5BA1\u3002"));
+  if (i.findings !== void 0) {
+    out.push("", `# ${t("\u4F1A\u5BA1")} {#critique}`, "");
+    if (i.size !== void 0) out.push(t("\u5927\u5C0F\uFF1A{0}\u3002", t(SIZE_WORDS[i.size])), "");
+    if (i.findings.length === 0) out.push(t("\u5404\u89C6\u89D2\u6CA1\u6311\u51FA\u7AD9\u5F97\u4F4F\u7684\u95EE\u9898\u3002"));
+    else {
+      out.push("=== table {#critique-table}", `| ${t("\u4E25\u91CD\u7A0B\u5EA6")} | ${t("\u95EE\u9898")} | ${t("\u4E3A\u4EC0\u4E48")} | ${t("\u89C6\u89D2")} | ${t("\u5904\u7406")} |`, "|---|---|---|---|---|");
+      for (const f of i.findings) {
+        const what = f.where !== void 0 ? `${literal(f.title)}\uFF08${literal(f.where)}\uFF09` : literal(f.title);
+        const why = f.fix !== void 0 ? `${literal(f.why.replace(/[。；;.]+$/u, ""))}${t("\uFF1B")}${t("\u600E\u4E48\u6539\uFF1A{0}", literal(f.fix))}` : literal(f.why);
+        out.push(`| ${t(SEVERITY_WORDS[f.severity])} | ${what} | ${why} | ${f.lenses.map(literal).join(" \xB7 ")} | ${pickWords(i.picks?.get(f.id), t)} |`);
+      }
+      out.push("===");
+    }
+  }
   out.push(
     "",
     `# ${t("\u6BCF\u4E00\u6B65\u600E\u4E48\u8FC7\u7684")} {#steps}`,
@@ -3927,7 +4130,7 @@ function signoffPage(i) {
   for (const s of steps) {
     const m = item.met.find((x) => x.step === s.id);
     const cell = p.cells.find((c) => c.id === s.id)?.cell;
-    const why = m !== void 0 ? grounds(m, s.judge, t, i.clock) : cell === "skipped" ? t("\u8DF3\u8FC7\u4E86") : t("\u8FD8\u6CA1\u8FC7");
+    const why = m !== void 0 ? grounds(m, s.judge, t, i.clock) : off(s) ? t("\u4F1A\u5BA1\u5173\u7740\uFF0C\u6CA1\u5BA1") : cell === "skipped" ? t("\u8DF3\u8FC7\u4E86") : t("\u8FD8\u6CA1\u8FC7");
     out.push(`| ${literal(s.title)} | ${t(JUDGE_WORDS2[s.judge])} | ${why} | ${m !== void 0 ? i.clock(m.at) : ""} |`);
   }
   out.push("===", "", `# ${t("\u4EA7\u7269")} {#made}`, "");
@@ -3953,7 +4156,7 @@ function signoffPage(i) {
 
 // src/store/signoffs.ts
 var SIGNOFF_DIR = "signoffs";
-var signoffPath = (root, id) => join11(gemlHome(root), SIGNOFF_DIR, `${id.replace(/[^A-Za-z0-9._-]+/g, "-")}.geml`);
+var signoffPath = (root, id) => join12(gemlHome(root), SIGNOFF_DIR, `${id.replace(/[^A-Za-z0-9._-]+/g, "-")}.geml`);
 var pad2 = (n) => String(n).padStart(2, "0");
 var local = (iso) => {
   const d = new Date(iso);
@@ -3967,6 +4170,15 @@ var day2 = (iso) => {
   const d = local(iso);
   return d === void 0 ? "" : `${d.getFullYear()}-${clock2(iso)}`;
 };
+function critiqueIn(logs, id) {
+  let newest;
+  for (const events of logs) for (const e of events) if (e.t === "findings" && e.item === id && (newest === void 0 || e.at > newest.at)) newest = e;
+  if (newest === void 0) return void 0;
+  const triages = logs.flat().flatMap((e) => e.t === "triage" && e.item === id && e.critique === newest.at ? [e] : []).sort((a, b) => a.at < b.at ? -1 : a.at > b.at ? 1 : 0);
+  const picks = /* @__PURE__ */ new Map();
+  for (const e of triages) for (const p of e.picks) picks.set(p.finding, p);
+  return { findings: newest.findings, picks, ...newest.size !== void 0 ? { size: newest.size } : {} };
+}
 function trailOf(logs, id) {
   let opened;
   const commits2 = [];
@@ -4002,11 +4214,12 @@ function writeSignoffs(root, ids, lang = boardLang()) {
       const flow = item !== void 0 ? shown.find((f) => f.name === item.flow) : void 0;
       if (item === void 0 || flow === void 0) continue;
       const trail = trailOf(logs, id);
-      const text = signoffPage({ item, flow, opened: trail.opened ?? item.at, commits: trail.commits, artifacts: rows, clock: clock2, day: day2, t, self });
+      const critique = critiqueIn(logs, id);
+      const text = signoffPage({ item, flow, opened: trail.opened ?? item.at, commits: trail.commits, artifacts: rows, clock: clock2, day: day2, t, self, ...critique !== void 0 ? critique : {} });
       const path = signoffPath(root, id);
       let was = "";
       try {
-        was = readFileSync7(path, "utf8");
+        was = readFileSync8(path, "utf8");
       } catch {
       }
       if (was !== text) {
@@ -4031,7 +4244,7 @@ function ghFor(req) {
 function contextKey(root) {
   let text;
   try {
-    text = readText(join12(root, CONTEXT_DOC));
+    text = readText(join13(root, CONTEXT_DOC));
   } catch {
     return null;
   }
@@ -4043,7 +4256,7 @@ var gemworksVersion = /* @__PURE__ */ (() => {
   return () => {
     if (read === void 0) {
       try {
-        read = JSON.parse(readFileSync8(new URL("../package.json", import.meta.url), "utf8")).version ?? "";
+        read = JSON.parse(readFileSync9(new URL("../package.json", import.meta.url), "utf8")).version ?? "";
       } catch {
         read = "";
       }
@@ -4098,7 +4311,7 @@ function shellAt(req) {
 function bindHere(ws, root, id) {
   const item = ws.item;
   if (item.kind !== "item") return { ok: false, reason: item.reason };
-  const path = join12(root, BACKLOG_DOC);
+  const path = join13(root, BACKLOG_DOC);
   if (!exists(path)) return { ok: false, reason: `no ${BACKLOG_DOC}` };
   return withLock(path, () => {
     const source = readText(path);
@@ -4111,7 +4324,7 @@ function bindHere(ws, root, id) {
 var fileSafe = (s) => s.replace(/[^\p{L}\p{N}._-]+/gu, "-").replace(/^-+|-+$/g, "") || "item";
 function stripPaths(text, root) {
   let out = text;
-  for (const dir of [root, homedir3()]) {
+  for (const dir of [root, homedir4()]) {
     const mark = dir === root ? "." : "~";
     for (const form of /* @__PURE__ */ new Set([dir, dir.split("\\").join("/"), dir.split("/").join("\\")])) if (form !== "") out = out.split(form).join(mark);
   }
@@ -4122,10 +4335,10 @@ function exportOf(ws, root, req, now) {
   const item = ws.item.kind === "item" ? fileSafe(ws.item.id) : "no-item";
   const given = req.name !== void 0 ? fileSafe(basename7(req.name.split("\\").join("/"))) : void 0;
   const ext = `.${req.format}`;
-  const to = req.to === void 0 ? void 0 : resolve4(root, req.to.replace(/^~(?=$|[\\/])/, homedir3()));
+  const to = req.to === void 0 ? void 0 : resolve4(root, req.to.replace(/^~(?=$|[\\/])/, homedir4()));
   const folder = to === void 0 || req.kind === "workflow" || extname(to) === "" || exists(to) && statSync5(to).isDirectory();
   const file = folder ? void 0 : `${to.slice(0, to.length - extname(to).length)}${ext}`;
-  const dir = file !== void 0 ? dirname8(file) : to ?? join12(root, EXPORTS_DIR);
+  const dir = file !== void 0 ? dirname8(file) : to ?? join13(root, EXPORTS_DIR);
   const free = (path) => {
     const stem = path.slice(0, path.length - extname(path).length);
     let out = path;
@@ -4142,7 +4355,7 @@ function exportOf(ws, root, req, now) {
   };
   const write = (name2, text2) => {
     const out = req.strip === true ? stripPaths(text2, root) : text2;
-    const target3 = free(file ?? join12(dir, name2));
+    const target3 = free(file ?? join13(dir, name2));
     mkdirSync8(dirname8(target3), { recursive: true });
     writeAtomic(target3, out);
     return { ok: true, path: shown(target3), text: out };
@@ -4156,7 +4369,7 @@ function exportOf(ws, root, req, now) {
     return write(named2(`journal-${item}-${stamp}`), text2);
   }
   const name = given ?? `workflow-${fileSafe(ws.workflowName)}-${stamp}`;
-  const target2 = join12(dir, name);
+  const target2 = join13(dir, name);
   mkdirSync8(dir, { recursive: true });
   const noHistory = (src) => !/[\\/]\.gemlhistory([\\/]|$)/.test(src);
   const text = readText(ws.workflowPath);
@@ -4164,11 +4377,11 @@ function exportOf(ws, root, req, now) {
     cpSync(ws.workflowDir, target2, { recursive: true, filter: noHistory });
     return { ok: true, path: shown(target2), text };
   }
-  writeAtomic(join12(target2, FLOW_FILE), text);
-  const kept = join12(ws.workflowDir, ws.workflowName);
-  if (exists(kept)) cpSync(kept, join12(target2, ws.workflowName), { recursive: true, filter: noHistory });
+  writeAtomic(join13(target2, FLOW_FILE), text);
+  const kept = join13(ws.workflowDir, ws.workflowName);
+  if (exists(kept)) cpSync(kept, join13(target2, ws.workflowName), { recursive: true, filter: noHistory });
   const uses = new Set([...ws.sc.states.values()].flatMap((st) => st.uses));
-  writeAtomic(join12(target2, TOOLS_FILE), renderDictionary(ws.dictionary().rows.filter((r) => r.for === void 0 || uses.has(r.for))));
+  writeAtomic(join13(target2, TOOLS_FILE), renderDictionary(ws.dictionary().rows.filter((r) => r.for === void 0 || uses.has(r.for))));
   return { ok: true, path: shown(target2), text };
 }
 function listItems(ws, root, workflowFile, prs) {
@@ -4187,7 +4400,7 @@ function listItems(ws, root, workflowFile, prs) {
   const flows = /* @__PURE__ */ new Map([[workflowFile, { sc: ws.sc, title: ws.title }]]);
   for (const e of readdirSync5(dir, { withFileTypes: true, recursive: true })) {
     if (!e.isFile() || !e.name.endsWith(".geml")) continue;
-    const full = join12(e.parentPath, e.name);
+    const full = join13(e.parentPath, e.name);
     const journal = readJournal(readText(full));
     const last = journal.snapshots.at(-1);
     if (!last) continue;
@@ -4207,7 +4420,7 @@ function listItems(ws, root, workflowFile, prs) {
     let depends = [];
     if (file !== void 0) {
       try {
-        const source = readText(join12(root, file));
+        const source = readText(join13(root, file));
         title = itemState(source, "title");
         gist = gistOf(source);
         about = itemState(source, "about");
@@ -4286,7 +4499,7 @@ function gistOf(source) {
 function newItem(root, path, title, text, units) {
   const rel = relative4(root, resolve4(root, path)).split("\\").join("/");
   if (rel.startsWith("../") || rel === "" || !units.some((glob) => globToRegExp(glob).test(rel))) return { ok: false, reason: `${path} is no work item's file of any flow here` };
-  const full = join12(root, rel);
+  const full = join13(root, rel);
   if (exists(full)) return { ok: false, reason: `${rel} is there already` };
   mkdirSync8(dirname8(full), { recursive: true });
   writeAtomic(full, `=== meta
@@ -4345,7 +4558,7 @@ function madeOf(home, root, item, written, ours) {
         if (!isDocPath(f)) continue;
         const d = docs.get(f);
         if (d !== void 0) d.commits += 1;
-        else docs.set(f, { path: f, open: join12(root, f), commits: 1, at: c.at, sha: c.sha });
+        else docs.set(f, { path: f, open: join13(root, f), commits: 1, at: c.at, sha: c.sha });
       }
     }
     const rows = syncDocs(home, item, [...docs.values()].map((d) => ({ path: d.path, sha: d.sha, at: d.at })));
@@ -4406,7 +4619,7 @@ function artifactsOf(ws, root, journal) {
   }).sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).map((c) => ({ ...c, ours: ws.sc.unit.kind === "branch" || c.files.some((f) => touched.has(f)) }));
   const commits2 = all.slice(0, COMMITS_SHOWN);
   const made = madeOf(ws.journalBase, root, ws.item.id, [...latest2].filter((p) => p !== file), all.filter((c) => c.ours));
-  const source = file !== void 0 && exists(join12(root, file)) ? readText(join12(root, file)) : void 0;
+  const source = file !== void 0 && exists(join13(root, file)) ? readText(join13(root, file)) : void 0;
   const section = source !== void 0 ? blockText(source, "result") : void 0;
   const result = section?.replace(/^#[^\n]*\n*/, "").trim();
   return {
@@ -4444,11 +4657,11 @@ function syncArtifacts(ws, root, req) {
   }
   if (notMade.length > 0) {
     try {
-      forgetFiles(root, home, notMade, join12(homedir3(), ".gemworks", "trash", `${(/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-")}-artifacts`));
+      forgetFiles(root, home, notMade, join13(homedir4(), ".gemworks", "trash", `${(/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-")}-artifacts`));
     } catch {
     }
   }
-  const claudeHome = process.env["CLAUDE_CONFIG_DIR"] ?? join12(homedir3(), ".claude");
+  const claudeHome = process.env["CLAUDE_CONFIG_DIR"] ?? join13(homedir4(), ".claude");
   for (const path of elsewhere.filter(isMadeForPeople).filter((p) => !isUnder(p, claudeHome) && !notMade.some((n) => isUnder(p, n)))) {
     try {
       recordFile(root, home, item, path, isImagePath(path) ? "image" : "file");
@@ -4498,14 +4711,14 @@ function recordArtifact2(ws, root, req) {
   const row = recordFile(root, home, item, where, req.kind);
   return row !== void 0 ? { ok: true, text: `Recorded ${row.name} (version ${row.version}) under ${item}'s artifacts.` } : { ok: true, text: "Nothing new to record: no file there, or this version is recorded already." };
 }
-var transcriptsRoot = (req) => req.transcripts ?? join12(homedir3(), ".claude", "projects");
+var transcriptsRoot = (req) => req.transcripts ?? join13(homedir4(), ".claude", "projects");
 var TRANSCRIPT_HOST = "claude-code";
 var LIVE_LOG_MS = 10 * 6e4;
 function transcriptFiles(root, under) {
   const dirs = new Set([root, journalBaseOf(root), ...worktreesOf(root)].map((d) => slugOf(resolve4(d))));
   const out = [];
   for (const slug of dirs) {
-    const dir = join12(under, slug);
+    const dir = join13(under, slug);
     let names;
     try {
       names = readdirSync5(dir);
@@ -4515,8 +4728,8 @@ function transcriptFiles(root, under) {
     for (const name of names) {
       if (!name.endsWith(".jsonl")) continue;
       try {
-        const st = statSync5(join12(dir, name));
-        if (st.isFile()) out.push({ file: join12(dir, name), id: name.slice(0, -".jsonl".length), size: st.size, mtimeMs: st.mtimeMs });
+        const st = statSync5(join13(dir, name));
+        if (st.isFile()) out.push({ file: join13(dir, name), id: name.slice(0, -".jsonl".length), size: st.size, mtimeMs: st.mtimeMs });
       } catch {
       }
     }
@@ -4536,10 +4749,10 @@ function backfillOne(ws, root, req) {
   if (tr === void 0) return { ok: false, reason: `${basename7(req.file)} holds no session` };
   if (tr.id === "") tr = { ...tr, id: basename7(req.file, ".jsonl") };
   const home = ws?.journalBase ?? journalBaseOf(root);
-  const dir = join12(home, GEML_DIR, SESSIONS_DIR);
+  const dir = join13(home, GEML_DIR, SESSIONS_DIR);
   mkdirSync8(dir, { recursive: true });
-  if (!exists(join12(dir, ".gitignore"))) writeAtomic(join12(dir, ".gitignore"), SESSIONS_GITIGNORE);
-  const path = join12(dir, logName(TRANSCRIPT_HOST, tr.id));
+  if (!exists(join13(dir, ".gitignore"))) writeAtomic(join13(dir, ".gitignore"), SESSIONS_GITIGNORE);
+  const path = join13(dir, logName(TRANSCRIPT_HOST, tr.id));
   const was = exists(path) ? parseLog(readText(path)) : [];
   const head = was.find((e) => e.t === "session");
   if (req.own !== true && head !== void 0 && head.backfilled !== true) {
@@ -4596,7 +4809,7 @@ function backfillOne(ws, root, req) {
 function boardOf(ws, root, view) {
   const sc = ws.sc;
   const tree = ws.contentTree();
-  const backlogPath = join12(root, BACKLOG_DOC);
+  const backlogPath = join13(root, BACKLOG_DOC);
   const backlog = exists(backlogPath) ? readBacklog(readText(backlogPath)) : null;
   const guards = new Map(view.status.next.map((t) => [t.name, t.guard]));
   const items = listItems(ws, root, view.status.workflow.path);
@@ -4657,7 +4870,7 @@ function handoffOf(delivered, ws, view, context) {
 function moveEarlierLayout(root) {
   const stamp = (/* @__PURE__ */ new Date()).toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "");
   try {
-    migrateLayout(root, join12(homedir3(), ".gemworks", "trash", `${stamp}-layout`));
+    migrateLayout(root, join13(homedir4(), ".gemworks", "trash", `${stamp}-layout`));
   } catch {
   }
 }
@@ -4729,7 +4942,7 @@ function answer(req) {
   if (req.op === "made") return { v: 1, ok: true, shell: shellAt(req), made: madeAllOf(root) };
   if (req.op === "memory" || req.op === "memory-set" || req.op === "memory-delete") {
     const dir = memoryDir(transcriptsRoot(req), journalBaseOf(root));
-    const trash = join12(homedir3(), ".gemworks", "trash", `${(/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-")}-memory`);
+    const trash = join13(homedir4(), ".gemworks", "trash", `${(/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-")}-memory`);
     if (req.op === "memory-set" && !setMemoryHook(dir, req.file, req.hook, trash)) return { v: 1, ok: false, error: `no memory ${req.file} to change`, shell: shellAt(req) };
     if (req.op === "memory-delete" && !deleteMemory(dir, req.file, trash)) return { v: 1, ok: false, error: `no memory ${req.file} to delete`, shell: shellAt(req) };
     return { v: 1, ok: true, shell: shellAt(req), memory: readMemory(dir) };
@@ -4743,6 +4956,7 @@ function answer(req) {
     const { practices, memoryMoved } = readPractices(root);
     return { v: 1, ok: true, shell: shellAt(req), practices: { list: practices, memoryMoved } };
   }
+  if (req.op === "lenses") return { v: 1, ok: true, shell: shellAt(req), lenses: readLenses(root) };
   if (req.op === "outward") {
     return { v: 1, ok: true, shell: shellAt(req), outward: outwardAllowed(root, { ...req.allow !== void 0 ? { allow: req.allow } : {}, ...req.forget !== void 0 ? { forget: req.forget } : {} }) };
   }
@@ -4767,7 +4981,7 @@ function answer(req) {
   if (!opened.ok) {
     const shell = notOpened(opened, req.root);
     const asks = req.op === "verb" || req.op === "mark" || req.op === "advance" || req.op === "bind" || req.op === "learn" || req.op === "pause" || req.op === "resume" || req.op === "rollback" || req.op === "export";
-    const record = req.op === "status" ? { sessions: join12(journalBaseOf(root), GEML_DIR, SESSIONS_DIR), practices: practicesOf(root) } : req.op === "attention" ? { host: hostOf(root) } : {};
+    const record = req.op === "status" ? { sessions: join13(journalBaseOf(root), GEML_DIR, SESSIONS_DIR), practices: practicesOf(root) } : req.op === "attention" ? { host: hostOf(root) } : {};
     if (req.op === "artifacts") syncArtifacts(void 0, root, req);
     if (req.op === "artifact") {
       const r = recordArtifact2(void 0, root, req);
@@ -4790,7 +5004,7 @@ function answer(req) {
   const failed = (reason) => ({ v: 1, ok: false, error: reason, shell: shellOf(ws.view(), root) });
   switch (req.op) {
     case "status":
-      return ok(ws.view(), { sessions: join12(journalBaseOf(root), GEML_DIR, SESSIONS_DIR), practices: practicesOf(root) });
+      return ok(ws.view(), { sessions: join13(journalBaseOf(root), GEML_DIR, SESSIONS_DIR), practices: practicesOf(root) });
     case "refresh": {
       const change = ws.refresh({ reread: false });
       const view = ws.view();
@@ -4868,7 +5082,7 @@ function answer(req) {
       const bump = uncommittedBump(root);
       const host = hostOf(root);
       const elsewhere = req.session !== void 0 ? branchesElsewhere(markOpen(root, TRANSCRIPT_HOST, req.session), host.branch) : [];
-      return ok(view, { attention: { ahead: ahead ?? [], prs: open ?? [], ...unread.length > 0 ? { unread } : {}, ...bump !== void 0 ? { bump: { version: bump.version, path: bump.path } } : {}, ...elsewhere.length > 0 ? { elsewhere } : {} }, host, sessions: join12(journalBaseOf(root), GEML_DIR, SESSIONS_DIR) });
+      return ok(view, { attention: { ahead: ahead ?? [], prs: open ?? [], ...unread.length > 0 ? { unread } : {}, ...bump !== void 0 ? { bump: { version: bump.version, path: bump.path } } : {}, ...elsewhere.length > 0 ? { elsewhere } : {} }, host, sessions: join13(journalBaseOf(root), GEML_DIR, SESSIONS_DIR) });
     }
     case "artifacts": {
       syncArtifacts(ws, root, req);
@@ -4959,6 +5173,7 @@ export {
   callLoopTool,
   loopPrompt,
   loopContext,
+  cellWidth,
   writeBoard,
   boardHasWork,
   openBoardOnce,

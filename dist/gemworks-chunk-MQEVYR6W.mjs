@@ -14,6 +14,7 @@ import {
   appendSession,
   boardHasWork,
   callLoopTool,
+  cellWidth,
   coachFlowsAt,
   commits,
   contextOf,
@@ -48,8 +49,8 @@ import {
   unlabelledPrompts,
   useWorkflow,
   writeBoard
-} from "./gemworks-chunk-MX2HYAVR.mjs";
-import "./gemworks-chunk-GDN3LU4X.mjs";
+} from "./gemworks-chunk-43E62R2I.mjs";
+import "./gemworks-chunk-TWQYOODP.mjs";
 import {
   FLOW_TOOLS,
   TOOLS_FILE,
@@ -2221,33 +2222,6 @@ function serveMcp(o) {
       void chain2.then(() => resolveDone());
     });
   });
-}
-
-// src/shell/band.ts
-var WIDE = [
-  [4352, 4447],
-  [11904, 12350],
-  [12353, 13311],
-  [13312, 19903],
-  [19968, 40959],
-  [40960, 42191],
-  [44032, 55203],
-  [63744, 64255],
-  [65072, 65103],
-  [65280, 65376],
-  [65504, 65510],
-  [127744, 128591],
-  [129280, 129535],
-  [131072, 262141]
-];
-function cellWidth(text3) {
-  let width = 0;
-  for (const ch of text3) {
-    const c = ch.codePointAt(0);
-    if (c === 8205 || c >= 768 && c <= 879 || c >= 65024 && c <= 65039) continue;
-    width += WIDE.some(([a, b]) => c >= a && c <= b) ? 2 : 1;
-  }
-  return width;
 }
 
 // src/cli.ts

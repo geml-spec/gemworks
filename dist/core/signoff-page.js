@@ -1,6 +1,16 @@
 import { artifactsOfItem } from "./artifacts.js";
 import { literal, SAY_ZH } from "./board-page.js";
+import { processGaps } from "./audit.js";
 import { itemProgress } from "./work.js";
+const SIZE_WORDS = { small: "小档", medium: "中档", large: "大档" };
+const SEVERITY_WORDS = { must: "必须改", should: "建议改", taste: "品味之争" };
+/** The person's word on a finding, as the sheet says it: taken or left for later with the item made of it, declined as theirs. */
+function pickWords(p, t) {
+    if (p === undefined)
+        return t("待你挑");
+    const child = p.child !== undefined ? ` → #${p.child}` : "";
+    return p.verdict === "take" ? `${t("收")}${child}` : p.verdict === "later" ? `${t("以后")}${child}` : p.verdict === "fixed" ? t("已改") : t("不收（你放过的）");
+}
 const JUDGE_WORDS = { fact: "事实", you: "你判", model: "模型判" };
 /** A Mermaid-free GEML label: no double quote can close it. */
 const quoted = (text) => text.replace(/"/g, "'").replace(/[\r\n]+/g, " ");
@@ -10,7 +20,7 @@ function grounds(m, judge, t, clock) {
         if (m.pressed === true)
             return m.said !== undefined && m.said !== "" ? t("你按了「{0}」", literal(m.said)) : t("你按了确认");
         if (m.said !== undefined && m.said !== "")
-            return t("你的原话：「{0}」", literal(m.said));
+            return m.heard === false ? t("模型说你说过「{0}」，在你的提示里没找到", literal(m.said)) : t("你的原话：「{0}」", literal(m.said));
         return t("记为已过");
     }
     if (judge === "fact") {
@@ -22,6 +32,18 @@ function grounds(m, judge, t, clock) {
         return `${t("模型给的凭据：{0}", literal(m.evidence))}${t("；")}${seen}`;
     }
     return t("模型在第 {0} 轮报告做完", m.turn);
+}
+/** How a step falls short, in the person's words (audit.ts). */
+function gapWords(kind, m, t) {
+    switch (kind) {
+        case "no-evidence": return t("事实步没有凭据，只有模型的报告");
+        case "unseen": return t("凭据里的命令本会话没看到");
+        case "failed": return t("凭据里的命令退出码是 {0}", m?.seen?.exit ?? "");
+        case "unheard": return t("模型说是你的原话，在你的提示里没找到");
+        case "skipped": return t("跳过了：后面的步骤过了，这一步没过");
+        case "unfinished": return t("没走到这一步就报了完成");
+        case "pending": return t("会审还没挑完");
+    }
 }
 /** The page. */
 export function signoffPage(i) {
@@ -46,18 +68,50 @@ export function signoffPage(i) {
         `# ${t("结论")} {#verdict}`,
         "",
     ];
+    const gaps = processGaps(item, flow);
+    const passed = steps.filter((s) => item.met.some((m) => m.step === s.id)).length;
+    // A critique switched off is not a step owed: the sheet says it was not run, and counts the rest.
+    const off = (s) => s.background === true && item.unreviewed === true && !item.met.some((m) => m.step === s.id);
+    const counted = steps.filter((s) => !off(s)).length;
     const verdict = done
-        ? t("已完成：{0} 步都过了。", steps.filter((s) => item.met.some((m) => m.step === s.id)).length)
+        ? gaps.length === 0 && passed === counted ? t("已完成：{0} 步都过了。", passed) : t("已完成：{0} 步里过了 {1} 步，有 {2} 处差距，见下。", steps.length, passed, gaps.length)
         : item.status === "dropped" ? t("已放下。")
             : t("{0}：停在「{1}」。", status, literal(here?.title ?? item.state));
     out.push(`${verdict}${item.needs !== "" ? t("还记着：{0}", literal(item.needs)) : ""}`);
     if (item.goal !== "")
         out.push("", t("目标：{0}", literal(item.goal)));
+    // The process audit: what each step's judge asks for and did not get. It reports; nothing was refused for it.
+    if (gaps.length > 0) {
+        out.push("", `# ${t("差距")} {#gaps}`, "");
+        for (const g of gaps) {
+            const s = steps.find((x) => x.id === g.step);
+            out.push(`- ${t("「{0}」：{1}", literal(s?.title ?? g.step), gapWords(g.kind, item.met.find((m) => m.step === g.step), t))}`);
+        }
+    }
+    // The critique handed back: each finding, and the person's word on it — 待你挑 until they gave it.
+    if (i.findings === undefined && item.unreviewed === true)
+        out.push("", `# ${t("会审")} {#critique}`, "", t("后台会审关着，这一项没审。"));
+    if (i.findings !== undefined) {
+        out.push("", `# ${t("会审")} {#critique}`, "");
+        if (i.size !== undefined)
+            out.push(t("大小：{0}。", t(SIZE_WORDS[i.size])), "");
+        if (i.findings.length === 0)
+            out.push(t("各视角没挑出站得住的问题。"));
+        else {
+            out.push("=== table {#critique-table}", `| ${t("严重程度")} | ${t("问题")} | ${t("为什么")} | ${t("视角")} | ${t("处理")} |`, "|---|---|---|---|---|");
+            for (const f of i.findings) {
+                const what = f.where !== undefined ? `${literal(f.title)}（${literal(f.where)}）` : literal(f.title);
+                const why = f.fix !== undefined ? `${literal(f.why.replace(/[。；;.]+$/u, ""))}${t("；")}${t("怎么改：{0}", literal(f.fix))}` : literal(f.why);
+                out.push(`| ${t(SEVERITY_WORDS[f.severity])} | ${what} | ${why} | ${f.lenses.map(literal).join(" · ")} | ${pickWords(i.picks?.get(f.id), t)} |`);
+            }
+            out.push("===");
+        }
+    }
     out.push("", `# ${t("每一步怎么过的")} {#steps}`, "", "=== table {#steps-table}", `| ${t("步骤")} | ${t("谁判")} | ${t("凭什么")} | ${t("时间")} |`, "|---|---|---|---|");
     for (const s of steps) {
         const m = item.met.find((x) => x.step === s.id);
         const cell = p.cells.find((c) => c.id === s.id)?.cell;
-        const why = m !== undefined ? grounds(m, s.judge, t, i.clock) : cell === "skipped" ? t("跳过了") : t("还没过");
+        const why = m !== undefined ? grounds(m, s.judge, t, i.clock) : off(s) ? t("会审关着，没审") : cell === "skipped" ? t("跳过了") : t("还没过");
         out.push(`| ${literal(s.title)} | ${t(JUDGE_WORDS[s.judge])} | ${why} | ${m !== undefined ? i.clock(m.at) : ""} |`);
     }
     out.push("===", "", `# ${t("产物")} {#made}`, "");

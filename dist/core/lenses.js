@@ -1,0 +1,69 @@
+// The critique's lenses (docs/critique.zh.md §3.2): each an expert's angle a work item's results are looked at from —
+// what it checks, whether it sees only the finished work or may also read the sources, the skill or model it would use,
+// what counts as must / should / taste. Kept as data in three layers like the practices: the plugin's own catalog
+// (flows/lenses.geml), the person's (~/.gemworks/lenses.geml) and the project's (.geml/lenses.geml); a later layer's
+// lens of the same id takes the earlier one's place, and one marked deleted takes it out. Pure.
+export const LENS_LAYERS = ["bundled", "personal", "project"];
+const OPEN = "=== data {#lenses format=jsonl}";
+function isLens(v) {
+    if (typeof v !== "object" || v === null || Array.isArray(v))
+        return false;
+    const l = v;
+    // Taking a lens out needs only its id.
+    if (l["deleted"] === true)
+        return typeof l["id"] === "string" && l["id"] !== "";
+    const text = (k) => l[k] === undefined || typeof l[k] === "string";
+    return ["id", "flow", "name", "checks"].every((k) => typeof l[k] === "string" && l[k] !== "") && (l["sees"] === "work" || l["sees"] === "source")
+        && text("skill") && text("model") && text("severity") && (l["deleted"] === undefined || typeof l["deleted"] === "boolean");
+}
+/** A layer's file read: its lenses in order, each given the layer; a line that is no lens is left out. */
+export function parseLenses(text, layer) {
+    const lines = text.split(/\r?\n/);
+    const open = lines.findIndex((l) => l.trim() === OPEN);
+    if (open < 0)
+        return [];
+    const close = lines.findIndex((l, i) => i > open && l.trim() === "===");
+    const out = [];
+    for (const line of lines.slice(open + 1, close < 0 ? undefined : close)) {
+        if (line.trim() === "")
+            continue;
+        try {
+            const v = JSON.parse(line);
+            if (isLens(v))
+                out.push(v.deleted === true ? { id: v.id, flow: "*", name: v.id, checks: "", sees: "work", deleted: true, layer } : { ...v, layer });
+        }
+        catch { /* not a lens */ }
+    }
+    return out;
+}
+/** A layer's file written: its meta, then one lens a line, without the layer it is in. */
+export function lensesText(lenses) {
+    const lines = lenses.map(({ layer: _layer, ...l }) => `${JSON.stringify(l)}\n`).join("");
+    return `=== meta\ntitle = "会审视角"\n===\n\n${OPEN}\n${lines}===\n`;
+}
+/**
+ * The layers made one, the bundled first: a lens of an id already there takes its place (keeping its rank), one marked
+ * deleted takes it out; a new id goes after the rest.
+ */
+export function mergeLenses(layers) {
+    const out = [];
+    for (const layer of layers) {
+        for (const l of layer) {
+            const at = out.findIndex((x) => x.id === l.id);
+            if (l.deleted === true) {
+                if (at >= 0)
+                    out.splice(at, 1);
+                continue;
+            }
+            if (at >= 0)
+                out[at] = l;
+            else
+                out.push(l);
+        }
+    }
+    return out;
+}
+/** A flow's lenses, in rank: its own, then those for every flow. */
+export function lensesFor(lenses, flow) {
+    return [...lenses.filter((l) => l.flow === flow), ...lenses.filter((l) => l.flow === "*")];
+}

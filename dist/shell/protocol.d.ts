@@ -10,6 +10,7 @@ import type { AttentionFacts } from "./attention.js";
 import type { HostInfo } from "./env.js";
 import type { MemoryList } from "../store/memory.js";
 import type { Practice } from "../core/practices.js";
+import type { Lens } from "../core/lenses.js";
 import type { LabelledPrompt, LedgerCard, PracticeCount, Theme, ThemeAnswer, ToCheck, WorkKind } from "../core/corrections.js";
 import type { QueuedMessage } from "../core/transcript.js";
 import type { Transcript } from "../core/transcript.js";
@@ -224,6 +225,10 @@ export type BridgeOp =
 /** Every layer's practices (store/practices.ts). */
  | {
     op: "practices";
+}
+/** The critique's lenses, every layer made one (store/lenses.ts). */
+ | {
+    op: "lenses";
 }
 /** Practices the hooks module checked (core/practices.ts newPractices), written into their layers; `memory` marks the project's memory moved in. */
  | {
@@ -667,6 +672,8 @@ export type BridgeResponse = {
         list: Practice[];
         memoryMoved: boolean;
     };
+    /** lenses: the critique's lenses, every layer made one. */
+    lenses?: Lens[];
     /** made: every artifact the project's work made. */
     made?: MadeAll;
     /** corrections and the ops that change the ledger: what the flow tab shows of it. */

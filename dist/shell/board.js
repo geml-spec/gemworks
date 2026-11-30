@@ -9,6 +9,7 @@ import { othersWaiting, pendingList, shortReason } from "./inbox.js";
 import { MADE_VIEW, madeTabRows } from "./made.js";
 import { promptLine, promptTail } from "./sessions.js";
 import { promptShown } from "../core/transcript.js";
+import { CRITIQUE_DAILY, pendingTriage, spendByDay } from "../core/critique.js";
 import { manualRows, workRows } from "./coach.js";
 import { ZH } from "./text.js";
 import { agoText, between, dayText, durationText, hhmm } from "./time.js";
@@ -142,6 +143,30 @@ export function outwardRows(keys, t = ZH, columns) {
     }
     return rows;
 }
+/** A time's local day, `2026-11-29`: the day the critiques' daily limit counts in. */
+export function localDay(iso) {
+    const d = new Date(iso);
+    const pad = (n) => String(n).padStart(2, "0");
+    return Number.isNaN(d.getTime()) ? "" : `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+/**
+ * What the critiques cost (docs/critique.zh.md §3.4): today against the daily limit, then the last days with any, in
+ * ten thousands of tokens weighed by price. Nothing when none was spent.
+ */
+export function spendRows(sessions, t = ZH, columns, now) {
+    const days = spendByDay(sessions, localDay);
+    if (days.length === 0)
+        return [];
+    const wan = (n) => (n / 10_000).toFixed(n < 100_000 ? 1 : 0);
+    const today = now !== undefined ? localDay(now) : "";
+    const spent = days.find((d) => d.day === today)?.tokens ?? 0;
+    return [
+        { kind: "section", key: "critique-spend", text: t("会审花费"), note: t("缓存读取按十分之一算") },
+        text(t("今天 {0} / {1} 万 token", wan(spent), wan(CRITIQUE_DAILY)), columns, spent >= CRITIQUE_DAILY ? "warning" : "normal"),
+        ...(spent >= CRITIQUE_DAILY ? [text(t("今天的会审额度用完了，明天接着审"), columns, "warning")] : []),
+        ...days.filter((d) => d.day !== today).map((d) => text(t("{0}：{1} 万 token · {2} 项", d.day, wan(d.tokens), d.items), columns, "dim")),
+    ];
+}
 /** Where this session runs, after 本会话 on one line: cut to the room its 整理 and 导出 leave. */
 function whereOwn(env, tidy, t, columns) {
     if (env.length === 0)
@@ -194,7 +219,7 @@ export function paneRows(o) {
     const suggestions = o.board !== null ? [...toolSuggestions(o.board, o.usage, o.dismissed, t), ...ciSuggestions(o.board, o.shell?.units ?? [], o.dismissed, t)] : [];
     // The work items on the way lead the work items tab; their flows, the flow tab (neither needs the board).
     const work = o.coach !== undefined && o.tab === "items"
-        ? workRows(o.coach.items, o.coach.flows, t, { asks: o.coach.asks ?? [], ...(o.coach.own !== undefined ? { own: o.coach.own } : {}), ...(o.coach.open !== undefined ? { open: o.coach.open } : {}), ...(o.coach.unfolded !== undefined ? { unfolded: o.coach.unfolded } : {}), ...(o.coach.sessions !== undefined ? { sessions: o.coach.sessions } : {}), ...(o.coach.gone !== undefined ? { gone: o.coach.gone } : {}), ...(o.coach.doing !== undefined ? { doing: o.coach.doing } : {}), ...(o.madeAll != null ? { made: o.madeAll.entries } : {}), ...(o.now !== undefined ? { now: o.now } : {}) })
+        ? workRows(o.coach.items, o.coach.flows, t, { asks: o.coach.asks ?? [], ...(o.coach.own !== undefined ? { own: o.coach.own } : {}), ...(o.coach.open !== undefined ? { open: o.coach.open } : {}), ...(o.coach.unfolded !== undefined ? { unfolded: o.coach.unfolded } : {}), ...(o.coach.sessions !== undefined ? { sessions: o.coach.sessions, triage: pendingTriage(o.coach.sessions, o.coach.items) } : {}), ...(o.coach.triageView !== undefined ? { triageView: o.coach.triageView } : {}), ...(o.coach.gone !== undefined ? { gone: o.coach.gone } : {}), ...(o.coach.doing !== undefined ? { doing: o.coach.doing } : {}), ...(o.madeAll != null ? { made: o.madeAll.entries } : {}), ...(o.now !== undefined ? { now: o.now } : {}) })
         : [];
     const coached = o.coach !== undefined && o.tab === "flow"
         ? manualRows(o.coach.items, o.coach.flows, o.coach.practices ?? [], t, { focus: o.coach.focus, expanded: o.coach.expanded ?? null, menu: o.coach.menu ?? null, ...(o.coach.anywhereFrom !== undefined ? { anywhereFrom: o.coach.anywhereFrom } : {}),
@@ -219,7 +244,7 @@ export function paneRows(o) {
     }
     // The tools that ran and the outward actions let through are the project's, with a workflow or none.
     if (o.tab === "tools")
-        return [...head, ...toolRows({ board: o.board, columns, t, usage: o.usage, suggestions, query: o.toolQuery, menu: o.toolMenu, naming: o.toolNaming, open: o.toolsOpen }), ...outwardRows(o.outward ?? [], t, columns)];
+        return [...head, ...toolRows({ board: o.board, columns, t, usage: o.usage, suggestions, query: o.toolQuery, menu: o.toolMenu, naming: o.toolNaming, open: o.toolsOpen }), ...outwardRows(o.outward ?? [], t, columns), ...spendRows(o.spends ?? [], t, columns, o.now)];
     if (o.board === null)
         return head.length > 0 ? [...head, ...coached] : [...coached, ...wait];
     if (o.tab === "flow")

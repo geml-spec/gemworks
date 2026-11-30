@@ -21,6 +21,22 @@ const pad = (n) => String(n).padStart(2, "0");
 const local = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? undefined : d; };
 const clock = (iso) => { const d = local(iso); return d === undefined ? "" : `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 const day = (iso) => { const d = local(iso); return d === undefined ? "" : `${d.getFullYear()}-${clock(iso)}`; };
+/** The newest critique handed back for the item, in any session, and the person's word on its findings; none yet, undefined. */
+function critiqueIn(logs, id) {
+    let newest;
+    for (const events of logs)
+        for (const e of events)
+            if (e.t === "findings" && e.item === id && (newest === undefined || e.at > newest.at))
+                newest = e;
+    if (newest === undefined)
+        return undefined;
+    const triages = logs.flat().flatMap((e) => (e.t === "triage" && e.item === id && e.critique === newest.at ? [e] : [])).sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+    const picks = new Map();
+    for (const e of triages)
+        for (const p of e.picks)
+            picks.set(p.finding, p);
+    return { findings: newest.findings, picks, ...(newest.size !== undefined ? { size: newest.size } : {}) };
+}
 /** The item's events across every session, and the commits each session made in the turns it worked on the item. */
 function trailOf(logs, id) {
     let opened;
@@ -68,7 +84,8 @@ export function writeSignoffs(root, ids, lang = boardLang()) {
             if (item === undefined || flow === undefined)
                 continue;
             const trail = trailOf(logs, id);
-            const text = signoffPage({ item, flow, opened: trail.opened ?? item.at, commits: trail.commits, artifacts: rows, clock, day, t, self });
+            const critique = critiqueIn(logs, id);
+            const text = signoffPage({ item, flow, opened: trail.opened ?? item.at, commits: trail.commits, artifacts: rows, clock, day, t, self, ...(critique !== undefined ? critique : {}) });
             const path = signoffPath(root, id);
             let was = "";
             try {

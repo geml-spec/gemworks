@@ -8,6 +8,7 @@
 // a `geml-statechart/v1` document; its diagram block's JSON is read here as it
 // stands. Pure: the hosts draw them (the Claude Code board, the GEML board).
 import { progressOf } from "./progress.js";
+import { saidByPerson } from "./session-log.js";
 /** The light flows, by file name: the bundled `coach/<name>.geml`, or the project's own `.geml/coach/<name>.geml`. */
 export const COACH_FLOWS = ["design", "feature", "bugfix", "optimize", "incident", "review", "research", "refactor", "docs", "analysis"];
 const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -40,7 +41,8 @@ export function readCoachFlow(name, text, reference) {
         const ref = reference?.states.find((r) => r.id === id);
         const judge = JUDGES.find((j) => j === s["judge"]) ?? ref?.judge ?? "model";
         const expires = s["expires"] === true || (s["expires"] === undefined && ref?.expires === true);
-        return [{ id, title: str(s["title"]) || id, need: str(s["description"]), final: s["final"] === true, judge, prevents: str(s["prevents"]) || ref?.prevents || "", answers: pair(s["answers"]) ?? ref?.answers ?? null, ...(expires ? { expires: true } : {}) }];
+        const background = s["background"] === true || (s["background"] === undefined && ref?.background === true);
+        return [{ id, title: str(s["title"]) || id, need: str(s["description"]), final: s["final"] === true, judge, prevents: str(s["prevents"]) || ref?.prevents || "", answers: pair(s["answers"]) ?? ref?.answers ?? null, ...(expires ? { expires: true } : {}), ...(background ? { background: true } : {}) }];
     });
     if (states.length === 0)
         return undefined;
@@ -94,10 +96,19 @@ export function workItemsOf(sessions, flows = []) {
     for (const s of sessions) {
         for (const e of s.items ?? []) {
             const was = by.get(e.id);
-            if (was !== undefined && was.at >= e.at)
+            if (was !== undefined && was.at >= e.at) {
+                // An older event read after: what it says the item was made from still holds.
+                if (was.parent === undefined && e.parent !== undefined)
+                    by.set(e.id, { ...by.get(e.id), parent: e.parent, ...(e.finding !== undefined ? { finding: e.finding } : {}) });
+                // So does its critique having come due while the critique was off.
+                if (was.unreviewed === undefined && e.unreviewed === true)
+                    by.set(e.id, { ...by.get(e.id), unreviewed: true });
                 continue;
+            }
             const met = metOf(e, flows.find((f) => f.name === e.flow));
-            by.set(e.id, { id: e.id, flow: e.flow, title: e.title, state: e.state, needs: e.needs, goal: e.goal, status: e.status, at: e.at, session: s.id, met, next: e.next ?? "" });
+            // Made from a finding: an older event of the id says so when the newest does not (the work tool's report).
+            const parent = e.parent ?? was?.parent, finding = e.finding ?? was?.finding, unreviewed = e.unreviewed === true || was?.unreviewed === true;
+            by.set(e.id, { id: e.id, flow: e.flow, title: e.title, state: e.state, needs: e.needs, goal: e.goal, status: e.status, at: e.at, session: s.id, met, next: e.next ?? "", ...(parent !== undefined ? { parent } : {}), ...(finding !== undefined ? { finding } : {}), ...(unreviewed ? { unreviewed: true } : {}) });
         }
     }
     return [...by.values()].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
@@ -162,9 +173,11 @@ export function workContext(items, flows, limit = 8) {
  * the person judges, newly met, needs their words in `said`. Every step met, or
  * a final one named, finishes the item; an id must be one on the way. `newId`
  * names a new item. A fact step newly met keeps the item's `evidence` and the
- * run of `runs` (this session's, oldest first) it names.
+ * run of `runs` (this session's, oldest first) it names. A step the person
+ * judges, newly met by their words, records whether those words are found in
+ * `prompts` (the person's in this session); given none, it records nothing.
  */
-export function workEvents(args, flows, items, at, turn, newId, runs = []) {
+export function workEvents(args, flows, items, at, turn, newId, runs = [], prompts) {
     const given = Array.isArray(args["items"]) ? args["items"] : [];
     const events = [];
     const errors = [];
@@ -195,6 +208,8 @@ export function workEvents(args, flows, items, at, turn, newId, runs = []) {
             }
             const steps = x["met"].map((m) => stepNamed(str(m)));
             named = steps.some((s) => s.final) ? flow.states.filter((s) => !s.final) : steps;
+            // A background step (the critique) is gemworks's to meet, never the model's: named, it is passed over.
+            named = named.filter((s) => s.background !== true);
         }
         else if (str(x["state"]) !== "") {
             const state = stepNamed(str(x["state"]));
@@ -211,7 +226,9 @@ export function workEvents(args, flows, items, at, turn, newId, runs = []) {
             return;
         }
         const before = was?.met ?? [];
-        const metIds = [...new Set(named !== undefined ? named.map((s) => s.id) : before.map((m) => m.step))];
+        // A background step met before stays met whatever the model lists: its report never takes it back.
+        const kept = before.filter((m) => stepNamed(m.step)?.background === true).map((m) => m.step);
+        const metIds = [...new Set(named !== undefined ? [...named.map((s) => s.id), ...kept] : before.map((m) => m.step))];
         const said = str(x["said"]).trim();
         // A step met before that the flow no longer has (the flow changed since): kept as it was, never judged again.
         const theirs = metIds.map(stepNamed).filter((s) => s !== undefined && s.judge === "you" && !before.some((m) => m.step === s.id));
@@ -224,7 +241,7 @@ export function workEvents(args, flows, items, at, turn, newId, runs = []) {
         const seen = evidence !== "" ? seenIn(evidence, runs) : undefined;
         const met = metIds.map((s) => before.find((m) => m.step === s) ?? {
             step: s, at, turn,
-            ...(theirs.some((t) => t.id === s) ? { said } : {}),
+            ...(theirs.some((t) => t.id === s) ? { said, ...(prompts !== undefined ? { heard: saidByPerson(said, prompts) } : {}) } : {}),
             ...(facts.includes(s) && evidence !== "" ? { evidence, ...(seen !== undefined ? { seen } : {}) } : {}),
         });
         const p = itemProgress({ met }, flow);
@@ -233,7 +250,7 @@ export function workEvents(args, flows, items, at, turn, newId, runs = []) {
         events.push({
             t: "item", turn, at, id: was?.id ?? newId(n), flow: flow.name, title, state: p.here ?? finalOf(flow),
             needs: typeof x["needs"] === "string" ? x["needs"].trim() : was?.needs ?? "", goal: typeof x["goal"] === "string" ? x["goal"].trim() : was?.goal ?? "", status,
-            met, ...(next !== "" ? { next } : {}),
+            met, ...(next !== "" ? { next } : {}), ...(was?.unreviewed === true && was.flow === flow.name ? { unreviewed: true } : {}),
         });
     });
     return { events, errors };
