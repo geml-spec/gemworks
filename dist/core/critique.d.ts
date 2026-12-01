@@ -1,6 +1,6 @@
 import type { Lens } from "./lenses.js";
 import type { CritiqueSize, SessionEvent, SessionSummary, TriagePick, Verdict } from "./session-log.js";
-import type { CoachFlow, CoachState, ItemEvent, WorkItem } from "./work.js";
+import { type CoachFlow, type CoachState, type ItemEvent, type WorkItem } from "./work.js";
 export type { CritiqueSize, TriagePick, Verdict };
 export declare const SIZES: readonly CritiqueSize[];
 /** How much a finding matters: must change, should change, a matter of taste. */

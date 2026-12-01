@@ -367,7 +367,7 @@ export type BoardAction =
     op: "practice-claude-md";
     id: string;
 }
-/** 设为通用做法: a practice hung on every flow and step, as what it asks was said off its step too. */
+/** 设为通用化做法: a practice hung on every flow and step, as what it asks was said off its step too. */
  | {
     op: "practice-everywhere";
     id: string;

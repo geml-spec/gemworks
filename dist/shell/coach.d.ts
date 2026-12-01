@@ -136,6 +136,8 @@ export declare function growthDays(f: CoachFlow, practices: readonly Practice[],
 }[];
 /** How many practices for every time one page lists: 75 at once ran the desktop pane past what it can draw. */
 export declare const ANYWHERE_PAGE = 20;
+/** Among the flows opened on the flow tab, the mark that the practices for every flow (通用化做法) are folded. */
+export declare const ANYWHERE_FOLDED = "*:folded";
 export interface ManualOptions {
     focus: CoachFocus | null;
     expanded: readonly string[] | null;
@@ -157,7 +159,7 @@ export interface ManualOptions {
 }
 /**
  * The ledger's cards on top of the flow tab (core/corrections.ts), each with what the person can do about it: a
- * correction said again and again with no practice where it was said (记为做法, or 设为通用做法 for one hung on another
+ * correction said again and again with no practice where it was said (记为做法, or 设为通用化做法 for one hung on another
  * step), a practice whose rule was said again since it was written (删除, 保留). 忽略 and 保留 put a card away.
  */
 export declare function ledgerCardRows(cards: readonly LedgerCard[], flows: readonly CoachFlow[], t: T): BoardRow[];

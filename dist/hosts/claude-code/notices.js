@@ -16,14 +16,14 @@ export function waitingNotices(asks, items, flows, session, seen, t) {
         if (progress.whose !== "you" || progress.here === null)
             continue;
         const step = flow.states.find((s) => s.id === progress.here);
-        confirmKeys.push({ key: `confirm:${item.id}@${progress.here}`, text: t("等你确认：{0} · {1}", item.title, step?.title ?? progress.here) });
+        confirmKeys.push({ key: `confirm:${item.id}@${progress.here}`, text: t("待你确认：{0} · {1}", item.title, step?.title ?? progress.here) });
     }
     const freshAsks = askKeys.filter((a) => !seen.includes(a.key));
     const freshConfirms = confirmKeys.filter((c) => !seen.includes(c.key));
     const first = freshAsks[0];
     const ask = first === undefined ? undefined
-        : freshAsks.length === 1 ? t("等你定：{0}", first.text)
-            : t("等你定：{0}（另有 {1} 个问题）", first.text, freshAsks.length - 1);
+        : freshAsks.length === 1 ? t("待你决定：{0}", first.text)
+            : t("待你决定：{0}（另有 {1} 个问题）", first.text, freshAsks.length - 1);
     const confirm = freshConfirms.length === 0 ? undefined : freshConfirms.map((c) => c.text).join("\n");
     return { keys: [...askKeys, ...confirmKeys].map((k) => k.key), ...(ask !== undefined ? { ask } : {}), ...(confirm !== undefined ? { confirm } : {}) };
 }

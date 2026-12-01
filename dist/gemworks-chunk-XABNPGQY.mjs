@@ -1,7 +1,7 @@
 import {
   langOf,
   wordsFor
-} from "./gemworks-chunk-TWQYOODP.mjs";
+} from "./gemworks-chunk-MBQ5J5KY.mjs";
 import {
   TOOLS_FILE,
   blockText,
@@ -2886,6 +2886,12 @@ function progressOf(steps, met, running = /* @__PURE__ */ new Set()) {
 
 // src/core/work.ts
 var COACH_FLOWS = ["design", "feature", "bugfix", "optimize", "incident", "review", "research", "refactor", "docs", "analysis"];
+function backgroundOwed(item, flow, step) {
+  if (step.since === void 0) return true;
+  const before = flow.states.slice(0, flow.states.indexOf(step)).filter((s) => !s.final && s.background !== true).at(-1);
+  const m = before !== void 0 ? item.met.find((x) => x.step === before.id) : void 0;
+  return m === void 0 || m.at >= step.since;
+}
 var isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 var str2 = (v) => typeof v === "string" ? v : "";
 var JUDGES = ["fact", "you", "model"];
@@ -2908,7 +2914,8 @@ function readCoachFlow(name, text, reference) {
     const judge = JUDGES.find((j) => j === s["judge"]) ?? ref?.judge ?? "model";
     const expires = s["expires"] === true || s["expires"] === void 0 && ref?.expires === true;
     const background = s["background"] === true || s["background"] === void 0 && ref?.background === true;
-    return [{ id, title: str2(s["title"]) || id, need: str2(s["description"]), final: s["final"] === true, judge, prevents: str2(s["prevents"]) || ref?.prevents || "", answers: pair(s["answers"]) ?? ref?.answers ?? null, ...expires ? { expires: true } : {}, ...background ? { background: true } : {} }];
+    const since = /^\d{4}-\d{2}-\d{2}$/.test(str2(s["since"])) ? str2(s["since"]) : s["since"] === void 0 ? ref?.since : void 0;
+    return [{ id, title: str2(s["title"]) || id, need: str2(s["description"]), final: s["final"] === true, judge, prevents: str2(s["prevents"]) || ref?.prevents || "", answers: pair(s["answers"]) ?? ref?.answers ?? null, ...expires ? { expires: true } : {}, ...background ? { background: true } : {}, ...background && since !== void 0 ? { since } : {} }];
   });
   if (states.length === 0) return void 0;
   const at = (id) => states.findIndex((s) => s.id === id);
@@ -2975,7 +2982,7 @@ var WORK_TOOL = {
             met: { type: "array", items: { type: "string" }, description: "Every step whose leave requirement is met now, by the id or title the flow lists; a way back is the same list with the later steps left out. Leave it out on an update to keep what was met." },
             said: { type: "string", description: "The person's own words, this turn, that meet a step they judge (marked you), e.g. \u300C\u597D\u4E86\u300D. Needed when met newly names such a step; without their words leave the step for their press." },
             evidence: { type: "string", description: "What proves a step marked (fact) that met newly names: the check as it ran \u2014 the command in backticks and its result (`npm test` exit 0), the CI run, the numbers measured. It goes on the item's sign-off sheet beside the run gemworks saw." },
-            next: { type: "string", description: "What you will do next for it: one short sentence in the person's language, as it would follow \u300C\u63A5\u4E0B\u6765\u6211\u53BB\u300D." },
+            next: { type: "string", description: "What you will do next for it: one short sentence in the person's language, as it would follow \u300C\u4E0B\u4E00\u6B65\uFF1A\u300D on the board." },
             needs: { type: "string", description: "What it still needs to leave the step it stands at: one short phrase, in the person's language." },
             goal: { type: "string", description: "What it should be at the end: one short sentence, in the person's language." },
             status: { type: "string", enum: ["open", "done", "dropped"], description: "done once the person said it is; dropped when given up. Default open." }
@@ -3136,7 +3143,7 @@ function waitingOf(flows, items, asks, proposals, t = SAY_ZH) {
     out.push({ item, ask: t("{0}\uFF1A{1}", step.title, step.need), say: step.answers ?? [t("\u597D\u4E86"), t("\u6CA1\u597D")] });
   }
   for (const p of proposals.filter((x) => x.status === "open")) {
-    const what = p.kind === "new-flow" ? t("\u65B0\u7684\u4E00\u7C7B\u6D3B\u300C{0}\u300D\uFF1A{1}", p.title ?? p.flow, (p.steps ?? []).map((s) => s.title).join(" \u2192 ")) : p.kind === "add-step" ? t("{0} \u52A0\u4E00\u6B65\u300C{1}\u300D", p.flow, p.step?.title ?? "") : t("{0} \u53BB\u6389\u300C{1}\u300D", p.flow, p.remove ?? "");
+    const what = p.kind === "new-flow" ? t("\u65B0\u6D41\u7A0B\u300C{0}\u300D\uFF1A{1}", p.title ?? p.flow, (p.steps ?? []).map((s) => s.title).join(" \u2192 ")) : p.kind === "add-step" ? t("{0} \u52A0\u4E00\u6B65\u300C{1}\u300D", p.flow, p.step?.title ?? "") : t("{0} \u53BB\u6389\u300C{1}\u300D", p.flow, p.remove ?? "");
     const name = p.title ?? p.step?.title ?? p.remove ?? p.flow;
     out.push({ label: t("\u63D0\u8BAE {0}", p.id), ask: `${what}${p.why !== "" ? t("\uFF08{0}\uFF09", p.why) : ""}`, say: [t("\u52A0\u4E0A{0}", name), t("\u4E0D\u7528{0}", name)] });
   }
@@ -3180,7 +3187,7 @@ function boardPage(i) {
     t("Gemworks \u6BCF\u56DE\u5408\u6539\u5199\u8FD9\u4E00\u9875\u3002VS Code \u7CFB\u7F16\u8F91\u5668\u91CC\u6253\u5F00\u9884\u89C8\u4F1A\u81EA\u52A8\u5237\u65B0\uFF1B\u6D4F\u89C8\u5668\u91CC\u6309 F5 \u5237\u65B0\u3002\u4E0B\u9762\u8981\u4F60\u5B9A\u7684\u4E8B\uFF0C\u90FD\u5728\u5BF9\u8BDD\u91CC\u56DE\u7B54\u3002"),
     "===",
     "",
-    `# ${t("\u7B49\u4F60")} {#waiting}`,
+    `# ${t("\u5F85\u4F60\u5904\u7406")} {#waiting}`,
     "",
     ...table(`| ${t("\u4E8B\u9879")} | ${t("\u8981\u4F60\u5B9A")} | ${t("\u5728\u5BF9\u8BDD\u91CC\u8BF4")} |`, waitingRows(i, open, t), "asks", t("\u6CA1\u6709\u8981\u4F60\u5B9A\u7684\u4E8B\u3002")),
     "",
@@ -3218,7 +3225,7 @@ function boardPage(i) {
   });
   out.push(...pictured.length > 0 ? pictured.slice(0, -1) : [t("\u6CA1\u6709\u5DE5\u4F5C\u9879\u5728\u6D41\u7A0B\u4E0A\u3002")]);
   const decided = i.decisions.slice(-SHOWN.decisions).reverse();
-  out.push("", `# ${t("\u522B\u7684\u4F1A\u8BDD\u7684\u51B3\u5B9A")} {#decisions}`, "");
+  out.push("", `# ${t("\u5176\u4ED6\u4F1A\u8BDD\u7684\u51B3\u5B9A")} {#decisions}`, "");
   out.push(...decided.length > 0 ? decided.map((d) => `- ${t("{0}\uFF08{1}\uFF0C{2}\uFF09", t(d.by === "person" ? "\u4F60\u5B9A\uFF1A{0}" : "\u6A21\u578B\u8BB0\uFF1A{0}", literal(d.text)), literal(i.hostName(d.host)), i.clock(d.at))}`) : [t("\u8FD8\u6CA1\u6709\u3002")]);
   return `${out.join("\n")}
 `;
@@ -3450,7 +3457,7 @@ function newFlow(p) {
   return { name: p.flow, title: p.title ?? p.flow, states, edges };
 }
 function flowText(flow) {
-  const states = Object.fromEntries(flow.states.map((s) => [s.id, s.final ? { title: s.title, final: true } : { title: s.title, description: s.need, judge: s.judge, ...s.prevents !== "" ? { prevents: s.prevents } : {}, ...s.answers !== null ? { answers: s.answers } : {}, ...s.expires === true ? { expires: true } : {} }]));
+  const states = Object.fromEntries(flow.states.map((s) => [s.id, s.final ? { title: s.title, final: true } : { title: s.title, description: s.need, judge: s.judge, ...s.prevents !== "" ? { prevents: s.prevents } : {}, ...s.answers !== null ? { answers: s.answers } : {}, ...s.expires === true ? { expires: true } : {}, ...s.background === true ? { background: true } : {}, ...s.since !== void 0 ? { since: s.since } : {} }]));
   const transitions = flow.edges.map((e) => ({ from: e.from, to: e.to, ...e.label !== "" ? { guard: e.label } : {} }));
   const initial = flow.states.find((s) => !s.final)?.id ?? flow.states[0]?.id ?? "done";
   const json = JSON.stringify({ initial, states, transitions }, null, 2);
@@ -3855,7 +3862,7 @@ function processGaps(item, flow) {
     const m = item.met.find((x) => x.step === s.id);
     const cell = p.cells.find((c) => c.id === s.id)?.cell;
     const closed = item.status === "done" || p.whose === "done";
-    const kind = m !== void 0 ? s.background === true ? void 0 : metGap(m, s.judge) : s.background === true ? closed && item.unreviewed !== true ? "pending" : void 0 : cell === "skipped" ? "skipped" : closed ? "unfinished" : void 0;
+    const kind = m !== void 0 ? s.background === true ? void 0 : metGap(m, s.judge) : s.background === true ? closed && item.unreviewed !== true && backgroundOwed(item, flow, s) ? "pending" : void 0 : cell === "skipped" ? "skipped" : closed ? "unfinished" : void 0;
     if (kind !== void 0) out.push({ step: s.id, kind });
   }
   return out;
@@ -4031,9 +4038,9 @@ function openBoard(root, platform = process.platform) {
 var SIZE_WORDS = { small: "\u5C0F\u6863", medium: "\u4E2D\u6863", large: "\u5927\u6863" };
 var SEVERITY_WORDS = { must: "\u5FC5\u987B\u6539", should: "\u5EFA\u8BAE\u6539", taste: "\u54C1\u5473\u4E4B\u4E89" };
 function pickWords(p, t) {
-  if (p === void 0) return t("\u5F85\u4F60\u6311");
+  if (p === void 0) return t("\u5F85\u5904\u7406");
   const child = p.child !== void 0 ? ` \u2192 #${p.child}` : "";
-  return p.verdict === "take" ? `${t("\u6536")}${child}` : p.verdict === "later" ? `${t("\u4EE5\u540E")}${child}` : p.verdict === "fixed" ? t("\u5DF2\u6539") : t("\u4E0D\u6536\uFF08\u4F60\u653E\u8FC7\u7684\uFF09");
+  return p.verdict === "take" ? `${t("\u91C7\u7EB3")}${child}` : p.verdict === "later" ? `${t("\u4EE5\u540E")}${child}` : p.verdict === "fixed" ? t("\u5DF2\u6539") : t("\u4E0D\u91C7\u7EB3\uFF08\u4F60\u7684\u51B3\u5B9A\uFF09");
 }
 var JUDGE_WORDS2 = { fact: "\u4E8B\u5B9E", you: "\u4F60\u5224", model: "\u6A21\u578B\u5224" };
 var quoted = (text) => text.replace(/"/g, "'").replace(/[\r\n]+/g, " ");
@@ -4055,7 +4062,7 @@ function gapWords(kind, m, t) {
     case "no-evidence":
       return t("\u4E8B\u5B9E\u6B65\u6CA1\u6709\u51ED\u636E\uFF0C\u53EA\u6709\u6A21\u578B\u7684\u62A5\u544A");
     case "unseen":
-      return t("\u51ED\u636E\u91CC\u7684\u547D\u4EE4\u672C\u4F1A\u8BDD\u6CA1\u770B\u5230");
+      return t("\u51ED\u636E\u4E2D\u7684\u547D\u4EE4\u672A\u5728\u672C\u4F1A\u8BDD\u8FD0\u884C");
     case "failed":
       return t("\u51ED\u636E\u91CC\u7684\u547D\u4EE4\u9000\u51FA\u7801\u662F {0}", m?.seen?.exit ?? "");
     case "unheard":
@@ -4063,9 +4070,9 @@ function gapWords(kind, m, t) {
     case "skipped":
       return t("\u8DF3\u8FC7\u4E86\uFF1A\u540E\u9762\u7684\u6B65\u9AA4\u8FC7\u4E86\uFF0C\u8FD9\u4E00\u6B65\u6CA1\u8FC7");
     case "unfinished":
-      return t("\u6CA1\u8D70\u5230\u8FD9\u4E00\u6B65\u5C31\u62A5\u4E86\u5B8C\u6210");
+      return t("\u672A\u5230\u6B64\u6B65\u5373\u62A5\u5B8C\u6210");
     case "pending":
-      return t("\u4F1A\u5BA1\u8FD8\u6CA1\u6311\u5B8C");
+      return t("\u8BC4\u8BBA\u5C1A\u672A\u5904\u7406\u5B8C");
   }
 }
 function signoffPage(i) {
@@ -4076,7 +4083,7 @@ function signoffPage(i) {
   const done = item.status === "done" || p.whose === "done";
   const last = [...item.met].sort((a, b) => a.at < b.at ? -1 : a.at > b.at ? 1 : 0).at(-1);
   const here = steps.find((s) => s.id === p.here);
-  const status = done ? t("\u5DF2\u5B8C\u6210") : item.status === "dropped" ? t("\u5DF2\u653E\u4E0B") : item.status === "held" ? t("\u6682\u7F13") : t("\u8FDB\u884C\u4E2D");
+  const status = done ? t("\u5DF2\u5B8C\u6210") : item.status === "dropped" ? t("\u5DF2\u653E\u5F03") : item.status === "held" ? t("\u6682\u7F13") : t("\u8FDB\u884C\u4E2D");
   const out = [
     "=== meta",
     `title  = "${quoted(t("\u9A8C\u6536\u5355 \xB7 #{0} {1}", item.id, item.title))}"`,
@@ -4092,10 +4099,11 @@ function signoffPage(i) {
   ];
   const gaps = processGaps(item, flow);
   const passed = steps.filter((s) => item.met.some((m) => m.step === s.id)).length;
-  const off = (s) => s.background === true && item.unreviewed === true && !item.met.some((m) => m.step === s.id);
+  const unmet = (s) => s.background === true && !item.met.some((m) => m.step === s.id);
+  const off = (s) => unmet(s) && (item.unreviewed === true || !backgroundOwed(item, flow, s));
   const counted = steps.filter((s) => !off(s)).length;
-  const verdict = done ? gaps.length === 0 && passed === counted ? t("\u5DF2\u5B8C\u6210\uFF1A{0} \u6B65\u90FD\u8FC7\u4E86\u3002", passed) : t("\u5DF2\u5B8C\u6210\uFF1A{0} \u6B65\u91CC\u8FC7\u4E86 {1} \u6B65\uFF0C\u6709 {2} \u5904\u5DEE\u8DDD\uFF0C\u89C1\u4E0B\u3002", steps.length, passed, gaps.length) : item.status === "dropped" ? t("\u5DF2\u653E\u4E0B\u3002") : t("{0}\uFF1A\u505C\u5728\u300C{1}\u300D\u3002", status, literal(here?.title ?? item.state));
-  out.push(`${verdict}${item.needs !== "" ? t("\u8FD8\u8BB0\u7740\uFF1A{0}", literal(item.needs)) : ""}`);
+  const verdict = done ? gaps.length === 0 && passed === counted ? t("\u5DF2\u5B8C\u6210\uFF1A{0} \u6B65\u90FD\u8FC7\u4E86\u3002", passed) : t("\u5DF2\u5B8C\u6210\uFF1A{0} \u6B65\u91CC\u8FC7\u4E86 {1} \u6B65\uFF0C\u6709 {2} \u5904\u5DEE\u8DDD\uFF0C\u89C1\u4E0B\u3002", counted, passed, gaps.length) : item.status === "dropped" ? t("\u5DF2\u653E\u5F03\u3002") : t("{0}\uFF1A\u505C\u5728\u300C{1}\u300D\u3002", status, literal(here?.title ?? item.state));
+  out.push(`${verdict}${item.needs !== "" ? t("\u5907\u6CE8\uFF1A{0}", literal(item.needs)) : ""}`);
   if (item.goal !== "") out.push("", t("\u76EE\u6807\uFF1A{0}", literal(item.goal)));
   if (gaps.length > 0) {
     out.push("", `# ${t("\u5DEE\u8DDD")} {#gaps}`, "");
@@ -4104,11 +4112,11 @@ function signoffPage(i) {
       out.push(`- ${t("\u300C{0}\u300D\uFF1A{1}", literal(s?.title ?? g.step), gapWords(g.kind, item.met.find((m) => m.step === g.step), t))}`);
     }
   }
-  if (i.findings === void 0 && item.unreviewed === true) out.push("", `# ${t("\u4F1A\u5BA1")} {#critique}`, "", t("\u540E\u53F0\u4F1A\u5BA1\u5173\u7740\uFF0C\u8FD9\u4E00\u9879\u6CA1\u5BA1\u3002"));
+  if (i.findings === void 0 && item.unreviewed === true) out.push("", `# ${t("\u8BC4\u8BBA")} {#critique}`, "", t("\u540E\u53F0\u8BC4\u8BBA\u5DF2\u5173\u95ED\uFF0C\u6B64\u9879\u672A\u8BC4\u8BBA\u3002"));
   if (i.findings !== void 0) {
-    out.push("", `# ${t("\u4F1A\u5BA1")} {#critique}`, "");
+    out.push("", `# ${t("\u8BC4\u8BBA")} {#critique}`, "");
     if (i.size !== void 0) out.push(t("\u5927\u5C0F\uFF1A{0}\u3002", t(SIZE_WORDS[i.size])), "");
-    if (i.findings.length === 0) out.push(t("\u5404\u89C6\u89D2\u6CA1\u6311\u51FA\u7AD9\u5F97\u4F4F\u7684\u95EE\u9898\u3002"));
+    if (i.findings.length === 0) out.push(t("\u5404\u89C6\u89D2\u672A\u53D1\u73B0\u6210\u7ACB\u7684\u95EE\u9898\u3002"));
     else {
       out.push("=== table {#critique-table}", `| ${t("\u4E25\u91CD\u7A0B\u5EA6")} | ${t("\u95EE\u9898")} | ${t("\u4E3A\u4EC0\u4E48")} | ${t("\u89C6\u89D2")} | ${t("\u5904\u7406")} |`, "|---|---|---|---|---|");
       for (const f of i.findings) {
@@ -4121,16 +4129,16 @@ function signoffPage(i) {
   }
   out.push(
     "",
-    `# ${t("\u6BCF\u4E00\u6B65\u600E\u4E48\u8FC7\u7684")} {#steps}`,
+    `# ${t("\u5404\u6B65\u9AA4\u901A\u8FC7\u60C5\u51B5")} {#steps}`,
     "",
     "=== table {#steps-table}",
-    `| ${t("\u6B65\u9AA4")} | ${t("\u8C01\u5224")} | ${t("\u51ED\u4EC0\u4E48")} | ${t("\u65F6\u95F4")} |`,
+    `| ${t("\u6B65\u9AA4")} | ${t("\u5224\u5B9A\u65B9")} | ${t("\u4F9D\u636E")} | ${t("\u65F6\u95F4")} |`,
     "|---|---|---|---|"
   );
   for (const s of steps) {
     const m = item.met.find((x) => x.step === s.id);
     const cell = p.cells.find((c) => c.id === s.id)?.cell;
-    const why = m !== void 0 ? grounds(m, s.judge, t, i.clock) : off(s) ? t("\u4F1A\u5BA1\u5173\u7740\uFF0C\u6CA1\u5BA1") : cell === "skipped" ? t("\u8DF3\u8FC7\u4E86") : t("\u8FD8\u6CA1\u8FC7");
+    const why = m !== void 0 ? grounds(m, s.judge, t, i.clock) : off(s) ? item.unreviewed === true ? t("\u8BC4\u8BBA\u5DF2\u5173\u95ED\uFF0C\u672A\u8BC4\u8BBA") : t("\u6B64\u6B65\u52A0\u5165\u6D41\u7A0B\u524D\u5DF2\u901A\u8FC7") : cell === "skipped" ? t("\u5DF2\u8DF3\u8FC7") : t("\u672A\u901A\u8FC7");
     out.push(`| ${literal(s.title)} | ${t(JUDGE_WORDS2[s.judge])} | ${why} | ${m !== void 0 ? i.clock(m.at) : ""} |`);
   }
   out.push("===", "", `# ${t("\u4EA7\u7269")} {#made}`, "");
@@ -4144,10 +4152,10 @@ function signoffPage(i) {
     })
   ].sort((a, b) => a.at < b.at ? -1 : a.at > b.at ? 1 : 0);
   out.push(...made.length > 0 ? ["=== table {#made-table}", `| ${t("\u4EA7\u7269")} | ${t("\u79CD\u7C7B")} | ${t("\u65F6\u95F4")} |`, "|---|---|---|", ...made.map((x) => x.row), "==="] : [t("\u8FD8\u6CA1\u6709\u4EA7\u7269\u3002")]);
-  out.push("", `# ${t("\u7ECF\u8FC7")} {#history}`, "", `- ${i.clock(i.opened)} ${t("\u5F00\u59CB\uFF0C\u6309\u300C{0}\u300D\u6D41\u7A0B\u8D70", literal(flow.title))}`);
+  out.push("", `# ${t("\u8FC7\u7A0B\u8BB0\u5F55")} {#history}`, "", `- ${i.clock(i.opened)} ${t("\u5F00\u59CB\uFF0C\u91C7\u7528\u300C{0}\u300D\u6D41\u7A0B", literal(flow.title))}`);
   for (const m of [...item.met].sort((a, b) => a.at < b.at ? -1 : a.at > b.at ? 1 : 0)) {
     const s = steps.find((x) => x.id === m.step);
-    if (s !== void 0) out.push(`- ${i.clock(m.at)} ${t("\u8FC7\u4E86\u300C{0}\u300D", literal(s.title))}`);
+    if (s !== void 0) out.push(`- ${i.clock(m.at)} ${t("\u901A\u8FC7\u300C{0}\u300D", literal(s.title))}`);
   }
   if (done && last !== void 0) out.push(`- ${i.clock(last.at)} ${t("\u5DF2\u5B8C\u6210")}`);
   return `${out.join("\n")}

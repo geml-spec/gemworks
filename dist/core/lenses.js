@@ -39,7 +39,7 @@ export function parseLenses(text, layer) {
 /** A layer's file written: its meta, then one lens a line, without the layer it is in. */
 export function lensesText(lenses) {
     const lines = lenses.map(({ layer: _layer, ...l }) => `${JSON.stringify(l)}\n`).join("");
-    return `=== meta\ntitle = "会审视角"\n===\n\n${OPEN}\n${lines}===\n`;
+    return `=== meta\ntitle = "评论视角"\n===\n\n${OPEN}\n${lines}===\n`;
 }
 /**
  * The layers made one, the bundled first: a lens of an id already there takes its place (keeping its rank), one marked

@@ -1,4 +1,4 @@
-import { itemProgress } from "./work.js";
+import { backgroundOwed, itemProgress } from "./work.js";
 /** How a met step falls short of what its judge asks for; undefined when it does not. */
 function metGap(m, judge) {
     if (judge === "fact") {
@@ -23,7 +23,7 @@ export function processGaps(item, flow) {
         const closed = item.status === "done" || p.whose === "done";
         // A background step is met by gemworks itself (every finding back and triaged): nothing to doubt about it. One the
         // person switched off (the background critique) owes nothing: the sheet says it was not critiqued.
-        const kind = m !== undefined ? (s.background === true ? undefined : metGap(m, s.judge)) : s.background === true ? (closed && item.unreviewed !== true ? "pending" : undefined) : cell === "skipped" ? "skipped" : closed ? "unfinished" : undefined;
+        const kind = m !== undefined ? (s.background === true ? undefined : metGap(m, s.judge)) : s.background === true ? (closed && item.unreviewed !== true && backgroundOwed(item, flow, s) ? "pending" : undefined) : cell === "skipped" ? "skipped" : closed ? "unfinished" : undefined;
         if (kind !== undefined)
             out.push({ step: s.id, kind });
     }

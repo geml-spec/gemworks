@@ -161,9 +161,9 @@ export function spendRows(sessions, t = ZH, columns, now) {
     const today = now !== undefined ? localDay(now) : "";
     const spent = days.find((d) => d.day === today)?.tokens ?? 0;
     return [
-        { kind: "section", key: "critique-spend", text: t("会审花费"), note: t("缓存读取按十分之一算") },
+        { kind: "section", key: "critique-spend", text: t("评论花费"), note: t("缓存读取按 1/10 计") },
         text(t("今天 {0} / {1} 万 token", wan(spent), wan(CRITIQUE_DAILY)), columns, spent >= CRITIQUE_DAILY ? "warning" : "normal"),
-        ...(spent >= CRITIQUE_DAILY ? [text(t("今天的会审额度用完了，明天接着审"), columns, "warning")] : []),
+        ...(spent >= CRITIQUE_DAILY ? [text(t("今天的评论额度用完了，明天继续"), columns, "warning")] : []),
         ...days.filter((d) => d.day !== today).map((d) => text(t("{0}：{1} 万 token · {2} 项", d.day, wan(d.tokens), d.items), columns, "dim")),
     ];
 }
@@ -322,27 +322,27 @@ export function flowRows(o) {
     const bound = (use) => board.tools.filter((r) => r.for === use).map((r) => toolWords(r.tool)).join(" · ");
     const everywhere = board.tools.filter((r) => r.for === undefined && r.allow.includes("*")).map((r) => toolWords(r.tool));
     const denied = board.tools.filter((r) => r.for === undefined && (r.deny.includes(state.id) || r.deny.includes("*"))).map((r) => toolWords(r.tool));
-    rows.push({ kind: "section", key: "uses-here", text: t("这里能用") });
+    rows.push({ kind: "section", key: "uses-here", text: t("此步可用") });
     for (const use of state.uses)
         rows.push({ kind: "entry", key: `use-${use}`, title: useWords(use, t), tag: bound(use) || t("没有绑工具"), tone: "normal" });
     if (everywhere.length > 0)
-        rows.push({ kind: "entry", key: "use-everywhere", title: t("哪里都能用"), tag: everywhere.join(" · "), tone: "normal" });
+        rows.push({ kind: "entry", key: "use-everywhere", title: t("所有步骤可用"), tag: everywhere.join(" · "), tone: "normal" });
     if (state.uses.length === 0 && everywhere.length === 0)
         rows.push(text(`  ${t("没有")}`, columns, "dim"));
     const elsewhere = board.fences.filter((f) => !f.states.includes(state.id));
     if (elsewhere.length > 0 || denied.length > 0) {
-        rows.push({ kind: "section", key: "uses-not-here", text: t("这里不能用") });
+        rows.push({ kind: "section", key: "uses-not-here", text: t("此步不可用") });
         for (const f of elsewhere)
             rows.push({ kind: "entry", key: `fence-${f.use}`, title: useWords(f.use, t), tag: f.states.length > 0 ? t("只在{0}", f.states.map((id) => board.states.find((s) => s.id === id)?.title ?? id).join("、")) : t("哪一格都没有"), tone: "dim" });
         for (const d of denied)
             rows.push({ kind: "entry", key: `deny-${d}`, title: d, tag: t("词典里拒绝"), tone: "dim" });
     }
-    rows.push(text(t("没归类的工具哪里都照常能用。"), columns, "dim"));
+    rows.push(text(t("未分类的工具在所有步骤照常可用。"), columns, "dim"));
     // On the current state, what the person may tick: the variables only they set, read by its ways out.
     if (state.id === current && status !== null) {
         const ticks = [...new Set(status.next.flatMap((x) => x.reads))].filter((v) => status.sources[v] === "human");
         if (ticks.length > 0 && acting) {
-            rows.push({ kind: "section", key: "ticks", text: t("你来勾") });
+            rows.push({ kind: "section", key: "ticks", text: t("待你勾选") });
             rows.push(buttons(ticks.map((v) => {
                 const on = status.vars[v] === true;
                 return { key: `mark-${v}`, label: `${on ? "[x]" : "[ ]"} ${v}`, action: { op: "mark", variable: v, checked: !on } };
@@ -562,7 +562,7 @@ export function itemRows(o) {
             }
     };
     folded("done", t("已收尾"), done, o.doneOpen);
-    folded("dropped", t("放下"), dropped, o.droppedOpen === true);
+    folded("dropped", t("放弃"), dropped, o.droppedOpen === true);
     const backlog = board.backlog;
     if (backlog !== null) {
         const loose = backlog.items.filter((i) => i.target === "");
@@ -795,7 +795,7 @@ export function toolRows(o) {
             const menuOpen = classify && o.menu === k;
             rows.push({
                 kind: "tool", key: `tool-${k}`, name: keyWords(k),
-                use: own ? t("gemworks 自己的") : !classify ? "" : r?.for !== undefined ? `${useWords(r.for, t)}${r.default ? t("（首选）") : ""}` : r !== undefined && r.allow.includes("*") ? t("哪里都能用") : t("没归类"),
+                use: own ? t("gemworks 自己的") : !classify ? "" : r?.for !== undefined ? `${useWords(r.for, t)}${r.default ? t("（首选）") : ""}` : r !== undefined && r.allow.includes("*") ? t("所有步骤可用") : t("未分类"),
                 guess: guess !== undefined ? t("像{0}？", useWords(guess, t)) : "", count: n > 0 ? t("{0} 次", n) : "0", tone: n > 0 ? "normal" : "dim",
                 ...(own || !classify ? {} : { action: { op: "tool-menu", key: menuOpen ? null : k } }),
             });
@@ -809,17 +809,17 @@ export function toolRows(o) {
                     rows.push({ kind: "input", key: `new-use-${k}`, placeholder: t("{0} 的新用途", keyWords(k)), field: "new-use", target: k });
                 rows.push(buttons([
                     ...(r?.for !== undefined && !r.default ? [{ key: `prefer-${k}`, label: t("设为同类首选"), action: { op: "learn", lessons: [{ kind: "default", key: k, use: r.for }] } }] : []),
-                    ...(r !== undefined ? [{ key: `forget-${k}`, label: t("删掉这一行"), tone: "danger", action: { op: "learn", lessons: [{ kind: "forget", key: k }], confirm: { question: t("删掉 {0} 这一行？之后它按没归类的工具处理。", k), yes: t("删掉") } } }] : []),
+                    ...(r !== undefined ? [{ key: `forget-${k}`, label: t("删掉这一行"), tone: "danger", action: { op: "learn", lessons: [{ kind: "forget", key: k }], confirm: { question: t("删除 {0} 这一行？之后按未分类的工具处理。", k), yes: t("删除") } } }] : []),
                     { key: `close-${k}`, label: t("取消"), action: { op: "tool-menu", key: null } },
                 ]));
             }
         }
     }
     if (quiet.length > 0)
-        rows.push({ kind: "section", key: "group-quiet", text: quiet.join(" · ") }, text(t("这两天都没用过"), columns, "dim"));
+        rows.push({ kind: "section", key: "group-quiet", text: quiet.join(" · ") }, text(t("近两天未使用"), columns, "dim"));
     if (query !== "" && rows.length === 1 + o.suggestions.length)
         rows.push(text(t("没有对得上的工具"), columns, "dim"));
-    rows.push(text(classify ? t("次数是这两天真实用过的。没归类的工具在每个阶段都照常能用；点一行可以给它归类。") : t("次数是这两天真实用过的。"), columns, "dim"));
+    rows.push(text(classify ? t("次数为近两天的实际调用。未分类的工具在每个阶段都照常可用；点一行可以给它分类。") : t("次数为近两天的实际调用。"), columns, "dim"));
     return rows;
 }
 // ---- journal --------------------------------------------------------------------
@@ -830,7 +830,7 @@ export function entryDetail(e, board, t = ZH) {
     const out = [];
     const changed = e.changed ?? {};
     if (Object.keys(changed).length > 0)
-        out.push(t("凭什么：{0}", Object.entries(changed).map(([k, v]) => `${k}=${JSON.stringify(v)}`).join(" ")));
+        out.push(t("依据：{0}", Object.entries(changed).map(([k, v]) => `${k}=${JSON.stringify(v)}`).join(" ")));
     if (e.call !== undefined)
         out.push(t("哪次调用：{0}", e.call));
     if (e.tree !== undefined)
@@ -865,7 +865,7 @@ function valueWords(name, value, sources, t) {
 export function entryWords(e, board, sources, t = ZH) {
     const title = (id) => (id === undefined ? "" : board.states.find((s) => s.id === id)?.title ?? id);
     if (e.kind === "refused")
-        return { label: t("被拦"), text: e.key ?? e.tool, why: shortReason(e.reason), tone: "error" };
+        return { label: t("已拦截"), text: e.key ?? e.tool, why: shortReason(e.reason), tone: "error" };
     const changed = e.changed ?? {};
     const names = Object.keys(changed);
     switch (e.cause) {

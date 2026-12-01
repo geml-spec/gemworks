@@ -2290,7 +2290,7 @@ function drawRows($: EngineInterface, els: Els, rows: BoardRow[], columns: numbe
       out.push(drawStep($, els, r, inner, (x, n) => safeRow($, els, x, n)))
       continue
     }
-    // Practices under no step (所有时候的做法, after its heading): a block of their own, as a step's are in its block.
+    // Practices under no step (通用化做法, after its heading): a block of their own, as a step's are in its block.
     if (r.kind === 'practice') {
       const inner: BoardRow[] = [r]
       while (i + 1 < rows.length && ['practice', 'menu'].includes((rows[i + 1] as BoardRow).kind)) inner.push(rows[++i] as BoardRow)
@@ -2728,12 +2728,12 @@ async function dialogRows($: EngineInterface, t: T, dialog: Dialog, columns: num
       options: languages.map(([value, l]) => ({ value, label: l })),
       actions: Object.fromEntries(languages.map(([value]) => [value, { op: 'setting', key: 'language', value } as BoardAction])),
     }, text(t('状态带、看板、提醒的文字跟着换；流程自己的标题和说明保持作者写的语言。'), 'dim'))
-    rows.push(label('judge', t('状态带')), check('judge.enabled', s.judge.enabled, t('打字就能回答状态带上的问题'), t('用小模型把你打的字对上等你定的问题；有把握直接选，否则先问。')))
+    rows.push(label('judge', t('状态带')), check('judge.enabled', s.judge.enabled, t('可直接输入回答状态带上的问题'), t('用小模型把你输入的文字匹配到待你决定的问题；有把握直接选，否则先问。')))
     rows.push(label('learn', t('学习')), check('learn.enabled', s.learn.enabled, t('从你的纠正里提议做法和流程步骤'), t('每条提示词交给小模型归类，攒成纠正账本、提议流程步骤；关掉后不再读你的提示词。')))
-    rows.push(label('critique', t('后台会审')), check('critique.enabled', s.critique.enabled, t('工作项做完后在后台请几个视角挑刺'), t('每个项目每天最多花 100 万 token；关掉后走到会审这一步的工作项记为没审。')))
+    rows.push(label('critique', t('后台评论')), check('critique.enabled', s.critique.enabled, t('工作项完成后，在后台请多个视角找问题'), t('每个项目每天最多花 100 万 token；关闭后，到达评论这一步的工作项记为未评论。')))
     if (terminal) {
       rows.push(label('notify', t('桌面提醒')),
-        check('notify.inbox', s.notify.inbox, t('有问题等你定')),
+        check('notify.inbox', s.notify.inbox, t('待你决定的问题')),
         check('notify.confirm', s.notify.confirm, t('工作项到了要你确认的一步')),
         check('notify.refusal', s.notify.refusal, t('被规定拦下'), t('同一原因 3 分钟内只提一次')))
       if (shell?.status !== null && shell?.status !== undefined) rows.push(label('strict', t('固化流程')), check('notify.stage', s.notify.stage, t('阶段变更时提醒')))
@@ -2756,7 +2756,7 @@ async function dialogRows($: EngineInterface, t: T, dialog: Dialog, columns: num
     let notes: string[] = []
     try { notes = releaseNotesOf(String(await $.fs.read(`${$.plugin.root}/CHANGELOG.md`)), version) } catch { /* no CHANGELOG beside the plugin */ }
     if (notes.length > 0) {
-      rows.push(label('notes', t('这一版有什么')))
+      rows.push(label('notes', t('本版更新内容')))
       for (const line of notes) rows.push(text(`· ${line}`))
     }
     rows.push({ kind: 'linkrow', key: 'link-changelog', items: [{ href: LINKS.changelog, label: t('完整 CHANGELOG') }] }, { kind: 'rule', key: 'rule-upgrade' })
@@ -2786,18 +2786,18 @@ async function dialogRows($: EngineInterface, t: T, dialog: Dialog, columns: num
     const flowTitle = flowChoices.find((f) => f.name === flowName)?.title ?? ''
     const flowPractices = (practices?.list ?? []).filter((p) => p.flow === flowName && p.deleted !== true && p.layer !== 'personal').length
     const whats: [ShareWhat, string, string][] = [
-      ['status', t('现在在哪'), t('进度、待办、最近产物')],
+      ['status', t('当前位置'), t('进度、待办、最近产物')],
       ...(flowName !== undefined ? [['flow', t('一条流程'), flowName === STRICT_FLOW ? t('{0} · 状态机和它用的工具，给别的项目用', flowTitle) : t('{0} · 含 {1} 条做法，给别的项目或同事用', flowTitle, flowPractices)] as [ShareWhat, string, string]] : []),
       ['session', t('本会话'), t('提示词和那一轮做了什么；工具调用的输出不带')],
       ...(strict ? [['journal', t('这个工作项的记录'), t('每次阶段变更、凭据、产物、被拦，带哈希链，对方能校验')] as [ShareWhat, string, string]] : []),
     ]
     const choice = whats.some(([w]) => w === kept.what) ? kept : { ...kept, what: 'status' as ShareWhat }
-    rows.push(label('what', t('分享什么')))
+    rows.push(label('what', t('分享内容')))
     for (const [what, words, note] of whats) {
       rows.push({ kind: 'radio', key: `what-${what}`, label: words, note, on: choice.what === what, action: { op: 'share-pick', what } })
       if (what === 'flow' && choice.what === 'flow' && flowChoices.length > 1) rows.push({ kind: 'buttons', items: flowChoices.map((f): Pressable => ({ key: `flow-${f.name}`, label: f.title, ...(f.name === flowName ? { primary: true } : {}), action: { op: 'share-pick', flow: f.name } })) })
     }
-    rows.push(label('how', t('怎么给')), { kind: 'buttons', items: ([['copy', terminal ? t('复制文字') : t('显示文字')], ['file', t('存成文件')], ['pr', t('PR 评论')]] as const).map(([how, words]): Pressable => ({ key: `how-${how}`, label: words, ...(choice.how === how ? { primary: true } : {}), action: { op: 'share-pick', how } })) })
+    rows.push(label('how', t('分享方式')), { kind: 'buttons', items: ([['copy', terminal ? t('复制文字') : t('显示文字')], ['file', t('存成文件')], ['pr', t('PR 评论')]] as const).map(([how, words]): Pressable => ({ key: `how-${how}`, label: words, ...(choice.how === how ? { primary: true } : {}), action: { op: 'share-pick', how } })) })
     if (choice.what === 'status') rows.push({ kind: 'panel', key: 'preview', lines: status.split('\n').filter((line) => line !== '').map((line) => ({ text: line, tone: 'normal' as Tone })) })
     rows.push({ kind: 'check', key: 'strip', label: t('去掉命令行里的绝对路径'), on: choice.strip, action: { op: 'share-pick', strip: !choice.strip } })
     rows.push({ kind: 'buttons', end: true, items: [
@@ -3427,7 +3427,7 @@ export const register: Register = (on) => {
         inbox, timeline: board?.timeline ?? [], now: await nowIso($), t,
       })
       // Nothing waits on the person: the band names the work item this session was on last (coach.ts), not the stage the workflow holds.
-      if (view.verb === t('我在做')) {
+      if (view.verb === t('进行中')) {
         const session = await $.session.id().catch(() => '')
         const own = (((await read($, projectSessionsAtom)) as unknown as SessionSummary[] | null) ?? []).find((x) => x.id === session)
         const line = coachBand(await workItems($), await coachFlowsKept($), session, t, own?.turns.at(-1)?.at, await goneOnKept($), await doingKept($))
@@ -3447,7 +3447,7 @@ export const register: Register = (on) => {
     }
     // What needs the person now (attention.ts): the reply's asks and the steps only they can take lead, after a broken
     // bridge and a fresh judgement; the workflow's own waiting items and a pause come next; a line of steps still owed
-    // stands in for "我在做" only when nothing else does.
+    // stands in for "进行中" only when nothing else does.
     let attentionPresses: Pressable[] | null = null
     let question: string | undefined
     const judgedFresh = judged !== null && Date.parse(await nowIso($)) - Date.parse(judged.at) < JUDGEMENT_MS

@@ -10,7 +10,7 @@ profile = "geml-statechart/v1"
     "kind":    { "title": "定类型", "description": "读者是谁；教程、操作指南、参考、讲解选定一种", "judge": "model", "prevents": "几种写法混在一篇，谁读都不顺" },
     "write":   { "title": "写", "description": "按那一种的写法写", "judge": "model", "prevents": "教程里大段讲原理，读者跟不下去" },
     "tryout":  { "title": "照着做一遍", "description": "按文档从头做一遍，每一步都走得通", "judge": "model", "prevents": "文档里的步骤，写的人自己都没跑过" },
-    "critique": { "title": "会审", "description": "各视角挑过刺，每条你都挑过", "judge": "fact", "background": true, "prevents": "写的人自己审自己，毛病看不出来" },
+    "critique": { "title": "评论", "description": "各视角挑过刺，每条你都挑过", "judge": "fact", "background": true, "since": "2026-11-29", "prevents": "写的人自己审自己，毛病看不出来" },
     "confirm": { "title": "你确认", "description": "你读过说行", "judge": "you", "prevents": "没人读过就发出去了", "answers": ["行", "要改"] },
     "done":    { "title": "完成", "final": true }
   },

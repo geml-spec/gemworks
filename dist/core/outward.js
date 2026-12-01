@@ -87,9 +87,9 @@ export function outwardCommand(argv) {
         case "podman":
             return a === "push" ? { pattern: `${program} push`, what: "推镜像" } : a === "image" && b === "push" ? { pattern: `${program} image push`, what: "推镜像" } : undefined;
         case "curl":
-            return valued(["-X", "--request"], WRITE_METHOD) || any(/^(?:-[dFT]|--data\S*|--form\S*|--upload-file|--json)(?:=|$)/) || any(/^-[dFT]\S/) ? { pattern: "curl", what: "往外发数据" } : undefined;
+            return valued(["-X", "--request"], WRITE_METHOD) || any(/^(?:-[dFT]|--data\S*|--form\S*|--upload-file|--json)(?:=|$)/) || any(/^-[dFT]\S/) ? { pattern: "curl", what: "向外发送数据" } : undefined;
         case "wget":
-            return any(/^--(?:post|body)-(?:data|file)(?:=|$)/) || valued(["--method"], WRITE_METHOD) ? { pattern: "wget", what: "往外发数据" } : undefined;
+            return any(/^--(?:post|body)-(?:data|file)(?:=|$)/) || valued(["--method"], WRITE_METHOD) ? { pattern: "wget", what: "向外发送数据" } : undefined;
         case "vercel":
             return args.length === 0 || a === "deploy" || a === "promote" || any(/^--prod$/) ? { pattern: "vercel", what: "部署" } : undefined;
         case "netlify":
@@ -165,9 +165,9 @@ export function isOutwardKey(key) {
     return outwardCommand(words) !== undefined;
 }
 /** The answers, as the question offers them (translated where they are shown). */
-export const ALLOW_ONCE = "这次放行";
-export const ALLOW_ALWAYS = "以后都放行";
-export const HOLD = "不放行";
+export const ALLOW_ONCE = "本次放行";
+export const ALLOW_ALWAYS = "始终放行";
+export const HOLD = "拒绝";
 /** The question put to the person before a call with outward actions runs: what they are, the call as it stands, and the three answers. */
 export function outwardQuestion(found, shown, t) {
     const kinds = [...new Set(found.map((o) => o.what))].map((k) => t(k)).join(t("、"));

@@ -1,5 +1,5 @@
 /** What kind of outward action a call is, in the words the question says it (translated where it is shown). */
-export type OutwardKind = "推到远端" | "GitHub 写操作" | "发包" | "推镜像" | "部署" | "往外发数据" | "远程登录" | "传到远端" | "MCP 写操作";
+export type OutwardKind = "推到远端" | "GitHub 写操作" | "发包" | "推镜像" | "部署" | "向外发送数据" | "远程登录" | "传到远端" | "MCP 写操作";
 /**
  * An outward action a call makes: the dictionary key 以后都放行 writes (`key`), the keys a row written by hand may
  * match as well (`keys`, the first the action's own), and what kind it is.
@@ -26,9 +26,9 @@ export declare function allowedOutward(allowed: readonly string[], o: Outward): 
 /** Whether a dictionary key is one 以后都放行 writes, or a hand-written one for an outward action: what the tools tab lists as let through. */
 export declare function isOutwardKey(key: string): boolean;
 /** The answers, as the question offers them (translated where they are shown). */
-export declare const ALLOW_ONCE = "\u8FD9\u6B21\u653E\u884C";
-export declare const ALLOW_ALWAYS = "\u4EE5\u540E\u90FD\u653E\u884C";
-export declare const HOLD = "\u4E0D\u653E\u884C";
+export declare const ALLOW_ONCE = "\u672C\u6B21\u653E\u884C";
+export declare const ALLOW_ALWAYS = "\u59CB\u7EC8\u653E\u884C";
+export declare const HOLD = "\u62D2\u7EDD";
 /** The translation of the words a question uses: the host's own. */
 export type Words = (key: string, ...args: readonly (string | number)[]) => string;
 /** The question put to the person before a call with outward actions runs: what they are, the call as it stands, and the three answers. */

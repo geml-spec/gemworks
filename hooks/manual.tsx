@@ -93,7 +93,7 @@ export function drawPractice($: EngineInterface, els: Els, row: Row<'practice'>,
 }
 
 /**
- * Practices that stand under no step (所有时候的做法) as a block of their own, drawn as a step's practices are: a bar
+ * Practices that stand under no step (通用化做法) as a block of their own, drawn as a step's practices are: a bar
  * down its left edge where the surface draws pictures, the same inset, each practice and its menu inside.
  */
 export function drawPracticeBlock($: EngineInterface, els: Els, key: string, inner: readonly BoardRow[], draw: (r: BoardRow, n: number) => unknown): unknown {

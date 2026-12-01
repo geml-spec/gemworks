@@ -157,7 +157,7 @@ export function newFlow(p) {
 export function flowText(flow) {
     const states = Object.fromEntries(flow.states.map((s) => [s.id, s.final
             ? { title: s.title, final: true }
-            : { title: s.title, description: s.need, judge: s.judge, ...(s.prevents !== "" ? { prevents: s.prevents } : {}), ...(s.answers !== null ? { answers: s.answers } : {}), ...(s.expires === true ? { expires: true } : {}) }]));
+            : { title: s.title, description: s.need, judge: s.judge, ...(s.prevents !== "" ? { prevents: s.prevents } : {}), ...(s.answers !== null ? { answers: s.answers } : {}), ...(s.expires === true ? { expires: true } : {}), ...(s.background === true ? { background: true } : {}), ...(s.since !== undefined ? { since: s.since } : {}) }]));
     const transitions = flow.edges.map((e) => ({ from: e.from, to: e.to, ...(e.label !== "" ? { guard: e.label } : {}) }));
     const initial = flow.states.find((s) => !s.final)?.id ?? flow.states[0]?.id ?? "done";
     const json = JSON.stringify({ initial, states, transitions }, null, 2);

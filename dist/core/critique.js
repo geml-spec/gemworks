@@ -1,4 +1,5 @@
 import { progressOf } from "./progress.js";
+import { backgroundOwed } from "./work.js";
 export const SIZES = ["small", "medium", "large"];
 export const SEVERITIES = ["must", "should", "taste"];
 /** The step of a flow the critique is: its background step, if it has one. */
@@ -26,7 +27,7 @@ export function critiqueDue(item, flow, handedBack) {
     if (item.met.some((m) => m.step === step.id))
         return false;
     const before = flow.states.slice(0, flow.states.indexOf(step)).filter((s) => !s.final && s.background !== true).at(-1);
-    return before !== undefined && item.met.some((m) => m.step === before.id);
+    return before !== undefined && item.met.some((m) => m.step === before.id) && backgroundOwed(item, flow, step);
 }
 const SEES = { work: "sees only the finished work, as its reader would", source: "may also read the sources, to check the work against them" };
 /** How a critique subagent's description begins, so gemworks can tell which item's critique its run belongs to. */

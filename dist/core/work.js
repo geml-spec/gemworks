@@ -11,6 +11,18 @@ import { progressOf } from "./progress.js";
 import { saidByPerson } from "./session-log.js";
 /** The light flows, by file name: the bundled `coach/<name>.geml`, or the project's own `.geml/coach/<name>.geml`. */
 export const COACH_FLOWS = ["design", "feature", "bugfix", "optimize", "incident", "review", "research", "refactor", "docs", "analysis"];
+/**
+ * Whether the item owes a background step (the critique). A step the flow gained on a day (`since`, YYYY-MM-DD) is owed
+ * only by an item that met the step before it on that day or later: one already past it is not critiqued, and its sheet
+ * and the flow tab count no gap for it. An item not yet there owes it.
+ */
+export function backgroundOwed(item, flow, step) {
+    if (step.since === undefined)
+        return true;
+    const before = flow.states.slice(0, flow.states.indexOf(step)).filter((s) => !s.final && s.background !== true).at(-1);
+    const m = before !== undefined ? item.met.find((x) => x.step === before.id) : undefined;
+    return m === undefined || m.at >= step.since;
+}
 const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 const str = (v) => (typeof v === "string" ? v : "");
 const JUDGES = ["fact", "you", "model"];
@@ -42,7 +54,8 @@ export function readCoachFlow(name, text, reference) {
         const judge = JUDGES.find((j) => j === s["judge"]) ?? ref?.judge ?? "model";
         const expires = s["expires"] === true || (s["expires"] === undefined && ref?.expires === true);
         const background = s["background"] === true || (s["background"] === undefined && ref?.background === true);
-        return [{ id, title: str(s["title"]) || id, need: str(s["description"]), final: s["final"] === true, judge, prevents: str(s["prevents"]) || ref?.prevents || "", answers: pair(s["answers"]) ?? ref?.answers ?? null, ...(expires ? { expires: true } : {}), ...(background ? { background: true } : {}) }];
+        const since = /^\d{4}-\d{2}-\d{2}$/.test(str(s["since"])) ? str(s["since"]) : s["since"] === undefined ? ref?.since : undefined;
+        return [{ id, title: str(s["title"]) || id, need: str(s["description"]), final: s["final"] === true, judge, prevents: str(s["prevents"]) || ref?.prevents || "", answers: pair(s["answers"]) ?? ref?.answers ?? null, ...(expires ? { expires: true } : {}), ...(background ? { background: true } : {}), ...(background && since !== undefined ? { since } : {}) }];
     });
     if (states.length === 0)
         return undefined;
@@ -131,7 +144,7 @@ export const WORK_TOOL = {
                         met: { type: "array", items: { type: "string" }, description: "Every step whose leave requirement is met now, by the id or title the flow lists; a way back is the same list with the later steps left out. Leave it out on an update to keep what was met." },
                         said: { type: "string", description: "The person's own words, this turn, that meet a step they judge (marked you), e.g. 「好了」. Needed when met newly names such a step; without their words leave the step for their press." },
                         evidence: { type: "string", description: "What proves a step marked (fact) that met newly names: the check as it ran — the command in backticks and its result (`npm test` exit 0), the CI run, the numbers measured. It goes on the item's sign-off sheet beside the run gemworks saw." },
-                        next: { type: "string", description: "What you will do next for it: one short sentence in the person's language, as it would follow 「接下来我去」." },
+                        next: { type: "string", description: "What you will do next for it: one short sentence in the person's language, as it would follow 「下一步：」 on the board." },
                         needs: { type: "string", description: "What it still needs to leave the step it stands at: one short phrase, in the person's language." },
                         goal: { type: "string", description: "What it should be at the end: one short sentence, in the person's language." },
                         status: { type: "string", enum: ["open", "done", "dropped"], description: "done once the person said it is; dropped when given up. Default open." },

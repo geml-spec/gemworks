@@ -92,7 +92,7 @@ export function inboxItems(o) {
             }
             actions.push({ key: `journal-${what}`, label: t("看会话"), action: { op: "tab", tab: "sessions" } });
             items.push({
-                kind: "stuck", key: `stuck-${what}`, verb: t("被拦"), title: what,
+                kind: "stuck", key: `stuck-${what}`, verb: t("已拦截"), title: what,
                 // Within a minute there is no span worth naming: they came one after another.
                 detail: [g.reason, Number.isFinite(span) && span < 60_000 ? t("连续 {0} 次", recent.length) : t("{0}内 {1} 次", Number.isFinite(span) ? waitedText(first, o.now, t).replace(/^.*?(\d)/, "$1") : "", recent.length)],
                 since: first, actions,

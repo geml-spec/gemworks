@@ -16,6 +16,7 @@ export interface CoachState {
     answers: readonly [string, string] | null;
     expires?: boolean;
     background?: boolean;
+    since?: string;
 }
 /** A way between states; `back` when it does not go on to the next state in order (a way back, drawn dashed). */
 export interface CoachEdge {
@@ -68,6 +69,12 @@ export interface WorkItem {
     finding?: string;
     unreviewed?: true;
 }
+/**
+ * Whether the item owes a background step (the critique). A step the flow gained on a day (`since`, YYYY-MM-DD) is owed
+ * only by an item that met the step before it on that day or later: one already past it is not critiqued, and its sheet
+ * and the flow tab count no gap for it. An item not yet there owes it.
+ */
+export declare function backgroundOwed(item: Pick<WorkItem, "met">, flow: Pick<CoachFlow, "states">, step: CoachState): boolean;
 /** Where the board looks when a work item's arrow is pressed: its flow first, the item marked. */
 export interface CoachFocus {
     flow: string;
@@ -129,7 +136,7 @@ export declare const WORK_TOOL: {
                         };
                         readonly next: {
                             readonly type: "string";
-                            readonly description: "What you will do next for it: one short sentence in the person's language, as it would follow 「接下来我去」.";
+                            readonly description: "What you will do next for it: one short sentence in the person's language, as it would follow 「下一步：」 on the board.";
                         };
                         readonly needs: {
                             readonly type: "string";

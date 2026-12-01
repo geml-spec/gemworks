@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.4.16] — 2026-12-01
+
+- **The critique runs on three more flows.** A feature is critiqued after
+  verify, before you confirm it, for intent and security, and for interaction
+  when it has screenshots. A design is critiqued after the mockup, before you
+  approve it, for intent, interaction and visuals, and accessibility. A research
+  item is critiqued after the probe, before you decide, for holes in the
+  argument and for how reliable its sources are. As on docs, the critique runs
+  in the background, is sized and capped, and holds nothing.
+
+- **A step added to a flow is not owed by work done before it.** A step can
+  carry the date it joined its flow. An item that passed the step before it
+  earlier than that date is not critiqued, and it is not counted as a gap: its
+  sign-off sheet says the step joined the flow after it passed, and the verdict
+  counts only the steps it owed.
+
+- **The critique is named 评论**, wherever the board shows it, and so is the
+  setting that switches it off, 后台评论.
+
+- **The board's words are plainer.** Colloquial and first-person labels became
+  the wording products commonly use: 等你定 is 待你决定, 我在做 is 进行中,
+  接下来我去 is 下一步, and the triage buttons are 采纳 / 不采纳 / 以后 / 已改.
+  The flow tab's 所有时候的做法 is now 通用化做法 and is open by default. Some
+  English labels changed with them: Under way, Pending, Deny.
+
 ## [0.4.14] — 2026-11-30
 
 - **Expert critique on the docs flow.** After 照着做一遍, a docs work item is
