@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parse } from "@geml/geml";
-import { answerGist, logExport, promptGroups, promptLine, promptTail, sessionExport } from "../../dist/shell/sessions.js";
+import { answerGist, logExport, promptGroups, promptLine, promptTail, sessionExport, withLogged } from "../../dist/shell/sessions.js";
 import { wordsFor } from "../../dist/shell/text.js";
 
 const t = wordsFor("zh");
@@ -63,4 +63,35 @@ test("a session's record as a document: GEML with a prompt and an answer block p
   assert.deepEqual(doc.diagnostics, []);
   assert.deepEqual(doc.ids, ["session", "prompt-1", "answer-1", "prompt-2"]);
   assert.match(geml, /^==== text \{#prompt-1\}\nruntime 的 PR 能合吗\n===\n第二行\n====$/m);
+});
+
+test("a session's prompts the store let go come back from its record: the person's, at their times, with what each turn did; none twice", () => {
+  const log = {
+    id: "s", host: "claude-code", started: "2026-11-20T01:00:00.000Z", last: "2026-12-02T03:29:30.785Z", decisions: [], files: [], commits: [],
+    turns: [
+      { turn: 1, at: "2026-11-20T01:00:00.000Z", prompt: "先把限流补上", answer: "补好了。测试也过了。", decisions: [] },
+      { turn: 2, at: "2026-11-20T02:00:00.000Z", prompt: "另一个会话的报告", kind: "peer", decisions: [] },
+      { turn: 3, at: "2026-11-21T01:00:00.000Z", prompt: "从对话记录补录的那句", uuid: "row-3", backfilled: true, decisions: [] },
+      { turn: 4, at: "2026-11-22T01:00:00.000Z", prompt: "x".repeat(2500), decisions: [] },
+      { turn: 5, at: "2026-12-02T03:29:30.785Z", prompt: "为什么本会话还没有提示词", decisions: [] },
+    ],
+  };
+  // The store's own: the long one cut to 2,000 characters, and the current one seconds off the log's time.
+  const held = [
+    { id: "p1-a", at: "2026-11-22T01:00:00.500Z", text: "x".repeat(2000), tools: 2, refusals: 0, entered: [], signals: [] },
+    { id: "p2-b", at: "2026-12-02T03:29:32.262Z", text: "为什么本会话还没有提示词", tools: 5, refusals: 0, entered: [], signals: [] },
+  ];
+  const merged = withLogged(held, log);
+  assert.deepEqual(merged.map((p) => [p.id, p.did ?? null, p.backfilled ?? null]), [
+    [`l1-${Date.parse("2026-11-20T01:00:00.000Z").toString(36)}`, "补好了。", null],
+    [`l3-${Date.parse("2026-11-21T01:00:00.000Z").toString(36)}`, null, true],
+    ["p1-a", null, null],
+    ["p2-b", null, null],
+  ], "the peer's report stays out; the held ones are not doubled and keep what they counted");
+  assert.equal(merged[1].uuid, "row-3", "a row id comes back with its prompt");
+  assert.equal(merged[3].tools, 5);
+  assert.deepEqual(withLogged(merged, log).map((p) => p.id), merged.map((p) => p.id), "put back once: a second pass adds nothing");
+  assert.deepEqual(withLogged(held, undefined), held, "no record: the held ones");
+  // The same words a day apart are two prompts.
+  assert.equal(withLogged([{ ...held[1], at: "2026-12-01T03:29:32.262Z" }], log).length, 5);
 });

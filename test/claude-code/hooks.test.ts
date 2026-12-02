@@ -346,6 +346,7 @@ function world(on: On) {
   on('ui.copy', ($, e) => { w.copied.push(e.text); return { value: { isCopied: true } } })
   on('store.get', ($, e) => ({ value: w.store.get(e.key) }))
   on('store.set', ($, e) => { w.store.set(e.key, e.value); return { value: undefined } })
+  on('store.delete', ($, e) => { w.store.delete(e.key); return { value: undefined } })
   on('env.get', ($, e) => ({ value: e.name === 'LANG' ? 'zh_CN.UTF-8' : e.name === 'HOME' ? HOME : undefined }))
   on('session.id', () => ({ value: 'sess-1234567890' }))
   on('http.fetch', () => ({ deny: 'offline' }))
@@ -1995,6 +1996,38 @@ test('the project record: a prompt opens a turn in this session\'s log, the mode
     ['decision', 1, '每会话一个文件', 'model'], ['decision', 1, '会话按项目组织', 'person'], ['decision', 1, '编出来的决定', 'model'],
     ['answer', 1, '好了，按项目记。', null],
   ])
+})
+
+test('a session resumed after the store let its prompts go (it keeps ten sessions\' only) gets them back from its record', async ($, on) => {
+  const w = world(on)
+  w.sessionsDir = LOGS
+  const others = Array.from({ length: 10 }, (_, i) => `other-${i}`)
+  w.store.set('prompts:sessions', others)
+  for (const o of others) w.store.set(`prompts:${o}`, [{ id: 'p1', at: '2026-11-30T04:00:00.000Z', text: `${o} 的话`, tools: 0, refusals: 0, entered: [], signals: [] }])
+  w.files.set(OWN_LOG, [
+    '=== data {#events format=jsonl}',
+    JSON.stringify({ t: 'session', id: 'sess-1234567890', host: 'claude-code', at: '2026-11-20T01:00:00.000Z' }),
+    JSON.stringify({ t: 'prompt', turn: 1, at: '2026-11-20T01:00:00.000Z', text: '六天前的那句' }),
+    JSON.stringify({ t: 'answer', turn: 1, at: '2026-11-20T01:05:00.000Z', text: '改好了。' }),
+    JSON.stringify({ t: 'prompt', turn: 2, at: '2026-11-20T02:00:00.000Z', text: '另一个会话的报告', kind: 'peer' }),
+    '===', '',
+  ].join('\n'))
+  on('prompt.submit', ($, e) => ({ text: e.text }))
+  const clock = await start($, on)
+  await clock.settle()
+  await $.command.run({ command: 'gemworks', args: 'board sessions', origin: COMPOSER, presentation: PRESENTATION })
+  const pane = await $.ui.mount({ plugin: 'gemworks', surface: 'desktop', component: 'Pane', requestId: 'gemworks-board', props: PANE })
+  const back = `l1-${Date.parse('2026-11-20T01:00:00.000Z').toString(36)}`
+  expect(await pane.find({ type: 'Button', key: `open-prompt-${back}` }), 'the prompt is back on the tab').toBeDefined()
+  expect(JSON.stringify(await pane.drawn()), 'with what its turn did').toContain('改好了。')
+  expect(JSON.stringify(await pane.drawn()), 'another session\'s report is not the person\'s').not.toContain('另一个会话的报告')
+  await pane.unmount()
+  await clock.advance(1)
+  expect((w.store.get('prompts:sess-1234567890') as { text: string }[] | undefined)?.map((p) => p.text), 'kept in the store again').toEqual(['六天前的那句'])
+  const order = w.store.get('prompts:sessions') as string[]
+  expect(order.length, 'ten sessions kept').toBe(10)
+  expect(order[order.length - 1]).toBe('sess-1234567890')
+  expect(w.store.get('prompts:other-0'), 'the oldest let go').toBeUndefined()
 })
 
 /** The same flow with who judges each step, as the shipped flows say it (a test world has no plugin files to inherit from). */

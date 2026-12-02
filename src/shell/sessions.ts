@@ -2,7 +2,7 @@
 // the stage it was sent in, with what followed it; and their export. Pure and
 // Node-free: the hooks module records a prompt at `prompt.submit` and counts
 // what each turn did.
-import type { SessionSummary } from "../core/session-log.js";
+import { SAME_PROMPT_MS, type SessionSummary, type SessionTurn } from "../core/session-log.js";
 import { promptShown } from "../core/transcript.js";
 import type { T } from "./text.js";
 import { cellWidth, truncate } from "./band.js";
@@ -63,6 +63,34 @@ export function answerGist(answer: string): string | undefined {
     return sentence.length > GIST_CHARS ? `${sentence.slice(0, GIST_CHARS - 1)}…` : sentence;
   }
   return undefined;
+}
+
+/** The first words that say a held prompt and a logged one are the same: the store keeps a prompt's first 2,000 characters only. */
+const opening = (text: string): string => text.slice(0, 80).trim();
+
+/**
+ * The sessions tab's prompts with the ones the session's record holds put
+ * back: the store keeps the last few sessions' prompts only, so a session
+ * resumed after many others ran comes back with none. Every prompt of the
+ * person's in the log that no held prompt matches (by its row id, or by the
+ * same words within SAME_PROMPT_MS) goes in at its time, with its answer's
+ * first sentence; another session's report and a scheduled task's prompt are
+ * not the person's and stay out. The held ones stay as they are.
+ */
+export function withLogged(held: readonly PromptRecord[], log: SessionSummary | undefined): PromptRecord[] {
+  if (log === undefined) return [...held];
+  const same = (p: PromptRecord, turn: SessionTurn): boolean =>
+    (p.uuid !== undefined && p.uuid === turn.uuid) || (Math.abs(Date.parse(p.at) - Date.parse(turn.at)) < SAME_PROMPT_MS && opening(p.text) === opening(turn.prompt));
+  const lost = log.turns.filter((turn) => turn.prompt.trim() !== "" && turn.kind === undefined && !held.some((p) => same(p, turn)));
+  if (lost.length === 0) return [...held];
+  const back = lost.map((turn): PromptRecord => {
+    const did = turn.answer !== undefined ? answerGist(turn.answer) : undefined;
+    return {
+      id: `l${turn.turn}-${Date.parse(turn.at).toString(36)}`, at: turn.at, text: turn.prompt, ...(turn.uuid !== undefined ? { uuid: turn.uuid } : {}),
+      ...(did !== undefined ? { did } : {}), tools: 0, refusals: 0, entered: [], signals: [], ...(turn.backfilled === true ? { backfilled: true } : {}),
+    };
+  });
+  return [...back, ...held].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 }
 
 /** Consecutive prompts under one stage make a group, from the first's time to the last's. */

@@ -72,7 +72,7 @@ import type { InboxItem } from '../dist/shell/inbox.js'
 import { BRIDGE_TIMEOUT_MS, decodeResponse, encodeRequest, SLOW_TIMEOUT_MS, unreadableText } from '../dist/shell/protocol.js'
 import type { BoardData, BridgeOp, BridgeRequest, BridgeResponse, CorrectionsView, ShellStatus, TodoCount } from '../dist/shell/protocol.js'
 import { bashExitCode, bridgeInput, contextOf, hasGitOperation, nodeMajor, toolArgs, touchedPath, writtenPath } from '../dist/shell/readers.js'
-import { answerGist, logExport, promptLine, sessionExport } from '../dist/shell/sessions.js'
+import { answerGist, logExport, promptLine, sessionExport, withLogged } from '../dist/shell/sessions.js'
 import type { PromptRecord } from '../dist/shell/sessions.js'
 import type { TurnMoved } from '../dist/shell/board.js'
 import { MADE_VIEW, type MadeView } from '../dist/shell/made.js'
@@ -1451,7 +1451,7 @@ async function startBridge($: EngineInterface): Promise<void> {
   if (dir !== undefined && dir !== (await read($, sessionsDirAtom))) await update($, sessionsDirAtom, () => dir)
   if (res.ok && res.practices !== undefined) await update($, practicesAtom, () => res.practices as unknown as GemworksJson)
   // The coach's flows, read once the project's home is known (its own flows sit beside its sessions).
-  $.clock.after(0, () => { void coachFlows($).catch(() => undefined); void loadGrowth($).catch(() => undefined) })
+  $.clock.after(0, () => { void coachFlows($).catch(() => undefined); void loadGrowth($).catch(() => undefined); void restoreFromLog($) })
   // git and gh can take seconds: catch up outside the start the first prompt waits on, and read the board the inbox is built from.
   $.clock.after(0, () => {
     void bridge($, { op: 'refresh' }, SLOW_TIMEOUT_MS).then(() => loadBoard($))
@@ -1729,18 +1729,24 @@ async function loadStored($: EngineInterface): Promise<void> {
   await update($, dismissedAtom, () => dismissed as unknown as GemworksJson)
 }
 
-/** How many sessions' prompts the store keeps, and how much of each prompt's text. */
-const PROMPT_SESSIONS_KEPT = 8
+/** How many sessions' prompts the store keeps (every project's together), and how much of each prompt's text. */
+const PROMPT_SESSIONS_KEPT = 10
 const PROMPT_TEXT_KEPT = 2000
 
-/** This session's prompts into the store (under its id), the oldest sessions' let go; a store that refuses leaves the session's own. */
+/** This session's prompts into the store (under its id), the oldest sessions' let go; a store that refuses leaves the session's own. A session with none takes no place. */
 async function storePrompts($: EngineInterface): Promise<void> {
   try {
     const id = await $.session.id()
     const prompts = (await readPrompts($)).map((p) => (p.text.length > PROMPT_TEXT_KEPT ? { ...p, text: p.text.slice(0, PROMPT_TEXT_KEPT) } : p))
-    await $.store.set(`prompts:${id}`, prompts)
     const was = await $.store.get('prompts:sessions')
-    const order = [...(Array.isArray(was) ? (was as string[]).filter((x) => x !== id) : []), id]
+    const others = Array.isArray(was) ? (was as string[]).filter((x) => x !== id) : []
+    if (prompts.length === 0) {
+      await $.store.delete(`prompts:${id}`)
+      if (Array.isArray(was) && was.length !== others.length) await $.store.set('prompts:sessions', others)
+      return
+    }
+    await $.store.set(`prompts:${id}`, prompts)
+    const order = [...others, id]
     for (const old of order.slice(0, -PROMPT_SESSIONS_KEPT)) await $.store.delete(`prompts:${old}`)
     await $.store.set('prompts:sessions', order.slice(-PROMPT_SESSIONS_KEPT))
   } catch { /* the session's own state still holds them */ }
@@ -1753,6 +1759,20 @@ async function restorePrompts($: EngineInterface): Promise<void> {
     const kept = await $.store.get(`prompts:${await $.session.id()}`)
     if (Array.isArray(kept) && kept.length > 0) await update($, promptsAtom, () => kept as unknown as GemworksJson)
   } catch { /* none kept */ }
+}
+
+/** Once the project's record is known: the prompts the store let go (it keeps the last few sessions' only) back from this session's log. */
+async function restoreFromLog($: EngineInterface): Promise<void> {
+  const dir = await read($, sessionsDirAtom)
+  if (dir === null) return
+  try {
+    const log = summarize(parseLog(await ownLogText($, dir, await $.session.id())))
+    const was = await readPrompts($)
+    if (withLogged(was, log).length === was.length) return
+    await update($, promptsAtom, (w) => withLogged(((w as unknown) as PromptRecord[] | null) ?? [], log).slice(-PROMPTS_KEPT) as unknown as GemworksJson)
+    $.clock.after(0, () => { void storePrompts($) })
+    trace($, `prompts: back from the record, ${(await readPrompts($)).length - was.length}`)
+  } catch { /* the tab shows what it holds */ }
 }
 
 /** One call noted in this session's book; a failure to count never stands in the call's way. */
