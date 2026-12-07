@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parse } from "@geml/geml";
-import { answerGist, logExport, promptGroups, promptLine, promptTail, sessionExport, withLogged } from "../../dist/shell/sessions.js";
+import { answerGist, logExport, promptLine, promptTail, sessionExportOf, withLogged, withRowIds } from "../../dist/shell/sessions.js";
 import { wordsFor } from "../../dist/shell/text.js";
 
 const t = wordsFor("zh");
@@ -12,12 +12,7 @@ const P = [
   { id: "p4", at: "2026-10-12T14:30:00Z", text: "", tools: 0, refusals: 3, entered: [], signals: [] },
 ];
 
-test("prompts group by the stage they were sent in; a line is the first non-empty line, cut to the width", () => {
-  assert.deepEqual(promptGroups(P).map((g) => [g.state, g.from, g.to, g.prompts.map((p) => p.id)]), [
-    ["build", "2026-10-12T13:40:00Z", "2026-10-12T14:08:00Z", ["p1", "p2"]],
-    ["review", "2026-10-12T14:08:00Z", "2026-10-12T14:30:00Z", ["p3"]],
-    [undefined, "2026-10-12T14:30:00Z", undefined, ["p4"]],
-  ]);
+test("a line is the first non-empty line, cut to the width; what followed a prompt, in a few words", () => {
   assert.equal(promptLine("\n\n  hello world  \nmore"), "hello world");
   assert.equal(promptLine("登录接口加限流登录接口加限流", 10), "登录接口…");
   // The host puts its reminders before what was typed (the desktop's linked sessions): the line is the typed words.
@@ -37,32 +32,57 @@ test("what a turn did is its answer's first sentence, as plain words", () => {
   for (const none of ["", "\n\n", "```\nonly code\n```", "# 只有标题"]) assert.equal(answerGist(none), undefined, JSON.stringify(none));
 });
 
-test("the export: GEML with one text block per prompt (fenced wider than its content); Markdown by stage, for the share dialog's copy", () => {
-  const geml = sessionExport(P, "geml", "s-1", t);
-  const doc = parse(geml);
-  assert.deepEqual(doc.diagnostics, []);
-  assert.deepEqual(doc.ids, ["session", "prompt-1", "prompt-2", "prompt-3", "prompt-4"]);
-  assert.match(geml, /^==== text \{#prompt-1\}\n把限流中间件的测试补上，然后开 PR。\n===\n第二行\n====$/m);
-  const index = doc.children.find((b) => b.kind === "block" && b.id === "session").value;
-  assert.deepEqual(index.prompts[0], { id: "prompt-1", at: "2026-10-12T13:40:00Z", state: "build", item: "feat/x", tools: 7, refusals: 0, entered: [], signals: [] });
-  const md = sessionExport(P, "md", "s-1", t);
-  assert.match(md, /^# 会话 s-1\n/);
-  assert.match(md, /^## #build · \d\d:\d\d – \d\d:\d\d$/m);
-  assert.match(md, /^## 没有阶段 · \d\d:\d\d$/m);
-  assert.match(md, /_4 次工具调用 · tests-pass ✓ · 进 #review_/);
-});
+const S = {
+  id: "s-2", host: "codex", branch: "feat/y", started: "2026-10-12T08:00:00Z", last: "2026-10-12T08:40:00Z",
+  turns: [
+    { turn: 2, at: "2026-10-12T08:30:00Z", prompt: "好", decisions: [] },
+    { turn: 1, at: "2026-10-12T08:00:00Z", prompt: "<system-reminder>\nworktree\n</system-reminder>\n\nruntime 的 PR 能合吗\n===\n第二行", uuid: "row-1", answer: "能，先跑 CI。\n\n=== 不是围栏", decisions: ["合并前先跑三平台 CI"] },
+  ],
+  decisions: [{ turn: 1, at: "2026-10-12T08:10:00Z", text: "合并前先跑三平台 CI" }], files: [], commits: [],
+};
 
-test("a session's record as a document: GEML with a prompt and an answer block per turn", () => {
-  const s = {
-    id: "s-2", host: "codex", branch: "feat/y", started: "2026-10-12T08:00:00Z", last: "2026-10-12T08:40:00Z",
-    turns: [{ turn: 1, at: "2026-10-12T08:00:00Z", prompt: "runtime 的 PR 能合吗\n===\n第二行", answer: "能，先跑 CI。", decisions: ["合并前先跑三平台 CI"] }, { turn: 2, at: "2026-10-12T08:30:00Z", prompt: "好", decisions: [] }],
-    decisions: [{ turn: 1, at: "2026-10-12T08:10:00Z", text: "合并前先跑三平台 CI" }], files: [], commits: [],
-  };
-  const geml = logExport(s, t);
+test("a session's export, the one format: GEML with a prompt and an answer block per turn, oldest first, each fenced wider than its content; the index keeps each turn's time, row id and decisions", () => {
+  const geml = logExport(S, t);
   const doc = parse(geml);
   assert.deepEqual(doc.diagnostics, []);
   assert.deepEqual(doc.ids, ["session", "prompt-1", "answer-1", "prompt-2"]);
-  assert.match(geml, /^==== text \{#prompt-1\}\nruntime 的 PR 能合吗\n===\n第二行\n====$/m);
+  assert.match(geml, /^==== text \{#prompt-1\}\n<system-reminder>\nworktree\n<\/system-reminder>\n\nruntime 的 PR 能合吗\n===\n第二行\n====$/m, "the prompt as it was sent");
+  assert.match(geml, /^==== text \{#answer-1\}\n能，先跑 CI。\n\n=== 不是围栏\n====$/m);
+  const index = doc.children.find((b) => b.kind === "block" && b.id === "session").value;
+  assert.deepEqual(index.turns, [{ turn: 1, at: "2026-10-12T08:00:00Z", uuid: "row-1", decisions: ["合并前先跑三平台 CI"] }, { turn: 2, at: "2026-10-12T08:30:00Z", decisions: [] }]);
+  assert.deepEqual([index.session, index.host, index.branch], ["s-2", "codex", "feat/y"]);
+});
+
+test("the same export as Markdown, for the share dialog's copy: turn by turn, the prompt as typed (the host's reminders out), its answer and decisions", () => {
+  const md = logExport(S, t, "md");
+  assert.match(md, /^# 会话 s-2\n/);
+  assert.match(md, /^## 第 1 轮 · \d\d:\d\d\n\n\*\*提问\*\*\n\nruntime 的 PR 能合吗\n===\n第二行\n\n\*\*回答\*\*\n\n能，先跑 CI。/m);
+  assert.doesNotMatch(md, /system-reminder/);
+  assert.match(md, /^\*\*决定\*\*\n\n- 合并前先跑三平台 CI$/m);
+  assert.ok(md.indexOf("## 第 1 轮") < md.indexOf("## 第 2 轮"), "oldest first");
+  assert.doesNotMatch(md.slice(md.indexOf("## 第 2 轮")), /\*\*回答\*\*|\*\*决定\*\*/, "a turn with no answer or decision says none");
+});
+
+test("this session's export carries the row ids the tab learnt after the log was written: by the same words within moments; a logged id stays", () => {
+  const log = { ...S, turns: [{ turn: 1, at: "2026-10-12T08:00:00.000Z", prompt: "先补测试", decisions: [] }, { turn: 2, at: "2026-10-12T08:30:00.000Z", prompt: "再开 PR", uuid: "row-logged", decisions: [] }, { turn: 3, at: "2026-10-12T09:00:00.000Z", prompt: "没人知道它的行", decisions: [] }] };
+  const held = [
+    { id: "p1", at: "2026-10-12T08:00:01.200Z", text: "先补测试", uuid: "row-1", tools: 0, refusals: 0, entered: [], signals: [] },
+    { id: "p2", at: "2026-10-12T08:30:00.500Z", text: "再开 PR", uuid: "row-held", tools: 0, refusals: 0, entered: [], signals: [] },
+    { id: "p3", at: "2026-10-13T09:00:00.000Z", text: "没人知道它的行", uuid: "row-next-day", tools: 0, refusals: 0, entered: [], signals: [] },
+  ];
+  assert.deepEqual(withRowIds(log, held).turns.map((x) => x.uuid ?? null), ["row-1", "row-logged", null], "the same words a day apart are another prompt");
+  assert.deepEqual(log.turns.map((x) => x.uuid ?? null), [null, "row-logged", null], "the log itself is left as it was");
+});
+
+test("an import reads back what the export wrote: the session, its turns and its first prompt as typed; any other file is none", () => {
+  assert.deepEqual(sessionExportOf(logExport(S, t)), { session: "s-2", turns: 2, first: "runtime 的 PR 能合吗" });
+  assert.deepEqual(sessionExportOf(logExport(S, t).replace(/\n/g, "\r\n")), { session: "s-2", turns: 2, first: "runtime 的 PR 能合吗" }, "CRLF, as an editor on Windows saves it");
+  // What 0.4.20 and earlier wrote of a session's own prompts: gemworks' own file, read as well.
+  const before = '=== meta\ntitle = "会话 s-1"\n===\n\n=== data {#session format=json}\n{\n  "session": "s-1",\n  "prompts": [\n    { "id": "prompt-1", "at": "2026-10-12T13:40:00Z" }\n  ]\n}\n===\n\n==== text {#prompt-1}\n把测试补上\n===\n第二行\n====\n';
+  assert.deepEqual(sessionExportOf(before), { session: "s-1", turns: 1, first: "把测试补上" });
+  const flow = '=== meta\ntitle   = "新功能"\nprofile = "geml-statechart/v1"\n===\n\n=== diagram {#flow format=geml-statechart caption="新功能"}\n{"initial":"a","states":{},"transitions":[]}\n===\n';
+  for (const other of ["", "hello", flow, '=== data {#session format=json}\n{"session": ""}\n===\n', '=== data {#session format=json}\n{"session": "x"}\n===\n', '=== data {#session format=json}\nnot json\n===\n', '=== data {#session format=json}\n{"session":"x","turns":[]}\n'])
+    assert.equal(sessionExportOf(other), undefined, JSON.stringify(other.slice(0, 40)));
 });
 
 test("a session's prompts the store let go come back from its record: the person's, at their times, with what each turn did; none twice", () => {

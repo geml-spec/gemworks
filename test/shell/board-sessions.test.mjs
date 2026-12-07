@@ -84,7 +84,9 @@ test("整理: no box until it is pressed; then every turn but the running one ha
   const pane = (over) => paneRows({ board: null, problem: null, shell: null, tab: "sessions", columns: 100, maxRows: 40, t, now: NOW, root: "/r", inbox: [], filter: "all", expanded: null, evidence: null, prompts, exportedFor: null, doneOpen: false, droppedOpen: false, sessionItem: null, sessionRuns: [], flowState: null, switching: false, workflows: null, usage: {}, dismissed: [], toolQuery: "", toolMenu: null, toolNaming: null, toolsOpen: [], exported: null, ...over });
   const heading = (rows) => rows.find((r) => r.kind === "section" && r.key === "own");
   const off = heading(pane({}));
-  assert.deepEqual([off.actions.map((b) => [b.label, b.action]), off.fold.key], [[["整理", { op: "tidy", on: true }]], "export-own"]);
+  assert.deepEqual([off.actions.map((b) => [b.label, b.action]), off.fold.key], [[["整理", { op: "tidy", on: true }], ["导入", { op: "import-file" }]], "export-own"]);
+  // A session with no turns yet, where an import is wanted: 导入 and the export, nothing to tidy.
+  assert.deepEqual(heading(pane({ prompts: [] })).actions.map((b) => [b.key, b.action]), [["import-session", { op: "import-file" }]]);
   assert.deepEqual(heading(pane({ tidying: true, picked: [] })).actions.map((b) => b.label), ["完成"], "nothing picked yet: only 完成");
   assert.equal(heading(pane({ tidying: true, picked: [] })).note, "选要整理的轮次");
   const on = heading(pane({ tidying: true, picked: ["p1", "p2", "gone"] }));

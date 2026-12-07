@@ -72,7 +72,7 @@ import type { InboxItem } from '../dist/shell/inbox.js'
 import { BRIDGE_TIMEOUT_MS, decodeResponse, encodeRequest, SLOW_TIMEOUT_MS, unreadableText } from '../dist/shell/protocol.js'
 import type { BoardData, BridgeOp, BridgeRequest, BridgeResponse, CorrectionsView, ShellStatus, TodoCount } from '../dist/shell/protocol.js'
 import { bashExitCode, bridgeInput, contextOf, hasGitOperation, nodeMajor, toolArgs, touchedPath, writtenPath } from '../dist/shell/readers.js'
-import { answerGist, logExport, promptLine, sessionExport, withLogged } from '../dist/shell/sessions.js'
+import { answerGist, logExport, promptLine, withLogged, withRowIds } from '../dist/shell/sessions.js'
 import type { PromptRecord } from '../dist/shell/sessions.js'
 import type { TurnMoved } from '../dist/shell/board.js'
 import { MADE_VIEW, type MadeView } from '../dist/shell/made.js'
@@ -2019,27 +2019,29 @@ async function exportText($: EngineInterface, kind: 'journal' | 'workflow' | 'te
   return res.exported?.text
 }
 
-async function sessionText($: EngineInterface, format: 'geml' | 'md'): Promise<{ text: string; name: string } | undefined> {
-  const t = await words($)
-  const prompts = await readPrompts($)
-  if (prompts.length === 0) { $.ui.toast(t('没有可导出的内容')); return undefined }
-  let session = 'session'
-  try { session = await $.session.id() } catch { /* headless */ }
-  return { text: sessionExport(prompts, format, session, t), name: `session-${session.slice(0, 8)}` }
-}
-
-/** Another session's record, from its log in the project's record, as a GEML document, and the session's name on the tab: nothing when the record has no such session. */
-async function otherSessionText($: EngineInterface, id: string): Promise<{ text: string; name: string; label: string } | undefined> {
+/**
+ * A session's export (logExport, the one format), from its log in the project's record — `own`, this session, or
+ * another's id alike — with the name its file takes and, for another session, its name on the tab: nothing when the
+ * record holds no turn of it.
+ */
+async function sessionDoc($: EngineInterface, which: string, format: 'geml' | 'md'): Promise<{ text: string; name: string; label?: string } | undefined> {
   const t = await words($)
   const dir = await read($, sessionsDirAtom)
+  let own = ''
+  try { own = await $.session.id() } catch { /* headless */ }
+  const id = which === 'own' ? own : which
   const known = (((await read($, projectSessionsAtom)) as unknown) as SessionSummary[] | null)?.find((s) => s.id === id)
-  if (dir === null || known === undefined) { $.ui.toast(t('没有可导出的内容')); return undefined }
+  // This session's log is this host's, even before the tab has read it.
+  const host = known?.host ?? (id === own ? OWN_HOST : undefined)
   let summary: SessionSummary | undefined
-  for (const name of [logName(known.host, id), legacyLogName(known.host, id)]) {
-    try { summary = summarize(parseLog(String(await $.fs.read(`${dir}/${name}`)))); break } catch { /* the next */ }
+  if (dir !== null && id !== '' && host !== undefined) {
+    for (const name of [logName(host, id), legacyLogName(host, id)]) {
+      try { summary = summarize(parseLog(String(await $.fs.read(`${dir}/${name}`)))); break } catch { /* the next */ }
+    }
   }
   if (summary === undefined || summary.turns.length === 0) { $.ui.toast(t('没有可导出的内容')); return undefined }
-  return { text: logExport(summary, t), name: `session-${id.slice(0, 8)}`, label: sessionLabel(known, '', t) }
+  if (id === own) summary = withRowIds(summary, await readPrompts($))
+  return { text: logExport(summary, t, format), name: `session-${id.slice(0, 8)}`, ...(known !== undefined && id !== own ? { label: sessionLabel(known, '', t) } : {}) }
 }
 
 /** The share dialog's pick for the strict workflow among the flows: no flow file is named so. */
@@ -2056,7 +2058,7 @@ async function share($: EngineInterface, what: ShareWhat, how: ShareHow, strip: 
     text = await shareStatus($, t)
     if (how === 'file') text = await exportText($, 'text', 'md', { name: 'status', text, strip })
   } else if (what === 'session') {
-    const s = await sessionText($, how === 'copy' ? 'md' : 'geml')
+    const s = await sessionDoc($, 'own', how === 'copy' ? 'md' : 'geml')
     if (s === undefined) return
     text = how === 'copy' ? s.text : await exportText($, 'text', 'geml', { name: s.name, text: s.text, strip })
   } else if (what === 'flow' && flowName === STRICT_FLOW) {
@@ -3349,7 +3351,7 @@ export {
   appendOwn, artifactItem, attentionOnPrompt, bridge, checkLatest, coachFlows, coachFlowsKept, correctionsKept, dismissedOf,
   drawGlyph, drawIcon, drawLink, exportText, gemlDir, hairline, iconButton, loadBoard, loadCorrections, loadGrowth,
   loadMade, loadMemory, loadPractices, loadProjectSessions, loadWorkflows, nowIso, openBoard, openDialog, openFile,
-  otherSessionText, outwardChanged, practicesKept, press, proposalsKept, readAttention, readBoard, readPrompts,
-  readSettings, reasonOf, reloadBoardLater, rulesKept, saveProposals, saveRules, sessionText, setQueued, share,
+  outwardChanged, practicesKept, press, proposalsKept, readAttention, readBoard, readPrompts,
+  readSettings, reasonOf, reloadBoardLater, rulesKept, saveProposals, saveRules, sessionDoc, setQueued, share,
   startBridge, storePrompts, takeOption, themeLedger, trace, triageOf, turnBusy, within, words, workItems, writeOwnFlow,
 }

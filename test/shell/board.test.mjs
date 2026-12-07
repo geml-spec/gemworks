@@ -423,11 +423,11 @@ test("the pane: rows for the tab, a problem above them, and the reason when ther
   assert.deepEqual(pane({ board: null, problem: "这个项目还没有流程。用 /gemworks add 选一个内置流程。" }), [{ kind: "text", text: "这个项目还没有流程。用 /gemworks add 选一个内置流程。", tone: "error" }]);
   assert.deepEqual(pane({ board: null, tab: "items" }), [{ kind: "section", key: "waiting", text: "待处理" }, { kind: "text", text: "暂无", tone: "dim" }, wait]);
   assert.deepEqual(pane({ board: null, tab: "items", problem: "x" }).at(-1), { kind: "text", text: "暂无", tone: "dim" }, "under a problem, no wait line");
-  assert.deepEqual(pane({ board: null, tab: "sessions" }), [{ kind: "section", key: "own", text: "本会话", fold: { key: "export-own", label: "导出", action: { op: "export", session: "own" } } }, { kind: "text", text: "还没有 prompt", tone: "dim" }], "this session's heading carries its export even with nothing under it");
+  assert.deepEqual(pane({ board: null, tab: "sessions" }), [{ kind: "section", key: "own", text: "本会话", actions: [{ key: "import-session", label: "导入", action: { op: "import-file" } }], fold: { key: "export-own", label: "导出", action: { op: "export", session: "own" } } }, { kind: "text", text: "还没有 prompt", tone: "dim" }], "this session's heading carries its import and its export even with nothing under it");
   const env = ["运行于 GEORGE-PC", "user-story-review-split-440292", "claude/user-story-review-split-440292", "远程控制"];
   assert.equal(pane({ board: null, tab: "sessions", env, columns: 140 }).at(0).note, "运行于 GEORGE-PC · user-story-review-split-440292 · claude/user-story-review-split-440292 · 远程控制", "where it runs, after the heading");
   const narrow = pane({ board: null, tab: "sessions", env, columns: 40 }).at(0).note;
-  assert.ok(narrow.startsWith("运行于 GEORGE-PC · ") && narrow.endsWith("…") && cellWidth(narrow) <= 40 - cellWidth("本会话") - cellWidth("导出") - 4, `one line beside 导出: ${narrow}`);
+  assert.ok(narrow.startsWith("运行于 GEORGE-PC · ") && narrow.endsWith("…") && cellWidth(narrow) <= 40 - cellWidth("本会话") - cellWidth("导入") - 1 - cellWidth("导出") - 4, `one line beside 导入 and 导出: ${narrow}`);
   const at = "2026-10-20T08:00:00Z";
   const one = (id, over = {}) => ({ id, host: "claude-code", started: at, last: at, turns: [], decisions: [], files: [], commits: [], ...over });
   const project = { sessions: [one("me"), one("other", { branch: "feat/y", decisions: [{ turn: 1, at, text: "先跑 CI" }] })], own: "me", open: null };
@@ -583,7 +583,7 @@ test("已暂缓: the pull requests and branches held back, counted together and 
 
 test("a field's text: a path imports a workflow or a reference; a new use and a memory's summary need what they are for; a use with no tool is nothing", () => {
   assert.deepEqual(inputAction("import-workflow", " ./flows/dev "), { op: "import", path: "./flows/dev" });
-  assert.deepEqual(inputAction("import-reference", "../other/.gemworks"), { op: "reference-import", path: "../other/.gemworks" });
+  assert.deepEqual(inputAction("import-reference", "../other/.gemworks"), { op: "import-file", path: "../other/.gemworks" });
   assert.equal(inputAction("new-use", "commit"), undefined, "a new use with no tool to give it to");
   assert.deepEqual(inputAction("memory-hook", " 一句话说清 ", "a.md"), { op: "memory-set", file: "a.md", hook: "一句话说清" });
   assert.equal(inputAction("memory-hook", "一句话说清"), undefined, "a summary with no memory to give it to");
@@ -779,7 +779,7 @@ test("会话 on the pane: where it runs beside 整理, a turn's moves as what it
   const p = (id, at, did) => ({ id, at, text: `${id} 的提示词`, tools: 1, refusals: 0, entered: [], signals: [], did });
   const prompts = [p("p1", "2026-10-12T09:00:10Z", "好了"), p("p2", "2026-10-12T09:05:00Z", "也好了")];
   const rows = pane({ board: null, tab: "sessions", prompts, env: ["运行于 PC"], moved: () => ({ words: ["→ 甲 ✓讨论"] }), scrolls: false, unfolded: { id: "p2", answer: "答" }, sessionLimit: 1, picked: ["p1"], exported: "out/s.geml" });
-  assert.deepEqual([rows[0].note, rows[0].actions.map((b) => b.label)], ["运行于 PC", ["整理"]]);
+  assert.deepEqual([rows[0].note, rows[0].actions.map((b) => b.label)], ["运行于 PC", ["整理", "导入"]]);
   assert.deepEqual(rows[1], { kind: "buttons", items: [{ key: "exported", label: "已导出 out/s.geml", action: { op: "open-file", path: "/w/app/out/s.geml" } }] });
   const turns = rows.filter((r) => r.kind === "turn");
   assert.deepEqual(turns.map((r) => [r.key, r.did, r.open, r.icons.length, r.check]), [["prompt-p2", "→ 甲 ✓讨论", true, 0, undefined]], "the newest alone; picked turns show no box until 整理");

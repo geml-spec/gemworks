@@ -151,8 +151,12 @@ export type BoardAction =
   | { op: "practice-from-theme"; theme: string; rule: string; flow: string; step: string; why: string }
   /** A ledger card put away (忽略, 保留), with what it counted: it comes back two corrections later. */
   | { op: "ledger-dismiss"; key: string; n: number }
-  /** A reference imported: an exported flow's file, or another project's .gemworks/; its steps the project lacks are offered back. */
-  | { op: "reference-import"; path: string }
+  /**
+   * A file imported, whichever gemworks export it is (one reader for every import): a session's export is carried on
+   * from in this session; a flow's, or another project's .gemworks/, is a reference whose steps the project lacks are
+   * offered back. No path: the sessions tab's 导入, which asks which session export first.
+   */
+  | { op: "import-file"; path?: string }
   /** A work item unfolded under its row (its history), or folded (null). */
   | { op: "work-unfold"; id: string | null }
   /** The sessions tab showing only the prompts that moved a work item (null: every prompt). */

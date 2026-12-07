@@ -280,7 +280,7 @@ export function inputAction(field: InputField, typed: string, target?: string): 
   const s = typed.trim();
   if (s === "") return undefined;
   if (field === "import-workflow") return { op: "import", path: s };
-  if (field === "import-reference") return { op: "reference-import", path: s };
+  if (field === "import-reference") return { op: "import-file", path: s };
   if (field === "new-use") return target === undefined ? undefined : { op: "learn", lessons: [{ kind: "use", key: target, use: s }] };
   if (field === "memory-hook") return target === undefined ? undefined : { op: "memory-set", file: target, hook: s };
   const [tool, use] = s.split("|").map((x) => x.trim());
@@ -402,10 +402,10 @@ export function spendRows(sessions: readonly SessionSummary[], t: T = ZH, column
   ];
 }
 
-/** Where this session runs, after 本会话 on one line: cut to the room its 整理 and 导出 leave. */
+/** Where this session runs, after 本会话 on one line: cut to the room its 整理, 导入 and 导出 leave. */
 function whereOwn(env: readonly string[], tidy: boolean, t: T, columns: number): { note?: string } {
   if (env.length === 0) return {};
-  const room = columns - cellWidth(t("本会话")) - (tidy ? cellWidth(t("整理")) + 1 : 0) - cellWidth(t("导出")) - 4;
+  const room = columns - cellWidth(t("本会话")) - (tidy ? cellWidth(t("整理")) + 1 : 0) - cellWidth(t("导入")) - 1 - cellWidth(t("导出")) - 4;
   return { note: truncate(env.join(" · "), Math.max(10, room)) };
 }
 
@@ -431,7 +431,8 @@ export function paneRows(o: PaneInput): BoardRow[] {
       under: (s) => ((o.exportedFor ?? "own") === s ? exportedRows(o.exported, o.root, t) : []),
     };
     // This session first, then the others, then what every session decided.
-    // 整理: the heading says how many are picked and offers what can be done to them, and 完成; otherwise 整理 and the export.
+    // 整理: the heading says how many are picked and offers what can be done to them, and 完成; otherwise 整理, 导入 (an
+    // exported session this one carries on from: a new session has no turns yet, and is where it is wanted) and the export.
     const picked = (o.picked ?? []).filter((id) => o.prompts.some((p) => p.id === id));
     const heading: BoardRow = o.tidying === true
       ? { kind: "section", key: "own", text: t("本会话"), note: picked.length > 0 ? t("已选 {0} 轮", picked.length) : t("选要整理的轮次"), actions: [
@@ -442,7 +443,10 @@ export function paneRows(o: PaneInput): BoardRow[] {
         ] as Pressable[] : []),
         { key: "tidy-off", label: t("完成").trim(), action: { op: "tidy", on: false } },
       ] }
-      : { kind: "section", key: "own", text: t("本会话"), ...whereOwn(o.env ?? [], o.prompts.length > 0, t, columns), ...(o.prompts.length > 0 ? { actions: [{ key: "tidy-on", label: t("整理"), action: { op: "tidy", on: true } }] } : {}), fold: exports.button("own") };
+      : { kind: "section", key: "own", text: t("本会话"), ...whereOwn(o.env ?? [], o.prompts.length > 0, t, columns), actions: [
+        ...(o.prompts.length > 0 ? [{ key: "tidy-on", label: t("整理"), action: { op: "tidy", on: true } }] as Pressable[] : []),
+        { key: "import-session", label: t("导入"), action: { op: "import-file" } },
+      ], fold: exports.button("own") };
     return [
       ...head,
       heading, ...exports.under("own"), ...own,

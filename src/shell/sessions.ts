@@ -29,8 +29,6 @@ export interface PromptRecord {
   backfilled?: boolean;
 }
 
-export interface PromptGroup { state?: string; from: string; to?: string; prompts: PromptRecord[] }
-
 /** The first line of a prompt as the person typed it (the host's reminders taken out), at most `max` cells. */
 export function promptLine(text: string, max = 72): string {
   const first = promptShown(text).replace(/\r\n?/g, "\n").split("\n").find((l) => l.trim() !== "") ?? "";
@@ -68,6 +66,22 @@ export function answerGist(answer: string): string | undefined {
 /** The first words that say a held prompt and a logged one are the same: the store keeps a prompt's first 2,000 characters only. */
 const opening = (text: string): string => text.slice(0, 80).trim();
 
+/** A held prompt and a logged turn are one prompt: by its row id, or by the same words within SAME_PROMPT_MS. */
+const samePrompt = (p: PromptRecord, turn: SessionTurn): boolean =>
+  (p.uuid !== undefined && p.uuid === turn.uuid) || (Math.abs(Date.parse(p.at) - Date.parse(turn.at)) < SAME_PROMPT_MS && opening(p.text) === opening(turn.prompt));
+
+/**
+ * This session's record with the row ids the sessions tab learnt put in: the host stores a prompt's row after the
+ * prompt is logged, so the tab knows a row id the log may not. Its export (logExport) then carries every row id known.
+ */
+export function withRowIds(log: SessionSummary, held: readonly PromptRecord[]): SessionSummary {
+  return { ...log, turns: log.turns.map((turn) => {
+    if (turn.uuid !== undefined) return turn;
+    const uuid = held.find((p) => p.uuid !== undefined && samePrompt(p, turn))?.uuid;
+    return uuid !== undefined ? { ...turn, uuid } : turn;
+  }) };
+}
+
 /**
  * The sessions tab's prompts with the ones the session's record holds put
  * back: the store keeps the last few sessions' prompts only, so a session
@@ -79,9 +93,7 @@ const opening = (text: string): string => text.slice(0, 80).trim();
  */
 export function withLogged(held: readonly PromptRecord[], log: SessionSummary | undefined): PromptRecord[] {
   if (log === undefined) return [...held];
-  const same = (p: PromptRecord, turn: SessionTurn): boolean =>
-    (p.uuid !== undefined && p.uuid === turn.uuid) || (Math.abs(Date.parse(p.at) - Date.parse(turn.at)) < SAME_PROMPT_MS && opening(p.text) === opening(turn.prompt));
-  const lost = log.turns.filter((turn) => turn.prompt.trim() !== "" && turn.kind === undefined && !held.some((p) => same(p, turn)));
+  const lost = log.turns.filter((turn) => turn.prompt.trim() !== "" && turn.kind === undefined && !held.some((p) => samePrompt(p, turn)));
   if (lost.length === 0) return [...held];
   const back = lost.map((turn): PromptRecord => {
     const did = turn.answer !== undefined ? answerGist(turn.answer) : undefined;
@@ -91,17 +103,6 @@ export function withLogged(held: readonly PromptRecord[], log: SessionSummary | 
     };
   });
   return [...back, ...held].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
-}
-
-/** Consecutive prompts under one stage make a group, from the first's time to the last's. */
-export function promptGroups(prompts: readonly PromptRecord[]): PromptGroup[] {
-  const groups: PromptGroup[] = [];
-  for (const p of prompts) {
-    const last = groups[groups.length - 1];
-    if (last !== undefined && last.state === p.state) last.prompts.push(p);
-    else groups.push({ ...(p.state !== undefined ? { state: p.state } : {}), from: p.at, prompts: [p] });
-  }
-  return groups.map((g, i) => ({ ...g, ...(groups[i + 1] !== undefined ? { to: groups[i + 1]!.from } : {}) }));
 }
 
 /** What followed a prompt, in a few words: `7 次工具调用 · tests-pass ✓ · 自动进 #review`. */
@@ -114,31 +115,6 @@ export function promptTail(p: PromptRecord, t: T): string {
   return parts.join(" · ");
 }
 
-/** The session's prompts as a document: GEML (a `data {#session}` index, then one text block per prompt), or Markdown for the share dialog's copy. */
-export function sessionExport(prompts: readonly PromptRecord[], format: "geml" | "md", session: string, t: T): string {
-  if (format === "md") {
-    const lines = [`# ${t("会话 {0}", session)}`, ""];
-    for (const g of promptGroups(prompts)) {
-      lines.push(`## ${g.state !== undefined ? `#${g.state}` : t("没有阶段")} · ${hhmm(g.from)}${g.to !== undefined ? ` – ${hhmm(g.to)}` : ""}`, "");
-      for (const p of g.prompts) lines.push(`- **${hhmm(p.at)}** ${promptShown(p.text).replace(/\r\n?/g, "\n").split("\n").join("\n  ")}${promptTail(p, t) ? `  \n  _${promptTail(p, t)}_` : ""}`);
-      lines.push("");
-    }
-    return lines.join("\n");
-  }
-  const fence = (text: string): string => {
-    let run = 3;
-    for (const m of text.matchAll(/^(=+)/gm)) run = Math.max(run, m[1]!.length + 1);
-    return "=".repeat(run);
-  };
-  const index = prompts.map((p, i) => ({ id: `prompt-${i + 1}`, at: p.at, ...(p.uuid !== undefined ? { uuid: p.uuid } : {}), ...(p.state !== undefined ? { state: p.state } : {}), ...(p.item !== undefined ? { item: p.item } : {}), tools: p.tools, refusals: p.refusals, entered: p.entered, signals: p.signals }));
-  const blocks = prompts.map((p, i) => {
-    const body = p.text.replace(/\r\n?/g, "\n");
-    const f = fence(body);
-    return `${f} text {#prompt-${i + 1}}\n${body}\n${f}\n`;
-  });
-  return [`=== meta\ntitle = ${JSON.stringify(t("会话 {0}", session))}\n===\n`, `=== data {#session format=json}\n${JSON.stringify({ session, prompts: index }, null, 2)}\n===\n`, ...blocks].join("\n");
-}
-
 /** The fence that holds `text`: wider than any run of `=` the text begins a line with. */
 function fenceFor(text: string): string {
   let run = 3;
@@ -147,15 +123,26 @@ function fenceFor(text: string): string {
 }
 
 /**
- * A session's record (session-log.ts) as a GEML document: every turn's prompt
- * and answer and the decisions it recorded, oldest first — a `data {#session}`
- * index, then a text block for each prompt and each answer. For this session
- * and for another's alike.
+ * A session's export, the one format there is: its record (session-log.ts),
+ * every turn's prompt and answer and the decisions it recorded, oldest first.
+ * GEML — a `data {#session}` index, then a text block for each prompt and each
+ * answer — for a file, which another session imports (sessionExportOf); or
+ * Markdown, turn by turn, for the share dialog's copy. This session's and
+ * another's alike.
  */
-export function logExport(s: SessionSummary, t: T): string {
+export function logExport(s: SessionSummary, t: T, format: "geml" | "md" = "geml"): string {
   const title = t("会话 {0}", s.id);
   const turns = [...s.turns].sort((a, b) => a.turn - b.turn);
-  const index = { session: s.id, host: s.host, ...(s.branch !== undefined ? { branch: s.branch } : {}), started: s.started, last: s.last, turns: turns.map((turn) => ({ turn: turn.turn, at: turn.at, decisions: turn.decisions })) };
+  if (format === "md") {
+    const lines = [`# ${title}`, ""];
+    for (const turn of turns) {
+      lines.push(`## ${t("第 {0} 轮 · {1}", turn.turn, hhmm(turn.at))}`, "", `**${t("提问")}**`, "", promptShown(turn.prompt).replace(/\r\n?/g, "\n"), "");
+      if (turn.answer !== undefined) lines.push(`**${t("回答")}**`, "", turn.answer.replace(/\r\n?/g, "\n"), "");
+      if (turn.decisions.length > 0) lines.push(`**${t("决定")}**`, "", ...turn.decisions.map((d) => `- ${d}`), "");
+    }
+    return lines.join("\n");
+  }
+  const index = { session: s.id, host: s.host, ...(s.branch !== undefined ? { branch: s.branch } : {}), started: s.started, last: s.last, turns: turns.map((turn) => ({ turn: turn.turn, at: turn.at, ...(turn.uuid !== undefined ? { uuid: turn.uuid } : {}), decisions: turn.decisions })) };
   const blocks = turns.flatMap((turn) => {
     const prompt = turn.prompt.replace(/\r\n?/g, "\n");
     const out = [`${fenceFor(prompt)} text {#prompt-${turn.turn}}\n${prompt}\n${fenceFor(prompt)}\n`];
@@ -166,6 +153,31 @@ export function logExport(s: SessionSummary, t: T): string {
     return out;
   });
   return [`=== meta\ntitle = ${JSON.stringify(title)}\n===\n`, `=== data {#session format=json}\n${JSON.stringify(index, null, 2)}\n===\n`, ...blocks].join("\n");
+}
+
+/**
+ * What a file holds when it is a session's export (logExport's GEML): the
+ * session, how many turns, and the first prompt's line; undefined for any other
+ * file. The exports 0.4.20 and earlier wrote of a session's own prompts (a
+ * `prompts` index, no answers) read too: they are gemworks' files.
+ */
+export function sessionExportOf(text: string): { session: string; turns: number; first?: string } | undefined {
+  const lines = text.replace(/\r\n?/g, "\n").split("\n");
+  const open = lines.findIndex((l) => /^===\s*data\s*\{#session(\s[^}]*)?\}\s*$/.test(l));
+  const close = open < 0 ? -1 : lines.findIndex((l, i) => i > open && l.trim() === "===");
+  if (close < 0) return undefined;
+  let index: unknown;
+  try { index = JSON.parse(lines.slice(open + 1, close).join("\n")); } catch { return undefined; }
+  if (typeof index !== "object" || index === null) return undefined;
+  const { session, turns, prompts } = index as { session?: unknown; turns?: unknown; prompts?: unknown };
+  const list = Array.isArray(turns) ? turns : Array.isArray(prompts) ? prompts : undefined;
+  if (typeof session !== "string" || session === "" || list === undefined) return undefined;
+  // The first prompt's block: its fence, as wide as it was written, closes it.
+  const head = lines.findIndex((l, i) => i > close && /^={3,}\s*text\s*\{#prompt-\d+\}\s*$/.test(l));
+  const fence = head < 0 ? "" : /^=+/.exec(lines[head]!)![0];
+  const end = head < 0 ? -1 : lines.findIndex((l, i) => i > head && l.trim() === fence);
+  const first = end < 0 ? "" : promptLine(lines.slice(head + 1, end).join("\n"), 40);
+  return { session, turns: list.length, ...(first !== "" ? { first } : {}) };
 }
 
 /** Whether a line fits the pane: a guard for the tests, so the export's width rules live here. */

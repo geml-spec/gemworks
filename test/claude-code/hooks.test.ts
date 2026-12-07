@@ -47,6 +47,9 @@ type Req = { op: string; [key: string]: unknown }
 /** A path as the engine hands it to a hook, read back as the POSIX path the test named: on Windows /work/app arrives as C:\work\app. */
 const posix = (p: string): string => p.replace(/^[A-Za-z]:/, '').split('\\').join('/')
 
+/** Another session's export, as logExport writes it: two turns, the first prompt `first`. */
+const SESSION_EXPORT = (id: string, first: string): string => `=== meta\ntitle = "会话 ${id}"\n===\n\n=== data {#session format=json}\n${JSON.stringify({ session: id, host: 'claude-code', started: '2026-12-01T00:00:00Z', last: '2026-12-01T01:00:00Z', turns: [{ turn: 1, at: '2026-12-01T00:00:00Z', decisions: [] }, { turn: 2, at: '2026-12-01T01:00:00Z', decisions: [] }] }, null, 2)}\n===\n\n=== text {#prompt-1}\n${first}\n===\n\n=== text {#answer-1}\n好的\n===\n\n=== text {#prompt-2}\n继续\n===\n`
+
 /** A project as the bridge would report it, and the bridge itself, scripted. */
 function world(on: On) {
   const w = {
@@ -1060,6 +1063,8 @@ test('新学到 n 条 on the band is a press: the flow tab opens with the flows 
   // A project on the light flows, as one with no workflow of its own: the flow tab is their manual, practices under their steps.
   w.workflow = false
   w.sessionsDir = LOGS
+  const filled: string[] = []
+  on('prompt.fill', ($, e) => { filled.push(e.text); return { isFilled: true, box: { text: e.text, cursor: e.text.length } } })
   w.files.set(`${ROOT}/.geml/coach/bugfix.geml`, BUGFIX_JUDGED)
   w.practices = { list: [
     { id: 'p1', flow: 'bugfix', step: 'fix', text: '修之前先读引擎契约', why: '', at: new Date().toISOString(), by: 'model', layer: 'personal' },
@@ -1129,6 +1134,14 @@ test('新学到 n 条 on the band is a press: the flow tab opens with the flows 
   const importing = await $.ui.mount({ plugin: 'gemworks', surface: 'desktop', component: 'Pane', requestId: 'gemworks-board', props: PANE })
   tree = (await importing.drawn()) as unknown as Drawn
   expect((findKey(tree, 'import-reference') as Drawn | undefined)?.type, 'pressed: the field under the line').toBe('Input')
+  // The field reads with the one reader every import uses: a session's export given here is carried on from in this
+  // session, as the sessions tab's 导入 does; a file that is no gemworks export says what can be imported.
+  w.files.set(`${HOME}/Downloads/session-other-aa.geml`, SESSION_EXPORT('other-aaaa', '比较两次调研的接口'))
+  await importing.input({ key: 'import-reference', text: '~/Downloads/session-other-aa.geml' })
+  expect(filled.at(-1)).toBe(`接着会话 other-aa 往下做，它导出的提问、回答和决定：@"${HOME}/Downloads/session-other-aa.geml"\n`)
+  w.files.set(`${HOME}/notes.geml`, '=== meta\ntitle = "笔记"\n===\n')
+  await importing.input({ key: 'import-reference', text: '~/notes.geml' })
+  expect(w.toasts.at(-1)).toBe(`认不出这份导出：${HOME}/notes.geml（能导入的是导出的会话、导出的流程，或另一个项目的 .gemworks/）`)
   await importing.unmount()
 })
 
@@ -1442,6 +1455,8 @@ test('the settings dialog: a toggle is kept in the store and read back at the ne
 
 test('the session tab lists each prompt by day, newest first, with what its turn did, and exports them through the bridge where the person says', async ($, on) => {
   const w = world(on)
+  // The export is the session's record, as another session's is: the project's logs are where it reads it.
+  w.sessionsDir = LOGS
   on('tool.call', { tool: 'Bash' }, () => ({ result: { stdout: 'ok', stderr: '', interrupted: false }, text: 'ok' }))
   const asked: { question: string; header?: string; options: string[] }[] = []
   let answer = '~/notes'
@@ -1519,8 +1534,62 @@ test('the session tab lists each prompt by day, newest first, with what its turn
   await pane.unmount()
 })
 
+test("导入 on this session's heading: the newest session exports where exports go, each by its first prompt, this session's own left out; the one picked is named in the prompt box and nothing is sent; a path typed under Other is read by the same reader", async ($, on) => {
+  const w = world(on)
+  w.sessionsDir = LOGS
+  const filled: string[] = []
+  const sent: string[] = []
+  on('prompt.submit', ($, e) => { if (e.origin.kind === 'plugin') sent.push(e.text); return { text: e.text } })
+  on('prompt.fill', ($, e) => { filled.push(e.text); return { isFilled: true, box: { text: e.text, cursor: e.text.length } } })
+  const asked: { question: string; header?: string; options: string[] }[] = []
+  let answer = ''
+  on('tool.call', { tool: 'AskUserQuestion' }, ($, e) => {
+    const q = (e.questions as { question: string; header?: string; options: { label: string }[] }[])[0]!
+    asked.push({ question: q.question, header: q.header, options: q.options.map((o) => o.label) })
+    return { result: { questions: e.questions, answers: { [q.question]: answer } }, text: answer }
+  })
+  await start($, on)
+  await $.command.run({ command: 'gemworks', args: 'board sessions', origin: COMPOSER, presentation: PRESENTATION })
+  const pane = await $.ui.mount({ plugin: 'gemworks', surface: 'terminal', component: 'Pane', requestId: 'gemworks-board', props: PANE })
+  // A new session, with no turn yet, is where an import is wanted: 导入 is on its heading.
+  await pane.press({ key: 'import-session' })
+  expect([asked, w.toasts.at(-1)], 'nothing exported anywhere: no dialog').toEqual([[], '没找到导出的会话（找过 .geml/exports/、下载、桌面）'])
+  const project = `${ROOT}/.geml/exports`
+  w.files.set(`${project}/session-other-aa.geml`, SESSION_EXPORT('other-aaaa', '比较两次调研的接口'))
+  w.files.set(`${project}/session-sess-123.geml`, SESSION_EXPORT('sess-1234567890', '本会话自己的'))
+  w.files.set(`${project}/session-notes.geml`, 'just notes')
+  w.files.set(`${project}/flow-bugfix.geml`, '=== meta\ntitle = "修 bug"\n===\n')
+  w.files.set(`${HOME}/Downloads/session-third-bb.geml`, SESSION_EXPORT('third-bbbb', '迁库盘点'))
+  answer = '「比较两次调研的接口」 · 2 轮 · .geml/exports'
+  await pane.press({ key: 'import-session' })
+  expect(asked.at(-1)).toEqual({ question: '把哪个导出的会话接到本会话？', header: '导入', options: ['「比较两次调研的接口」 · 2 轮 · .geml/exports', '「迁库盘点」 · 2 轮 · ~/Downloads'] })
+  expect(filled.at(-1)).toBe(`接着会话 other-aa 往下做，它导出的提问、回答和决定：@"${project}/session-other-aa.geml"\n`)
+  expect(w.toasts.at(-1)).toBe('已放进输入框，补上接下来要做的再发出')
+  // A path typed under Other: from the home, read as any import reads.
+  answer = '~/Downloads/session-third-bb.geml'
+  await pane.press({ key: 'import-session' })
+  expect(filled.at(-1)).toBe(`接着会话 third-bb 往下做，它导出的提问、回答和决定：@"${HOME}/Downloads/session-third-bb.geml"\n`)
+  const before = filled.length
+  for (const [typed, toast] of [
+    ['~/gone.geml', `读不了 ${HOME}/gone.geml`],
+    [`${project}/session-notes.geml`, `认不出这份导出：${project}/session-notes.geml（能导入的是导出的会话、导出的流程，或另一个项目的 .gemworks/）`],
+    [`${project}/session-sess-123.geml`, '这是本会话自己的导出'],
+  ] as const) {
+    answer = typed
+    await pane.press({ key: 'import-session' })
+    expect(w.toasts.at(-1), typed).toBe(toast)
+  }
+  // The desktop's sentence for a skip is no path: nothing happens.
+  answer = '[No preference]'
+  await pane.press({ key: 'import-session' })
+  expect(filled.length, 'nothing more filled').toBe(before)
+  expect(sent, 'an import sends nothing: the person adds what to do next').toEqual([])
+  await pane.unmount()
+})
+
 test('the session tab: a prompt learns its row once the host stored it, a press scrolls the conversation to it, and 从这里拆分 / 删除 hand the turn to the model with the split-session skill after a yes', async ($, on) => {
   const w = world(on)
+  w.sessionsDir = LOGS
   const session = mock.session(on)
   const prompted: string[] = []
   const asked: string[] = []
@@ -1568,7 +1637,7 @@ test('the session tab: a prompt learns its row once the host stored it, a press 
   expect(asked.at(-1), 'the export asks where to').toBe('把本会话导出到哪？')
   const exported = w.sent.filter((r) => r.op === 'export').at(-1) as Req
   const index = /^=== data \{#session format=json\}\n([\s\S]*?)\n===$/m.exec(String(exported['text']))
-  expect((JSON.parse(index![1]!) as { prompts: { uuid?: string }[] }).prompts.map((p) => p.uuid), 'the export carries the rows\' ids').toEqual(stored)
+  expect((JSON.parse(index![1]!) as { turns: { uuid?: string }[] }).turns.map((p) => p.uuid), 'the export carries the rows\' ids, learnt after the log was written').toEqual(stored)
   await opened.unmount()
 })
 

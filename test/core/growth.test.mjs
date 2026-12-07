@@ -158,5 +158,5 @@ test("the manual offers to share and export each flow, to share a step's practic
   // Every flow on the way or opened: the + on a line of its own.
   const alone = manualRows([item({})], flows, practices, t, { focus: null, expanded: flows.map((f) => f.name) }).find((r) => r.key === "manual-idle");
   assert.deepEqual([alone.lead, alone.items, alone.icon.glyph], ["", [], "plus"]);
-  assert.deepEqual(inputAction("import-reference", "  ../other/.gemworks  "), { op: "reference-import", path: "../other/.gemworks" });
+  assert.deepEqual(inputAction("import-reference", "  ../other/.gemworks  "), { op: "import-file", path: "../other/.gemworks" });
 });
