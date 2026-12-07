@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import { hostname, tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { readContextDoc } from "../dist/core/stagehand.js";
@@ -244,6 +244,20 @@ test("no workflow: a session's text is exported, a journal or a workflow is not;
   for (const op of [{ op: "refresh" }, { op: "board" }, { op: "before", tool: "Bash", callId: "c1", input: { command: "ls" }, cwd: "." }]) {
     assert.equal(hook(empty, op).ok, true, `${op.op}: nothing to supervise, the call goes through`);
   }
+});
+
+test("export with no place said goes to the project home's .geml/exports — the main working tree's, from a worktree too — never into the worktree", () => {
+  const main = gitRepo();
+  const wt = join(main, ".claude", "worktrees", "w");
+  assert.equal(spawnSync("git", ["-C", main, "worktree", "add", "-q", "-b", "w", wt]).status, 0);
+  const r = hook(wt, { op: "export", kind: "text", format: "geml", name: "session-abc", text: "x" });
+  assert.equal(r.ok, true, r.error);
+  assert.equal(readFileSync(join(main, ".geml", "exports", "session-abc.geml"), "utf8"), "x");
+  assert.equal(existsSync(join(wt, ".geml")), false, "the worktree's own .geml/ goes when the worktree does");
+  assert.ok(isAbsolute(r.exported.path), `outside the checkout, the path is shown whole: ${r.exported.path}`);
+  assert.match(r.exported.path, /\/\.geml\/exports\/session-abc\.geml$/);
+  assert.match(readFileSync(join(main, ".geml", ".gitignore"), "utf8"), /^exports\/$/m, "the home's .geml/ keeps exports out of git");
+  assert.equal(spawnSync("git", ["-C", main, "status", "--porcelain", "--", ".geml"], { encoding: "utf8" }).stdout, "");
 });
 
 test("pause and resume are a person's (spec §5.5): the status says so, the model's move is refused, evidence still lands, and resume takes the edge", () => {

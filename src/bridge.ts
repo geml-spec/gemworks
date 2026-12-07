@@ -30,7 +30,7 @@ import { BACKLOG_DOC, CONTEXT_DOC, EXPORTS_DIR, FLOW_FILE, GEML_DIR } from "./co
 import { TOOLS_FILE } from "./core/dictionary.js";
 import { renderDictionary } from "./core/dictionary-file.js";
 import { outwardAllowed } from "./store/dictionary.js";
-import { migrateLayout, projectDocOf, recordedPath, workflowAt } from "./project-home.js";
+import { ensureGitignore, homeOf, migrateLayout, projectDocOf, recordedPath, workflowAt } from "./project-home.js";
 import { updateOutline, type OutlineEntry } from "./store/outline.js";
 import { copyPath, artifactsDir, forgetFiles, isUnder, readArtifactRows, recordBytes, recordFile, recordLink, syncDocs, syncWritten } from "./store/artifacts.js";
 import { deleteMemory, memoryDir, readMemory, setMemoryHook } from "./store/memory.js";
@@ -187,7 +187,8 @@ export function stripPaths(text: string, root: string): string {
 type ExportReq = Extract<BridgeRequest, { op: "export" }>;
 
 /**
- * The board's export (spec §8.2): a file under `.geml/exports/`, or where
+ * The board's export (spec §8.2): a file under the project home's
+ * `.geml/exports/` (the main working tree's, whichever checkout asks), or where
  * the person said (`to`: a folder, made when missing, or a file, another
  * extension becoming the format's; `~` the home, a relative path the
  * project's). A file there already stays: the new one is numbered `-2`,
@@ -207,7 +208,15 @@ function exportOf(ws: Workspace | undefined, root: string, req: ExportReq, now: 
   // A place is the folder the file goes in when it is one or names no extension; else the file itself, in the format's extension.
   const folder = to === undefined || req.kind === "workflow" || extname(to) === "" || (exists(to) && statSync(to).isDirectory());
   const file = folder ? undefined : `${to.slice(0, to.length - extname(to).length)}${ext}`;
-  const dir = file !== undefined ? dirname(file) : to ?? join(root, EXPORTS_DIR);
+  // No place said: the home's exports, beside its journals and session records — never a worktree's own `.geml/`,
+  // which goes when the worktree does.
+  const home = homeOf(root);
+  const dir = file !== undefined ? dirname(file) : to ?? join(home, EXPORTS_DIR);
+  /** The folder made; going into the home's exports, the home's `.geml/` gets the .gitignore that keeps them out of git. */
+  const made = (folder: string): void => {
+    mkdirSync(folder, { recursive: true });
+    if (to === undefined) ensureGitignore(join(home, GEML_DIR));
+  };
   /** A name nothing has yet: the path itself, else `-2`, `-3`… before its extension. */
   const free = (path: string): string => {
     const stem = path.slice(0, path.length - extname(path).length);
@@ -226,7 +235,7 @@ function exportOf(ws: Workspace | undefined, root: string, req: ExportReq, now: 
   const write = (name: string, text: string): { ok: true; path: string; text: string } => {
     const out = req.strip === true ? stripPaths(text, root) : text;
     const target = free(file ?? join(dir, name));
-    mkdirSync(dirname(target), { recursive: true });
+    made(dirname(target));
     writeAtomic(target, out);
     return { ok: true, path: shown(target), text: out };
   };
@@ -241,7 +250,7 @@ function exportOf(ws: Workspace | undefined, root: string, req: ExportReq, now: 
   }
   const name = given ?? `workflow-${fileSafe(ws.workflowName)}-${stamp}`;
   const target = join(dir, name);
-  mkdirSync(dir, { recursive: true });
+  made(dir);
   const noHistory = (src: string): boolean => !/[\\/]\.gemlhistory([\\/]|$)/.test(src);
   const text = readText(ws.workflowPath);
   // A directory of the earlier layout goes as it is.
