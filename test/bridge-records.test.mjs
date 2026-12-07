@@ -145,6 +145,14 @@ test("backfill-one under a branch workflow: what each turn made goes under its b
   assert.equal(rows[0].at, "2026-10-20T01:00:01Z", "a turn with no answer: the page is dated by its prompt");
 });
 
+test("turn-ids with no workflow: the transcript is read just the same, so the session's record can let go of prompts moved elsewhere", () => {
+  const { root, transcripts, slug } = project({ workflow: false });
+  writeFileSync(join(slug, "s-9.jsonl"), [user(root, "u1", "2026-10-21T05:00:00Z", "a", { sessionId: "s-9" }), user(root, "u2", "2026-10-21T05:01:00Z", "b", { sessionId: "s-9" })].join("\n"));
+  const r = hook(root, { op: "turn-ids", session: "s-9", transcripts });
+  assert.deepEqual([r.ok, r.shell.status, r.backfill], [true, null, { uuids: ["u1", "u2"], messages: [] }]);
+  assert.equal(hook(root, { op: "turn-ids", session: "s-0", transcripts }).ok, false, "no transcript: an error, not an empty success");
+});
+
 test("turn-ids: an empty transcript is still being written; one that holds no session has no prompt rows", () => {
   const { root, slug, transcripts } = project();
   writeFileSync(join(slug, "s-7.jsonl"), "");

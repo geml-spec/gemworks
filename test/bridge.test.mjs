@@ -227,6 +227,25 @@ test("no workflow is a quiet problem; a journal that will not resume, a throw an
   assert.deepEqual(hook(root, { op: "learn", lessons: [{ kind: "allow", key: "" }], tool: "X", input: {} }), { v: 1, ok: false, error: "op learn: missing or mistyped fields" });
 });
 
+test("no workflow: a session's text is exported, a journal or a workflow is not; what only a workflow has is refused, never answered as done", () => {
+  const empty = gitRepo();
+  const NONE = "no workflow here: run `gemworks init`";
+  const text = hook(empty, { op: "export", kind: "text", format: "geml", name: "session-abc", text: "=== meta\n===\n" });
+  assert.equal(text.ok, true, text.error);
+  assert.equal(text.exported.path, ".geml/exports/session-abc.geml");
+  assert.equal(readFileSync(join(empty, ".geml", "exports", "session-abc.geml"), "utf8"), "=== meta\n===\n");
+  for (const kind of ["journal", "workflow"]) {
+    const r = hook(empty, { op: "export", kind, format: "geml" });
+    assert.deepEqual([r.ok, r.error], [false, NONE], kind);
+  }
+  const item = hook(empty, { op: "new-item", path: "items/x.md", title: "x", text: "" });
+  assert.deepEqual([item.ok, item.error], [false, NONE], "no work item was made: not a success the board would toast");
+  assert.equal(existsSync(join(empty, "items", "x.md")), false);
+  for (const op of [{ op: "refresh" }, { op: "board" }, { op: "before", tool: "Bash", callId: "c1", input: { command: "ls" }, cwd: "." }]) {
+    assert.equal(hook(empty, op).ok, true, `${op.op}: nothing to supervise, the call goes through`);
+  }
+});
+
 test("pause and resume are a person's (spec §5.5): the status says so, the model's move is refused, evidence still lands, and resume takes the edge", () => {
   const root = project();
   const held = hook(root, { op: "pause" });

@@ -196,10 +196,11 @@ type ExportReq = Extract<BridgeRequest, { op: "export" }>;
  * another project imports (its file as `flow.geml`, the documents it keeps,
  * the rows of the dictionary it uses as `tools.geml`); or text the shell
  * built. Answers the path (the project's inside it, else absolute) and the text.
+ * Text needs only the project; a journal and a workflow need the workflow.
  */
-function exportOf(ws: Workspace, root: string, req: ExportReq, now: string): { ok: true; path: string; text: string } | { ok: false; reason: string } {
+function exportOf(ws: Workspace | undefined, root: string, req: ExportReq, now: string): { ok: true; path: string; text: string } | { ok: false; reason: string } {
   const stamp = now.replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
-  const item = ws.item.kind === "item" ? fileSafe(ws.item.id) : "no-item";
+  const item = ws !== undefined && ws.item.kind === "item" ? fileSafe(ws.item.id) : "no-item";
   const given = req.name !== undefined ? fileSafe(basename(req.name.split("\\").join("/"))) : undefined;
   const ext = `.${req.format}`;
   const to = req.to === undefined ? undefined : resolve(root, req.to.replace(/^~(?=$|[\\/])/, homedir()));
@@ -230,6 +231,7 @@ function exportOf(ws: Workspace, root: string, req: ExportReq, now: string): { o
     return { ok: true, path: shown(target), text: out };
   };
   if (req.kind === "text") return write(named(`share-${item}-${stamp}`), req.text ?? "");
+  if (ws === undefined) return { ok: false, reason: `only a workflow has a ${req.kind} to export` };
   if (req.kind === "journal") {
     const path = ws.journalPath;
     if (path === undefined || !exists(path)) return { ok: false, reason: ws.item.kind === "item" ? `${ws.item.id} has no journal yet` : ws.item.reason };
@@ -622,6 +624,23 @@ function transcriptFiles(root: string, under: string): { file: string; id: strin
   return out.sort((a, b) => b.mtimeMs - a.mtimeMs);
 }
 
+/** This project's transcripts, for the first start to read into the record. */
+function backfillList(root: string, req: Extract<BridgeRequest, { op: "backfill-list" }>): Backfill {
+  return { sessions: transcriptFiles(root, transcriptsRoot(req)).map(({ file, id, size }) => ({ file, id, size })) };
+}
+
+/** The prompt rows and the messages typed mid-turn that a session's transcript still holds. */
+function turnIds(root: string, req: Extract<BridgeRequest, { op: "turn-ids" }>): { ok: true; backfill: Backfill } | { ok: false; reason: string } {
+  const file = transcriptFiles(root, transcriptsRoot(req)).find((f) => f.id === req.session);
+  if (file === undefined) return { ok: false, reason: `no transcript of session ${req.session}` };
+  let text: string;
+  try { text = readText(file.file); } catch (e) { return { ok: false, reason: `cannot read ${basename(file.file)}: ${(e as Error).message}` }; }
+  // A file whose last record is cut short is being written (by the host, or by the split-session script rewriting it): no fact yet.
+  const last = text.split(/\r?\n/).reverse().find((l) => l.trim() !== "") ?? "";
+  try { JSON.parse(last); } catch { return { ok: false, reason: `the transcript of session ${req.session} is being written` }; }
+  return { ok: true, backfill: { uuids: (readTranscript(text)?.turns ?? []).map((t) => t.uuid), messages: queuedMessages(text) } };
+}
+
 /** A backfilled turn as the hooks module gets it: no upload bytes (recorded here already). */
 function ownTranscript(tr: Transcript): Transcript {
   return { ...tr, turns: tr.turns.map(({ uploads: _u, ...t }) => ({ ...t, uploads: [] })) };
@@ -823,6 +842,64 @@ function practicesOf(root: string): { list: Practice[]; memoryMoved: boolean } {
   try { const r = readPractices(root); return { list: r.practices, memoryMoved: r.memoryMoved }; } catch { return { list: [], memoryMoved: false }; }
 }
 
+/** The sign-off sheets of these work items, written again in the person's language. */
+function signoff(root: string, req: Extract<BridgeRequest, { op: "signoff" }>): void {
+  const lang: Lang | undefined = req.lang === "zh" || req.lang === "en" || req.lang === "ja" ? req.lang : undefined;
+  writeSignoffs(root, req.ids, ...(lang !== undefined ? [lang] : []));
+}
+
+/** Answered before the workspace is opened: which workflow the project runs, and the project's record that never needs one. */
+type ProjectRequest = Extract<BridgeRequest, { op:
+  | "use" | "add" | "import" | "made" | "lenses" | "outward"
+  | "memory" | "memory-set" | "memory-delete"
+  | "practices" | "practice-add" | "practice-set" | "practice-share"
+  | "corrections" | "corrections-add" | "corrections-themes" | "corrections-dismiss" | "corrections-check" }>;
+
+/**
+ * A request in a project that runs no workflow — a project as it starts, the
+ * light flows alone. Every op says here what it does then, so a new op cannot
+ * fall through to a silent success:
+ * - the project's record (session logs, artifacts, sign-off sheets, the host's
+ *   transcripts, text the shell exports) needs only the project, and is done;
+ * - a step a workflow supervises has nothing to supervise, and goes through;
+ * - what only a workflow has (its verbs, variables, stages, journal, work
+ *   items as files) is refused, with why.
+ */
+function withoutWorkflow(req: Exclude<BridgeRequest, ProjectRequest>, root: string, opened: Extract<Opened, { ok: false }>): BridgeResponse {
+  const shell = notOpened(opened, root);
+  const done = (extra: Omit<Answered, "v" | "ok" | "shell" | "context"> = {}): BridgeResponse => ({ v: 1, ok: true, shell, ...extra });
+  const failed = (reason: string): BridgeResponse => ({ v: 1, ok: false, error: reason, shell });
+  switch (req.op) {
+    // The project's record.
+    case "status": return done({ sessions: join(journalBaseOf(root), GEML_DIR, SESSIONS_DIR), practices: practicesOf(root) });
+    case "artifacts": syncArtifacts(undefined, root, req); return done();
+    case "artifact": { const r = recordArtifact(undefined, root, req); return r.ok ? done({ text: r.text }) : failed(r.reason); }
+    case "signoff": signoff(root, req); return done();
+    case "backfill-list": return done({ backfill: backfillList(root, req) });
+    case "backfill-one": { const r = backfillOne(undefined, root, req); return r.ok ? done({ backfill: r.backfill }) : failed(r.reason); }
+    case "turn-ids": { const r = turnIds(root, req); return r.ok ? done({ backfill: r.backfill }) : failed(r.reason); }
+    case "export": {
+      if (req.kind !== "text") return failed(opened.reason);
+      const r = exportOf(undefined, root, req, new Date().toISOString());
+      return r.ok ? done({ exported: { path: r.path, text: r.text } }) : failed(r.reason);
+    }
+    // The machine, for the band's screenshot button and the line of where it runs. The repository's facts
+    // (branches ahead, pull requests, a version bump) are left out: they hold the steps a workflow names.
+    case "attention": return done({ host: hostOf(root) });
+    // Nothing to supervise: the board opens on the light flows, and a tool call goes through.
+    case "refresh": case "board": case "before": case "after": return done();
+    // Only a workflow has these.
+    case "verb": case "learn": case "mark": case "advance": case "pause": case "resume": case "rollback":
+    case "bind": case "new-item":
+      return failed(opened.reason);
+  }
+}
+
+/**
+ * Three kinds of request, kept apart: the ProjectRequests, answered before the
+ * workspace is opened; the rest in a project with no workflow (withoutWorkflow,
+ * where each op says what it does then); the rest with the workflow's workspace.
+ */
 function answer(req: BridgeRequest): BridgeResponse {
   const root = req.root;
   if (req.op === "use") {
@@ -885,33 +962,7 @@ function answer(req: BridgeRequest): BridgeResponse {
     return { v: 1, ok: true, shell: shellAt(req), corrections: correctionsView(ledger, practicesOf(root).list, now, mine) };
   }
   const opened = openFor(req);
-  if (!opened.ok) {
-    const shell = notOpened(opened, req.root);
-    const asks = req.op === "verb" || req.op === "mark" || req.op === "advance" || req.op === "bind" || req.op === "learn" || req.op === "pause" || req.op === "resume" || req.op === "rollback" || req.op === "export";
-    // No workflow keeps no session out of the project's shared record: its work items, decisions and visuals still have a home.
-    // Nor the machine it runs on: the band's screenshot button and the line of where it runs need it, workflow or none.
-    const record = req.op === "status" ? { sessions: join(journalBaseOf(root), GEML_DIR, SESSIONS_DIR), practices: practicesOf(root) }
-      : req.op === "attention" ? { host: hostOf(root) } : {};
-    // Nor what its work made: under the work item the turn is on.
-    if (req.op === "artifacts") syncArtifacts(undefined, root, req);
-    if (req.op === "artifact") {
-      const r = recordArtifact(undefined, root, req);
-      return r.ok ? { v: 1, ok: true, shell, text: r.text } : { v: 1, ok: false, error: r.reason, shell };
-    }
-    // Nor the sign-off sheets of the light flows' work items, written again after each work report.
-    if (req.op === "signoff") {
-      const lang: Lang | undefined = req.lang === "zh" || req.lang === "en" || req.lang === "ja" ? req.lang : undefined;
-      writeSignoffs(root, req.ids, ...(lang !== undefined ? [lang] : []));
-      return { v: 1, ok: true, shell };
-    }
-    // Nor the host's transcripts, read into that record on the first start.
-    if (req.op === "backfill-list") return { v: 1, ok: true, shell, backfill: { sessions: transcriptFiles(root, transcriptsRoot(req)).map(({ file, id, size }) => ({ file, id, size })) } };
-    if (req.op === "backfill-one") {
-      const r = backfillOne(undefined, root, req);
-      return r.ok ? { v: 1, ok: true, shell, backfill: r.backfill } : { v: 1, ok: false, error: r.reason, shell };
-    }
-    return asks ? { v: 1, ok: false, error: opened.reason, shell } : { v: 1, ok: true, shell, ...record };
-  }
+  if (!opened.ok) return withoutWorkflow(req, root, opened);
   const ws = opened.ws;
   /** The answer: the view after the op, and the new stage text when the op changed the stage. */
   const ok = (view: ShellView, extra: Omit<Answered, "v" | "ok" | "shell" | "context"> = {}, context?: string): Answered =>
@@ -1011,25 +1062,17 @@ function answer(req: BridgeRequest): BridgeResponse {
       return r.ok ? ok(ws.view(), { text: r.text }) : failed(r.reason);
     }
     case "backfill-list":
-      return ok(ws.view(), { backfill: { sessions: transcriptFiles(root, transcriptsRoot(req)).map(({ file, id, size }) => ({ file, id, size })) } });
+      return ok(ws.view(), { backfill: backfillList(root, req) });
     case "backfill-one": {
       const r = backfillOne(ws, root, req);
       return r.ok ? ok(ws.view(), { backfill: r.backfill }) : failed(r.reason);
     }
-    case "signoff": {
-      const lang: Lang | undefined = req.lang === "zh" || req.lang === "en" || req.lang === "ja" ? req.lang : undefined;
-      writeSignoffs(root, req.ids, ...(lang !== undefined ? [lang] : []));
+    case "signoff":
+      signoff(root, req);
       return ok(ws.view());
-    }
     case "turn-ids": {
-      const file = transcriptFiles(root, transcriptsRoot(req)).find((f) => f.id === req.session);
-      if (file === undefined) return failed(`no transcript of session ${req.session}`);
-      let text: string;
-      try { text = readText(file.file); } catch (e) { return failed(`cannot read ${basename(file.file)}: ${(e as Error).message}`); }
-      // A file whose last record is cut short is being written (by the host, or by the split-session script rewriting it): no fact yet.
-      const last = text.split(/\r?\n/).reverse().find((l) => l.trim() !== "") ?? "";
-      try { JSON.parse(last); } catch { return failed(`the transcript of session ${req.session} is being written`); }
-      return ok(ws.view(), { backfill: { uuids: (readTranscript(text)?.turns ?? []).map((t) => t.uuid), messages: queuedMessages(text) } });
+      const r = turnIds(root, req);
+      return r.ok ? ok(ws.view(), { backfill: r.backfill }) : failed(r.reason);
     }
     case "board": {
       // The workspace opened for this request: git's facts it read are this moment's.
