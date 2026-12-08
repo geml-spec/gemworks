@@ -2041,7 +2041,9 @@ async function sessionDoc($: EngineInterface, which: string, format: 'geml' | 'm
   }
   if (summary === undefined || summary.turns.length === 0) { $.ui.toast(t('没有可导出的内容')); return undefined }
   if (id === own) summary = withRowIds(summary, await readPrompts($))
-  return { text: logExport(summary, t, format), name: `session-${id.slice(0, 8)}`, ...(known !== undefined && id !== own ? { label: sessionLabel(known, '', t) } : {}) }
+  // The project's name, the folder its .geml/ is in (the main checkout's, whichever worktree exports).
+  const project = (await gemlDir($))?.split(/[\\/]/).filter((p) => p !== '').slice(-2, -1)[0]
+  return { text: logExport(summary, t, format, project), name: `session-${id.slice(0, 8)}`, ...(known !== undefined && id !== own ? { label: sessionLabel(known, '', t) } : {}) }
 }
 
 /** The share dialog's pick for the strict workflow among the flows: no flow file is named so. */

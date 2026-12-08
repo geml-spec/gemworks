@@ -16,7 +16,7 @@ import { applyToFlow, exportText as flowExport, flowText, referenceName, referen
 import { boardText } from '../dist/hosts/claude-code/command.js'
 import { BRIDGE_TIMEOUT_MS, SLOW_TIMEOUT_MS } from '../dist/shell/protocol.js'
 import type { BridgeOp, BridgeResponse } from '../dist/shell/protocol.js'
-import { promptLine, sessionExportOf } from '../dist/shell/sessions.js'
+import { pathTyped, promptLine, sessionExportOf } from '../dist/shell/sessions.js'
 import type { PromptRecord } from '../dist/shell/sessions.js'
 import { MADE_PAGE, MADE_VIEW } from '../dist/shell/made.js'
 import type { MemoryList } from '../dist/store/memory.js'
@@ -100,23 +100,26 @@ const workflowsAtom = atom({ plugin: 'gemworks', key: 'workflows' } as const, nu
 /** One separator in a path: the system's, as the directories it was built from came. */
 const nativePath = (path: string): string => (path.includes('\\') ? path.replace(/\//g, '\\') : path)
 
-/** A path as typed: from the home (~), from the project (./, ../), or as it is. */
+/** A path as typed: from the home (~), absolute (a root or a drive) as it is, any other from the project. */
 function fullPath(typed: string, home: string | undefined, root: string | null): string {
   const s = typed.trim()
-  return nativePath(/^~(?:$|[\\/])/.test(s) && home !== undefined ? `${home}${s.slice(1)}` : /^\.{1,2}(?:$|[\\/])/.test(s) && root !== null ? `${root}/${s}` : s)
+  return nativePath(/^~(?:$|[\\/])/.test(s) && home !== undefined ? `${home}${s.slice(1)}` : !/^(?:[\\/]|[A-Za-z]:[\\/])/.test(s) && root !== null ? `${root}/${s}` : s)
 }
 
 /**
  * The sessions tab's 导入, asked in the engine's own dialog: the newest session exports where an export goes (the
- * project's .geml/exports/, Downloads, the desktop), four at most, each said by its first prompt, its turns and its
- * folder; this session's own left out. A path typed under Other is taken when shaped like one, as the export's dialog
- * takes a place; whatever it is, the import reads it.
+ * person's ~/.gemworks/exports/, which every project's export offers first; the project's .geml/exports/, Downloads,
+ * the desktop), four at most, each session once by its newest export, said by its first prompt, its turns and the
+ * project it came from (the folder, for an export that does not say); this session's own left out. A path typed under
+ * Other, quoted or not, is taken when it is one (pathTyped), as the export's dialog takes a place; whatever file it
+ * names, the import reads it.
  */
 async function pickSessionExport($: EngineInterface, t: Awaited<ReturnType<typeof words>>, home: string | undefined, root: string | null): Promise<string | undefined> {
   let own = ''
   try { own = await $.session.id() } catch { /* headless */ }
   const geml = await gemlDir($)
   const dirs: (readonly [string, string])[] = [
+    ...(home !== undefined ? [[`${home}/.gemworks/exports`, '~/.gemworks/exports'] as const] : []),
     ...(geml !== null ? [[`${geml}/exports`, '.geml/exports'] as const] : []),
     ...(home !== undefined ? [[`${home}/Downloads`, '~/Downloads'] as const, [`${home}/Desktop`, '~/Desktop'] as const] : []),
   ]
@@ -124,15 +127,19 @@ async function pickSessionExport($: EngineInterface, t: Awaited<ReturnType<typeo
     try { return [...(await $.fs.list(dir))].filter((en) => en.kind === 'file' && /^session-.+\.geml$/.test(en.name)).map((en) => ({ path: nativePath(`${dir}/${en.name}`), where, mtimeMs: en.mtimeMs })) } catch { return [] }
   }))).flat().sort((a, b) => b.mtimeMs - a.mtimeMs)
   const offered: { path: string; label: string }[] = []
+  const seen = new Set<string>()
   for (const f of files) {
     if (offered.length === 4) break
     const of = sessionExportOf(await $.fs.read(f.path).then(String, () => ''))
-    if (of === undefined || of.session === own) continue
-    const label = t('{0} · {1} 轮 · {2}', of.first !== undefined ? `「${of.first}」` : of.session.slice(0, 8), of.turns, f.where)
-    // The same session exported twice to one place: the newest stands for both.
-    if (!offered.some((o) => o.label === label)) offered.push({ path: f.path, label })
+    // A session exported more than once, wherever to: its newest export stands for all.
+    if (of === undefined || of.session === own || seen.has(of.session)) continue
+    seen.add(of.session)
+    const said = t('{0} · {1} 轮 · {2}', of.first !== undefined ? `「${of.first}」` : of.session.slice(0, 8), of.turns, of.project ?? f.where)
+    // Two sessions said alike: the session's id tells them apart, as the press finds its file by the words.
+    const label = offered.some((o) => o.label === said) ? `${said} · ${of.session.slice(0, 8)}` : said
+    offered.push({ path: f.path, label })
   }
-  if (offered.length === 0) { $.ui.toast(t('没找到导出的会话（找过 .geml/exports/、下载、桌面）')); return undefined }
+  if (offered.length === 0) { $.ui.toast(t('没找到导出的会话（找过 ~/.gemworks/exports/、.geml/exports/、下载、桌面）')); return undefined }
   // The dialog takes two options at least.
   const options = [...offered.map((o) => o.label), ...(offered.length < 2 ? [t('取消')] : [])]
   let answer: string
@@ -140,7 +147,8 @@ async function pickSessionExport($: EngineInterface, t: Awaited<ReturnType<typeo
   const picked = offered.find((o) => o.label === answer)
   if (picked !== undefined) return picked.path
   // The desktop answers a skip or a dismissal with sentences of its own: only a path is a file.
-  return /^(?:~(?:$|[\\/])|\.{1,2}[\\/]|[\\/]|[A-Za-z]:[\\/])/.test(answer) ? fullPath(answer, home, root) : undefined
+  const typed = pathTyped(answer)
+  return typed !== undefined ? fullPath(typed, home, root) : undefined
 }
 
 /**
@@ -647,28 +655,28 @@ export async function act($: EngineInterface, action: BoardAction, surface?: str
       await update($, exportedAtom, () => null)
       const s = await sessionDoc($, which, 'geml')
       if (s === undefined) return
-      // The places offered: the home's Downloads and desktop where it has them, the project's exports, else the home itself.
+      // The places offered: the person's exports folder first, which every project's 导入 looks in; then the home's
+      // Downloads and desktop where it has them, else the home itself.
       const home = (await $.env.get('HOME').catch(() => undefined)) ?? (await $.env.get('USERPROFILE').catch(() => undefined))
       const has = async (dir: string): Promise<boolean> => home !== undefined && (await $.fs.exists(`${home}/${dir}`).catch(() => false))
       const [downloads, desktop] = await Promise.all([has('Downloads'), has('Desktop')])
-      const places: (readonly [string, string | undefined])[] = [
+      const places: (readonly [string, string])[] = [
+        [t('导出目录 ~/.gemworks/exports/'), '~/.gemworks/exports'],
         ...(downloads ? [[t('下载 ~/Downloads'), '~/Downloads'] as const] : []),
         ...(desktop ? [[t('桌面 ~/Desktop'), '~/Desktop'] as const] : []),
-        [t('本项目 .geml/exports/'), undefined],
       ]
       // The dialog takes two options at least.
       if (places.length < 2) places.push([t('主目录 ~'), '~'])
       const question = s.label !== undefined ? t('把会话「{0}」导出到哪？', s.label) : t('把本会话导出到哪？')
       let answer: string
       try { answer = (await $.ui.ask(question, { options: places.map(([label]) => label), header: t('导出') })).trim() } catch { return }
-      const place = places.find(([label]) => label === answer)
       // The desktop dialog answers a skip, a dismissal or a message sent instead with sentences of its own ("[No preference]"),
-      // not a rejection. So typed text is a place only when shaped like a path — absolute, from the home, or from here —
-      // never by matching those sentences, which belong to the host and to whatever language and version it is.
-      if (place === undefined && !/^(?:~(?:$|[\\/])|\.{1,2}[\\/]|[\\/]|[A-Za-z]:[\\/])/.test(answer)) return
-      const to = place !== undefined ? place[1] : answer
+      // not a rejection. So typed text is a place only when it is a path (pathTyped, its quotes taken off) — never by
+      // matching those sentences, which belong to the host and to whatever language and version it is.
+      const to = places.find(([label]) => label === answer)?.[1] ?? pathTyped(answer)
+      if (to === undefined) return
       await update($, exportedForAtom, () => which)
-      await exportText($, 'text', 'geml', { name: s.name, text: s.text, ...(to !== undefined ? { to } : {}) })
+      await exportText($, 'text', 'geml', { name: s.name, text: s.text, to })
       return
     }
     case 'dialog': await openDialog($, action.dialog); return

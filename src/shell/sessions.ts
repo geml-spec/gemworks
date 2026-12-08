@@ -128,9 +128,10 @@ function fenceFor(text: string): string {
  * GEML — a `data {#session}` index, then a text block for each prompt and each
  * answer — for a file, which another session imports (sessionExportOf); or
  * Markdown, turn by turn, for the share dialog's copy. This session's and
- * another's alike.
+ * another's alike. `project`, the project's name, goes in the index: an export
+ * kept with every project's says where it came from.
  */
-export function logExport(s: SessionSummary, t: T, format: "geml" | "md" = "geml"): string {
+export function logExport(s: SessionSummary, t: T, format: "geml" | "md" = "geml", project?: string): string {
   const title = t("会话 {0}", s.id);
   const turns = [...s.turns].sort((a, b) => a.turn - b.turn);
   if (format === "md") {
@@ -142,7 +143,7 @@ export function logExport(s: SessionSummary, t: T, format: "geml" | "md" = "geml
     }
     return lines.join("\n");
   }
-  const index = { session: s.id, host: s.host, ...(s.branch !== undefined ? { branch: s.branch } : {}), started: s.started, last: s.last, turns: turns.map((turn) => ({ turn: turn.turn, at: turn.at, ...(turn.uuid !== undefined ? { uuid: turn.uuid } : {}), decisions: turn.decisions })) };
+  const index = { session: s.id, host: s.host, ...(project !== undefined && project !== "" ? { project } : {}), ...(s.branch !== undefined ? { branch: s.branch } : {}), started: s.started, last: s.last, turns: turns.map((turn) => ({ turn: turn.turn, at: turn.at, ...(turn.uuid !== undefined ? { uuid: turn.uuid } : {}), decisions: turn.decisions })) };
   const blocks = turns.flatMap((turn) => {
     const prompt = turn.prompt.replace(/\r\n?/g, "\n");
     const out = [`${fenceFor(prompt)} text {#prompt-${turn.turn}}\n${prompt}\n${fenceFor(prompt)}\n`];
@@ -155,13 +156,17 @@ export function logExport(s: SessionSummary, t: T, format: "geml" | "md" = "geml
   return [`=== meta\ntitle = ${JSON.stringify(title)}\n===\n`, `=== data {#session format=json}\n${JSON.stringify(index, null, 2)}\n===\n`, ...blocks].join("\n");
 }
 
+/** A prompt's line that is a notice of gemworks' own, pasted back by the person: it says nothing of what the session was about. */
+const isNotice = (line: string): boolean => /^gemworks\s*[:：]/i.test(line);
+
 /**
  * What a file holds when it is a session's export (logExport's GEML): the
- * session, how many turns, and the first prompt's line; undefined for any other
- * file. The exports 0.4.20 and earlier wrote of a session's own prompts (a
- * `prompts` index, no answers) read too: they are gemworks' files.
+ * session, how many turns, its first prompt's line (a pasted gemworks notice
+ * passed over) and the project it came from when the export says; undefined for
+ * any other file. The exports 0.4.20 and earlier wrote of a session's own
+ * prompts (a `prompts` index, no answers) read too: they are gemworks' files.
  */
-export function sessionExportOf(text: string): { session: string; turns: number; first?: string } | undefined {
+export function sessionExportOf(text: string): { session: string; turns: number; first?: string; project?: string } | undefined {
   const lines = text.replace(/\r\n?/g, "\n").split("\n");
   const open = lines.findIndex((l) => /^===\s*data\s*\{#session(\s[^}]*)?\}\s*$/.test(l));
   const close = open < 0 ? -1 : lines.findIndex((l, i) => i > open && l.trim() === "===");
@@ -169,15 +174,38 @@ export function sessionExportOf(text: string): { session: string; turns: number;
   let index: unknown;
   try { index = JSON.parse(lines.slice(open + 1, close).join("\n")); } catch { return undefined; }
   if (typeof index !== "object" || index === null) return undefined;
-  const { session, turns, prompts } = index as { session?: unknown; turns?: unknown; prompts?: unknown };
+  const { session, turns, prompts, project } = index as { session?: unknown; turns?: unknown; prompts?: unknown; project?: unknown };
   const list = Array.isArray(turns) ? turns : Array.isArray(prompts) ? prompts : undefined;
   if (typeof session !== "string" || session === "" || list === undefined) return undefined;
-  // The first prompt's block: its fence, as wide as it was written, closes it.
-  const head = lines.findIndex((l, i) => i > close && /^={3,}\s*text\s*\{#prompt-\d+\}\s*$/.test(l));
-  const fence = head < 0 ? "" : /^=+/.exec(lines[head]!)![0];
-  const end = head < 0 ? -1 : lines.findIndex((l, i) => i > head && l.trim() === fence);
-  const first = end < 0 ? "" : promptLine(lines.slice(head + 1, end).join("\n"), 40);
-  return { session, turns: list.length, ...(first !== "" ? { first } : {}) };
+  // Each prompt's block in turn, its fence as wide as it was written closing it, until one says something of the person's.
+  let first = "";
+  for (let from = close; first === "";) {
+    const head = lines.findIndex((l, i) => i > from && /^={3,}\s*text\s*\{#prompt-\d+\}\s*$/.test(l));
+    if (head < 0) break;
+    const fence = /^=+/.exec(lines[head]!)![0];
+    const end = lines.findIndex((l, i) => i > head && l.trim() === fence);
+    if (end < 0) break;
+    const line = promptLine(lines.slice(head + 1, end).join("\n"), 40);
+    if (!isNotice(line)) first = line;
+    from = end;
+  }
+  return { session, turns: list.length, ...(first !== "" ? { first } : {}), ...(typeof project === "string" && project !== "" ? { project } : {}) };
+}
+
+/**
+ * A place typed under a dialog's Other, as a path: the spaces, a leading `@`
+ * (the prompt box's mention) and the quotes a copied path comes in taken off;
+ * undefined when it is none. The desktop answers a skip, a dismissal or a
+ * message sent instead with sentences of its own, which are never matched: a
+ * path is one line that is the home (`~`), holds a separator, or ends in `.geml`.
+ */
+export function pathTyped(answer: string): string | undefined {
+  let s = answer.trim();
+  if (s === "" || /[\r\n]/.test(s)) return undefined;
+  s = s.replace(/^@/, "").trim();
+  const quoted = /^["'“‘`](.*)["'”’`]$/s.exec(s);
+  if (quoted !== null) s = quoted[1]!.trim();
+  return s === "~" || /[\\/]/.test(s) || /\.geml$/i.test(s) ? s : undefined;
 }
 
 /** Whether a line fits the pane: a guard for the tests, so the export's width rules live here. */

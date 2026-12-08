@@ -90,6 +90,8 @@ function world(on: On) {
     sessionsDir: null as string | null,
     /** Files the module wrote or a test laid down, by path. */
     files: new Map<string, string>(),
+    /** When a file listed was last written, by path: 0 unless set. */
+    mtimes: new Map<string, number>(),
     /** The open pull requests the attention answer carries. */
     prs: [] as { number: number; branch: string; green: boolean; failing: string[] }[],
     /** The local branches ahead of their upstream the attention answer carries. */
@@ -322,7 +324,7 @@ function world(on: On) {
   on('fs.exists', ($, e) => ({ value: w.files.has(posix(e.path)) }))
   on('fs.list', ($, e) => {
     const dir = posix(e.path ?? '').replace(/\/$/, '')
-    return { value: [...w.files.entries()].filter(([p]) => p.startsWith(`${dir}/`) && !p.slice(dir.length + 1).includes('/')).map(([p, text]) => ({ name: p.slice(dir.length + 1), kind: 'file' as const, size: text.length, mtimeMs: 0, isLink: false })) }
+    return { value: [...w.files.entries()].filter(([p]) => p.startsWith(`${dir}/`) && !p.slice(dir.length + 1).includes('/')).map(([p, text]) => ({ name: p.slice(dir.length + 1), kind: 'file' as const, size: text.length, mtimeMs: w.mtimes.get(p) ?? 0, isLink: false })) }
   })
   on('fs.read', ($, e) => (posix(e.path).endsWith('/.claude-plugin/plugin.json') && w.manifest !== null ? { value: JSON.stringify({ version: w.manifest }) } : w.files.has(posix(e.path)) ? { value: w.files.get(posix(e.path)) as string }
     : !posix(e.path).startsWith(`${ROOT}/`) && [...w.shipped.keys()].some((end) => posix(e.path).endsWith(end)) ? { value: [...w.shipped].find(([end]) => posix(e.path).endsWith(end))?.[1] as string }
@@ -1480,27 +1482,32 @@ test('the session tab lists each prompt by day, newest first, with what its turn
   expect(await pane.find({ type: 'Text', text: /2 次工具调用 · tests-pass ✓ · 进 #review/ }), 'what the first turn did').toBeDefined()
   expect(await pane.find({ type: 'Text', text: /进行中…/ }), 'the last is still going').toBeDefined()
   // The export sits on this session's heading: a press asks where to, and the record goes there as GEML; no format to pick.
-  // The places offered are the folders there are: Downloads and the desktop where the home has them, else the home itself.
+  // The places offered: the person's exports folder first, which every project's 导入 looks in; then the folders there
+  // are, Downloads and the desktop where the home has them, else the home itself.
   expect((await pane.findAll({ type: 'Button' })).filter((b) => /^export-own-/.test(String(b.key))), 'no format buttons').toEqual([])
   await pane.press({ key: 'export-own' })
-  expect(asked.at(-1)?.options, 'a home with neither folder').toEqual(['本项目 .geml/exports/', '主目录 ~'])
+  expect(asked.at(-1)?.options, 'a home with neither folder').toEqual(['导出目录 ~/.gemworks/exports/', '主目录 ~'])
   w.files.set(`${HOME}/Downloads`, '')
   await pane.press({ key: 'export-own' })
-  expect(asked.at(-1)?.options).toEqual(['下载 ~/Downloads', '本项目 .geml/exports/'])
+  expect(asked.at(-1)?.options).toEqual(['导出目录 ~/.gemworks/exports/', '下载 ~/Downloads'])
   w.files.set(`${HOME}/Desktop`, '')
   await pane.press({ key: 'export-own' })
-  expect(asked.at(-1)).toEqual({ question: '把本会话导出到哪？', header: '导出', options: ['下载 ~/Downloads', '桌面 ~/Desktop', '本项目 .geml/exports/'] })
+  expect(asked.at(-1)).toEqual({ question: '把本会话导出到哪？', header: '导出', options: ['导出目录 ~/.gemworks/exports/', '下载 ~/Downloads', '桌面 ~/Desktop'] })
   const exported = w.sent.filter((r) => r.op === 'export').at(-1) as Req
   expect(exported, 'a place typed under Other').toMatchObject({ kind: 'text', format: 'geml', name: 'session-sess-123', to: '~/notes' })
   expect(String(exported['text'])).toMatch(/^=== meta\n/)
   expect(String(exported['text'])).toContain('把测试补上，然后开 PR。')
+  expect(String(exported['text']), 'the project it came from: the folder its .geml/ is in').toContain('"project": "app"')
   expect(w.toasts.at(-1)).toBe('已导出 .geml/exports/session-sess-123.geml')
   answer = '下载 ~/Downloads'
   await pane.press({ key: 'export-own' })
   expect(w.sent.filter((r) => r.op === 'export').at(-1), 'an option is its folder').toMatchObject({ to: '~/Downloads' })
-  answer = '本项目 .geml/exports/'
+  answer = '导出目录 ~/.gemworks/exports/'
   await pane.press({ key: 'export-own' })
-  expect((w.sent.filter((r) => r.op === 'export').at(-1) as Req)['to'], "the project's exports: no place sent").toBeUndefined()
+  expect(w.sent.filter((r) => r.op === 'export').at(-1), 'the exports folder').toMatchObject({ to: '~/.gemworks/exports' })
+  answer = '"/tmp/my exports"'
+  await pane.press({ key: 'export-own' })
+  expect(w.sent.filter((r) => r.op === 'export').at(-1), 'a path typed in quotes: the quotes off').toMatchObject({ to: '/tmp/my exports' })
   // Under the session, a link to the file the last export wrote, while that file is there.
   const file = `${ROOT}/.geml/exports/session-sess-123.geml`
   w.files.set(file, '')
@@ -1511,7 +1518,7 @@ test('the session tab lists each prompt by day, newest first, with what its turn
   await pane.press({ key: 'export-own' })
   expect(await pane.find({ type: 'Button', key: 'exported' }), 'a skip after an export').toBeUndefined()
   // A file moved or deleted since draws no line.
-  answer = '本项目 .geml/exports/'
+  answer = '导出目录 ~/.gemworks/exports/'
   await pane.press({ key: 'export-own' })
   expect(await pane.find({ type: 'Button', key: 'exported' }), 'exported again').toBeDefined()
   w.files.delete(file)
@@ -1553,7 +1560,7 @@ test("导入 on this session's heading: the newest session exports where exports
   const pane = await $.ui.mount({ plugin: 'gemworks', surface: 'terminal', component: 'Pane', requestId: 'gemworks-board', props: PANE })
   // A new session, with no turn yet, is where an import is wanted: 导入 is on its heading.
   await pane.press({ key: 'import-session' })
-  expect([asked, w.toasts.at(-1)], 'nothing exported anywhere: no dialog').toEqual([[], '没找到导出的会话（找过 .geml/exports/、下载、桌面）'])
+  expect([asked, w.toasts.at(-1)], 'nothing exported anywhere: no dialog').toEqual([[], '没找到导出的会话（找过 ~/.gemworks/exports/、.geml/exports/、下载、桌面）'])
   const project = `${ROOT}/.geml/exports`
   w.files.set(`${project}/session-other-aa.geml`, SESSION_EXPORT('other-aaaa', '比较两次调研的接口'))
   w.files.set(`${project}/session-sess-123.geml`, SESSION_EXPORT('sess-1234567890', '本会话自己的'))
@@ -1583,6 +1590,29 @@ test("导入 on this session's heading: the newest session exports where exports
   answer = '[No preference]'
   await pane.press({ key: 'import-session' })
   expect(filled.length, 'nothing more filled').toBe(before)
+  // A path typed in quotes, as a copied path comes, or as an @-mention: the quotes off. One from the project needs no ./.
+  for (const [typed, path] of [
+    [`"${HOME}/Downloads/session-third-bb.geml"`, `${HOME}/Downloads/session-third-bb.geml`],
+    ['@"~/Downloads/session-third-bb.geml"', `${HOME}/Downloads/session-third-bb.geml`],
+    ['.geml/exports/session-other-aa.geml', `${ROOT}/.geml/exports/session-other-aa.geml`],
+  ] as const) {
+    answer = typed
+    await pane.press({ key: 'import-session' })
+    expect(filled.at(-1), typed).toBe(`接着会话 ${path.includes('other') ? 'other-aa' : 'third-bb'} 往下做，它导出的提问、回答和决定：@"${path}"\n`)
+  }
+  // The person's exports folder, which every project's export offers first, is looked in first: an export there from
+  // another project says that project. A session exported more than once shows once, by its newest export; a gemworks
+  // notice pasted in as its first prompt is passed over.
+  const shared = `${HOME}/.gemworks/exports`
+  const from = (text: string, project: string): string => text.replace('"host": "claude-code"', `"host": "claude-code",\n  "project": "${project}"`)
+  w.files.set(`${shared}/session-dgwh-cc.geml`, from(SESSION_EXPORT('dgwh-cccc', 'gemworks: 导出失败：没有工作流'), 'dgwh'))
+  w.mtimes.set(`${shared}/session-dgwh-cc.geml`, 3)
+  w.files.set(`${HOME}/Downloads/session-dgwh-cc.geml`, SESSION_EXPORT('dgwh-cccc', '旧的那份'))
+  w.mtimes.set(`${HOME}/Downloads/session-dgwh-cc.geml`, 1)
+  answer = '「继续」 · 2 轮 · dgwh'
+  await pane.press({ key: 'import-session' })
+  expect(asked.at(-1)?.options).toEqual(['「继续」 · 2 轮 · dgwh', '「比较两次调研的接口」 · 2 轮 · .geml/exports', '「迁库盘点」 · 2 轮 · ~/Downloads'])
+  expect(filled.at(-1)).toBe(`接着会话 dgwh-ccc 往下做，它导出的提问、回答和决定：@"${shared}/session-dgwh-cc.geml"\n`)
   expect(sent, 'an import sends nothing: the person adds what to do next').toEqual([])
   await pane.unmount()
 })

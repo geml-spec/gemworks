@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parse } from "@geml/geml";
-import { answerGist, logExport, promptLine, promptTail, sessionExportOf, withLogged, withRowIds } from "../../dist/shell/sessions.js";
+import { answerGist, logExport, pathTyped, promptLine, promptTail, sessionExportOf, withLogged, withRowIds } from "../../dist/shell/sessions.js";
 import { wordsFor } from "../../dist/shell/text.js";
 
 const t = wordsFor("zh");
@@ -83,6 +83,35 @@ test("an import reads back what the export wrote: the session, its turns and its
   const flow = '=== meta\ntitle   = "新功能"\nprofile = "geml-statechart/v1"\n===\n\n=== diagram {#flow format=geml-statechart caption="新功能"}\n{"initial":"a","states":{},"transitions":[]}\n===\n';
   for (const other of ["", "hello", flow, '=== data {#session format=json}\n{"session": ""}\n===\n', '=== data {#session format=json}\n{"session": "x"}\n===\n', '=== data {#session format=json}\nnot json\n===\n', '=== data {#session format=json}\n{"session":"x","turns":[]}\n'])
     assert.equal(sessionExportOf(other), undefined, JSON.stringify(other.slice(0, 40)));
+});
+
+test("an export says the project it came from, and its first prompt is the first that is the person's: a gemworks notice pasted in is passed over", () => {
+  const geml = logExport(S, t, "geml", "dgwh");
+  const index = parse(geml).children.find((b) => b.kind === "block" && b.id === "session").value;
+  assert.equal(index.project, "dgwh");
+  assert.deepEqual(sessionExportOf(geml), { session: "s-2", turns: 2, first: "runtime 的 PR 能合吗", project: "dgwh" });
+  assert.equal(parse(logExport(S, t, "geml", "")).children.find((b) => b.kind === "block" && b.id === "session").value.project, undefined, "no name, no field");
+  const pasted = { ...S, turns: [
+    { turn: 1, at: "2026-10-12T08:00:00Z", prompt: "gemworks: 导出失败：没有工作流", decisions: [] },
+    { turn: 2, at: "2026-10-12T08:10:00Z", prompt: "gemworks：已导出 .geml/exports/x.geml", decisions: [] },
+    { turn: 3, at: "2026-10-12T08:20:00Z", prompt: "这里会话跟 workflow 怎么耦合在一起", decisions: [] },
+  ] };
+  assert.equal(sessionExportOf(logExport(pasted, t)).first, "这里会话跟 workflow 怎么耦合在一起");
+  assert.equal(sessionExportOf(logExport({ ...pasted, turns: pasted.turns.slice(0, 2) }, t)).first, undefined, "only notices: none, and the id says the session");
+});
+
+test("a path typed under a dialog's Other: its quotes, a leading @ and the spaces taken off; the host's sentences for a skip or a dismissal are none", () => {
+  for (const [typed, path] of [
+    ['"C:\\Users\\me\\Downloads\\session-287c4764-3.geml"', "C:\\Users\\me\\Downloads\\session-287c4764-3.geml"],
+    ["  '/home/me/out'  ", "/home/me/out"],
+    ['@"~/.gemworks/exports/session-a.geml"', "~/.gemworks/exports/session-a.geml"],
+    ["“D:\\exports\\a.geml”", "D:\\exports\\a.geml"],
+    ["~", "~"], ["~/notes", "~/notes"], ["./out", "./out"], ["../out", "../out"], ["/tmp/out", "/tmp/out"], ["D:\\out", "D:\\out"],
+    ["exports/session-a.geml", "exports/session-a.geml"], ["session-a.geml", "session-a.geml"],
+  ]) assert.equal(pathTyped(typed), path, typed);
+  for (const none of ["", "  ", "notes", "无偏好", "[No preference]", "[User dismissed — do not proceed, wait for next instruction]",
+    "[User did not answer this question — they sent a message instead. Treat that message as their response; do not re-ask.]", "~/a\n~/b", '""'])
+    assert.equal(pathTyped(none), undefined, JSON.stringify(none));
 });
 
 test("a session's prompts the store let go come back from its record: the person's, at their times, with what each turn did; none twice", () => {
