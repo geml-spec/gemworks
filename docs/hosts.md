@@ -57,8 +57,11 @@ What you get:
   of their own or deleted with the bundled `split-session` skill, the record
   backed up first; then the project's other sessions, the project's Claude Code
   memory and what every session decided. Each session's heading exports its
-  record as GEML, asking where to put it: Downloads, the desktop, the project's
-  `.geml/exports/`, or a folder or file typed in. **Work items**: what waits on you
+  record as GEML, asking where to put it: `~/.gemworks/exports/`, which every
+  project shares, Downloads, the desktop, or a folder or file typed in; the
+  tab's Import lists the sessions exported there and in the project's
+  `.geml/exports/`, each session once by its newest export, or takes a path
+  typed in, and carries the one picked on in this session. **Work items**: what waits on you
   on top, each with its buttons (a question, a step only you judge, an approval
   whose guard holds, a variable to tick, a model stuck on a refused call, a
   bridge that is down); then the work items on the way, the step each has
