@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.4.23] — 2026-12-11
+
+- **Sessions start faster.** Each session keeps one Node running for the
+  bridge (`gemworks hook --serve`) instead of starting one for every request:
+  a request it takes is answered in a few milliseconds instead of about a third
+  of a second. The Node found at the first start is remembered, so later starts
+  search for none, and a start reads the board once. A request made while that
+  Node is busy, the two slow ones (gh's facts for the band, the list of every
+  transcript), and every request on a Claude Code that cannot hold a child start
+  a Node of their own, as before, and so does anything that goes wrong. Reading
+  past sessions into the record waits 100 ms between files instead of 300.
+
+- **One export for a session, found from any project.** Exporting a session,
+  this one or another, writes the same file: every prompt with its answer and
+  the decisions, from the project's session record. It goes to
+  `~/.gemworks/exports/` unless you choose Downloads, the desktop or a path.
+  导入 on the sessions tab lists the sessions exported there, in the project's
+  `.geml/exports/`, in Downloads and on the desktop, each once by its newest
+  export, named by its first prompt with its turns and its project; picking one
+  puts its file in the prompt box to carry on from. A path typed in either
+  dialog may keep its quotes or a leading @.
+
+- **A resumed session's prompts come back.** The sessions tab kept the prompts
+  of the last few sessions only, so a session resumed after many others showed
+  an empty 本会话. Its prompts now come back from the project's session record,
+  each with the first sentence of its answer, and the tab keeps ten sessions
+  instead of eight.
+
+- **A project with no workflow exports a session too.** What needs a workflow
+  there (its verbs, a new work item, a journal export) now says so instead of
+  answering as if it were done.
+
 ## [0.4.16] — 2026-12-01
 
 - **The critique runs on three more flows.** A feature is critiqued after
