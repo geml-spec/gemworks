@@ -87,7 +87,7 @@ Once it's done, the board shows your earlier sessions and artifacts.
 
 It comes with ten starter flows: **design**, **feature**, **bugfix**, **optimize**, **incident**, **review**,
 **research**, **refactor**, **docs** and **analysis**. Each step says which pitfall it guards against.
-The first step of **feature**, for instance, is "Mockup: you've seen it and said yes", against "building
+One step of **feature**, for instance, is "Mockup: you've seen it and said yes", against "building
 something that isn't what you wanted, the costliest thing to redo".
 
 As you work, the flows grow, and shrink too:

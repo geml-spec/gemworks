@@ -35,7 +35,7 @@ test("the flows: the shipped ten, a project's own copy of one in its place, and 
   writeFileSync(join(own, "writing.geml"), shipped.replace(/^title\s*=.*$/m, 'title = "写文章"'));
   const flows = coachFlowsAt(root);
   assert.deepEqual(flows.map((f) => f.name), ["design", "feature", "bugfix", "optimize", "incident", "review", "research", "refactor", "docs", "analysis", "writing"]);
-  assert.equal(flows.find((f) => f.name === "feature").states[0].title, "画样稿", "the project's own copy, not the shipped one");
+  assert.equal(flows.find((f) => f.name === "feature").states.find((s) => s.id === "mockup").title, "画样稿", "the project's own copy, not the shipped one");
 });
 
 test("work: an item reported into this session's log, updated by its id; a step the person judges needs their words", () => {
@@ -44,7 +44,7 @@ test("work: an item reported into this session's log, updated by its id; a step 
   const made = recordWork(root, "codex", "cx1", { items: [{ title: "看板", flow: "feature", needs: "你看样稿" }] }, AT);
   assert.equal(made.ok, true, made.text);
   const [item] = workItemsAt(root, coachFlowsAt(root));
-  assert.deepEqual([item.title, item.flow, item.state, item.session, item.needs], ["看板", "feature", "mockup", "cx1", "你看样稿"]);
+  assert.deepEqual([item.title, item.flow, item.state, item.session, item.needs], ["看板", "feature", "settle", "cx1", "你看样稿"]);
   const refused = recordWork(root, "codex", "cx1", { items: [{ id: item.id, title: "看板", flow: "feature", met: ["mockup"] }] }, AT);
   assert.equal(refused.ok, false);
   assert.match(refused.text, /the person's to meet/);
@@ -57,13 +57,13 @@ test("work: an item reported into this session's log, updated by its id; a step 
 
 test("practice: recorded on its step into the project's layer, and read back beside the next prompt of the session whose item stands there", () => {
   const root = gitRepo();
-  recordWork(root, "dsh", "s1", { items: [{ title: "看板", flow: "feature" }] }, AT);
+  recordWork(root, "dsh", "s1", { items: [{ title: "看板", flow: "feature", met: ["settle"], said: "定了" }] }, AT);
   const r = recordPractices(root, "dsh", "s1", { practices: [{ flow: "feature", step: "mockup", text: "样稿先画最简单的一版", layer: "project", why: "11-09 改了三遍" }] }, AT);
   assert.equal(r.ok, true, r.text);
   assert.deepEqual(readPractices(root).practices.filter((p) => p.layer === "project").map((p) => [p.flow, p.step, p.text]), [["feature", "mockup", "样稿先画最简单的一版"]]);
   let lines = loopContext(root, "s1");
   assert.equal(lines.length, 2);
-  assert.match(lines[0], /^\[gemworks\] work items on the way: #\S+ «看板» \(feature: at mockup 样稿\)/);
+  assert.match(lines[0], /^\[gemworks\] work items on the way: #\S+ «看板» \(feature: met settle; at mockup 样稿\)/);
   assert.match(lines[1], /the practices: \(1\) 样稿先画最简单的一版 — 11-09 改了三遍$/, "with why it was learned; no ledger, no count");
   // The person's ledger (under the home directory): a correction of the same theme said before the practice was written.
   const id = readPractices(root).practices.find((p) => p.text === "样稿先画最简单的一版").id;
@@ -126,7 +126,7 @@ test("the tools a host lists, called by name; what the model is told once names 
   assert.equal(r.ok, false);
   assert.match(r.text, /no work item is on the way/);
   const told = loopPrompt(coachFlowsAt(root)).join("\n");
-  assert.match(told, /feature 新功能: mockup 样稿 \(you\) → build/);
+  assert.match(told, /feature 新功能: settle 定稿 \(you\) → mockup 样稿 \(you\) → build/);
   assert.match(told, /`answer` tool/);
   assert.deepEqual(loopPrompt([]).length, 1, "with no flows, only the ask");
 });
@@ -151,10 +151,10 @@ test("work: an empty report records nothing; a bad item beside a good one is lef
   assert.deepEqual(recordWork(root, "codex", "cx1", { items: [] }, AT), { ok: false, text: "Nothing recorded: items is a list of work items." });
   const mixed = recordWork(root, "codex", "cx1", { items: [{ title: "看板", flow: "feature" }, { title: "x", flow: "nope" }] }, AT);
   assert.equal(mixed.ok, true, mixed.text);
-  assert.match(mixed.text, /^Recorded #\S+ «看板» \(feature: mockup\)\. Left out: item 2: flow must be one of design, feature/);
+  assert.match(mixed.text, /^Recorded #\S+ «看板» \(feature: settle\)\. Left out: item 2: flow must be one of design, feature/);
   const [item] = workItemsAt(root, coachFlowsAt(root));
   const done = recordWork(root, "codex", "cx1", { items: [{ id: item.id, flow: "feature", status: "done" }] }, "2026-11-09T08:05:00.000Z");
-  assert.equal(done.text, `Recorded #${item.id} «看板» (feature: mockup, done).`);
+  assert.equal(done.text, `Recorded #${item.id} «看板» (feature: settle, done).`);
 });
 
 test("practice: a call with no list records nothing; one moved in from memory is marked so, and the project's memory with it", () => {
@@ -185,7 +185,7 @@ test("answer: yes is true or false; a yes to a new step changes the flow as the 
   assert.deepEqual(answerProposal(root, { proposal: step.id, said: "加上" }), { ok: false, text: "Nothing done: yes is true or false." });
   assert.match(answerProposal(root, { proposal: 7, yes: true, said: "加上" }).text, /^Nothing done: no open proposal  \(open: /, "a proposal named by no string is none");
   assert.deepEqual(answerProposal(root, { proposal: `#${step.id}`, yes: true, said: "加上评审样稿" }), { ok: true, text: `Accepted ${step.id}: the flow feature is changed.` });
-  assert.deepEqual(coachFlowsAt(root).find((f) => f.name === "feature").states.slice(0, 2).map((s) => s.title), ["样稿", "评审样稿"]);
+  assert.deepEqual(coachFlowsAt(root).find((f) => f.name === "feature").states.slice(1, 3).map((s) => s.title), ["样稿", "评审样稿"]);
   assert.deepEqual(answerProposal(root, { proposal: other.id, yes: false, said: "不用" }), { ok: true, text: `Declined ${other.id}; it is not proposed again.` });
   assert.deepEqual(proposalsAt(root).map((p) => [p.id, p.status]), [[step.id, "accepted"], [other.id, "declined"]]);
 });

@@ -104,7 +104,7 @@ test("the process audit on the sheet: a closed item that falls short says how ma
   // Reported done with nothing met: every step unfinished, and no «all steps passed».
   const none = signoffPage({ item: { ...base, met: [] }, flow: feature, opened: AT, commits: [], artifacts: [], clock, day, t: zh });
   assert.deepEqual(errorsOf(none), []);
-  assert.ok(none.includes("已完成：5 步里过了 0 步，有 5 处差距，见下。"), none);
+  assert.ok(none.includes("已完成：6 步里过了 0 步，有 6 处差距，见下。"), none);
   assert.ok(none.includes("- 「评论」：评论尚未处理完"), "the critique owed too: it would have come after 验证");
   assert.ok(none.includes("# 差距 {#gaps}") && none.includes("- 「样稿」：未到此步即报完成"));
   assert.ok(!none.includes("都过了"));

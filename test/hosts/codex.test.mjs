@@ -183,11 +183,11 @@ test("the work loop through Codex's hooks: told at the start, the items beside a
   const env = data();
   const start = codex(root, { hook_event_name: "SessionStart", source: "startup" }, env).out.hookSpecificOutput.additionalContext;
   assert.match(start, /gemworks `note` tool/);
-  assert.match(start, /feature 新功能: mockup 样稿 \(you\) → build/);
+  assert.match(start, /feature 新功能: settle 定稿 \(you\) → mockup 样稿 \(you\) → build/);
   assert.match(start, /`answer` tool/);
   recordWork(root, "codex", "sess-1", { items: [{ title: "看板", flow: "feature", needs: "你看样稿" }] });
   const prompt = codex(root, { hook_event_name: "UserPromptSubmit", prompt: "接着做" }, env).out.hookSpecificOutput.additionalContext;
-  assert.match(prompt, /\[gemworks\] work items on the way: #\S+ «看板» \(feature: at mockup 样稿, needs 你看样稿\)/);
+  assert.match(prompt, /\[gemworks\] work items on the way: #\S+ «看板» \(feature: at settle 定稿, needs 你看样稿\)/);
   assert.match(readFileSync(join(root, ".geml", "board.geml"), "utf8"), /看板/, "the board, written at the prompt");
   // The turn writes a file and reports no work item: sent back once with the reminder, then let end.
   codex(root, { hook_event_name: "PostToolUse", tool_name: "apply_patch", tool_use_id: "p1", tool_input: { command: "*** Begin Patch\n*** Add File: src/b.ts\n+x\n*** End Patch" }, tool_response: "Done" }, env);

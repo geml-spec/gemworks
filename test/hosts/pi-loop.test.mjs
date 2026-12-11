@@ -64,14 +64,14 @@ test("on a session with no workflow: the tools record, the run's system prompt c
   const system = await w.prompt("接着做");
   assert.match(system, /^BASE\n\n# gemworks: work items\n\n/);
   assert.match(system, /`gemworks_work` tool/);
-  assert.match(system, /\[gemworks\] work items on the way: #\S+ «看板» \(feature: at mockup 样稿, needs 你看样稿\)/);
+  assert.match(system, /\[gemworks\] work items on the way: #\S+ «看板» \(feature: at settle 定稿, needs 你看样稿\)/);
   assert.doesNotMatch(system, /gemworks `\w+` tool/, "every tool named as Pi names it");
   const data = piLoopData(dir, "s-1");
   const band = bandLines(data, "s-1");
-  assert.match(band[0], /^gemworks · #\S+ 看板 · 新功能 · 样稿  \/gemworks 看板$/);
-  assert.match(band[1], /^等你：样稿：你看过说行　在对话里说「行」或「要改」/);
+  assert.match(band[0], /^gemworks · #\S+ 看板 · 新功能 · 定稿  \/gemworks 看板$/);
+  assert.match(band[1], /^等你：定稿：参照物、定义存在哪、现状、不做什么、怎么验收，五项都有答案　在对话里说「定了」或「还有/);
   const board = boardLines(data);
-  assert.ok(board.some((l) => /^ {4}新功能：\[样稿\] → 实现 → 验证 → 评论 → 你确认$/.test(l)));
+  assert.ok(board.some((l) => /^ {4}新功能：\[定稿\] → 样稿 → 实现 → 验证 → 评论 → 你确认$/.test(l)));
   // No UI: the board is said in a notice.
   await w.commands.get("gemworks").handler("", w.ctx);
   assert.match(w.notices().at(-1).message, /^Gemworks 看板/);
@@ -134,7 +134,7 @@ test("the band and the board from the record: met steps ticked, what comes next,
   assert.equal(band.at(-1), "这一步：先写测试再实现");
   const board = boardLines(d);
   assert.ok(board.some((l) => /^ {2}提议 q\S+：feature 加一步「评审样稿」/.test(l)), "a proposal waits under its label");
-  assert.ok(board.includes("    新功能：样稿 ✓ → [实现] → 验证 → 评论 → 你确认"));
+  assert.ok(board.includes("    新功能：定稿 → 样稿 ✓ → [实现] → 验证 → 评论 → 你确认"));
   assert.ok(board.includes("    接下来：写实现"));
   assert.ok(board.includes("    做法 1：先写测试再实现"));
   assert.ok(board.some((l) => /^ {2}#\S+ 放着（暂缓）$/.test(l)));
@@ -192,7 +192,7 @@ test("a typed prompt is labelled by the session's own model, with the step this 
   await w.prompt("看板再加个页签");
   const row = await until(() => readLedger().prompts.find((p) => p.text === "看板再加个页签"));
   assert.ok(row !== undefined, "labelled behind the run");
-  assert.deepEqual([row.session, row.kind, row.flow, row.step], ["s-1", "task", "feature", "mockup"]);
+  assert.deepEqual([row.session, row.kind, row.flow, row.step], ["s-1", "task", "feature", "settle"]);
 });
 
 test("a band the host cannot draw stops nothing: the session is recorded and each run still carries the loop", async () => {

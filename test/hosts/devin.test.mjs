@@ -126,7 +126,7 @@ test("the record and the work loop through Devin's hooks: a prompt once a turn; 
   const root = gitRepo();
   const env = homeEnv();
   const log = () => parseLog(readFileSync(join(sessionsDirOf(root), logName("devin", "s-1")), "utf8"));
-  assert.match(said(root, { hook_event_name: "SessionStart", source: "startup" }, env).hookSpecificOutput.additionalContext, /feature 新功能: mockup 样稿 \(you\) → build/);
+  assert.match(said(root, { hook_event_name: "SessionStart", source: "startup" }, env).hookSpecificOutput.additionalContext, /feature 新功能: settle 定稿 \(you\) → mockup 样稿 \(you\) → build/);
   said(root, { hook_event_name: "UserPromptSubmit", prompt_id: "p1", prompt: "接 Devin" }, env);
   assert.equal(said(root, { hook_event_name: "UserPromptSubmit", prompt_id: "p1", prompt: "接 Devin" }, env), null, "the same turn: nothing said again");
   said(root, { hook_event_name: "PostToolUse", prompt_id: "p1", tool_name: "write", tool_input: { file_path: join(root, "src", "devin-made.ts") }, tool_response: { success: true, output: "", error: null } }, env);

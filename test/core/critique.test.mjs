@@ -29,8 +29,8 @@ test("the critique is a background step, judged by fact, before the person's say
   assert.deepEqual([step?.id, step?.title, step?.judge, step?.background, step?.since], ["critique", "评论", "fact", true, "2026-11-29"]);
   const order = (name) => flowOf(name).states.map((s) => s.id);
   assert.deepEqual(order("docs"), ["kind", "write", "tryout", "critique", "confirm", "done"]);
-  assert.deepEqual(order("feature"), ["mockup", "build", "verify", "critique", "confirm", "done"]);
-  assert.deepEqual(order("design"), ["discuss", "mockup", "critique", "approve", "done"]);
+  assert.deepEqual(order("feature"), ["settle", "mockup", "build", "verify", "critique", "confirm", "done"]);
+  assert.deepEqual(order("design"), ["discuss", "settle", "mockup", "critique", "approve", "done"]);
   assert.deepEqual(order("research"), ["goal", "options", "probe", "critique", "decide", "record", "done"]);
   for (const name of ["feature", "design", "research"]) assert.deepEqual([critiqueStep(flowOf(name))?.background, critiqueStep(flowOf(name))?.since], [true, "2026-12-01"], name);
   for (const name of ["bugfix", "optimize", "incident", "review", "refactor", "analysis"]) assert.equal(critiqueStep(flowOf(name)), undefined, name);

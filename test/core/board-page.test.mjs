@@ -33,7 +33,7 @@ test("an empty project's board: every part says there is nothing, and it parses 
 test("what waits on the person: the question with what to say, the step they judge, the proposal; the items with their steps, the step's practices, the flow's picture", () => {
   const root = gitRepo();
   recordPrompt(root, "codex", "cx1", "做个看板", AT);
-  recordWork(root, "codex", "cx1", { items: [{ title: "看板 | *粗* [x]", flow: "feature", needs: "你看样稿", next: "待你决定" }] }, AT);
+  recordWork(root, "codex", "cx1", { items: [{ title: "看板 | *粗* [x]", flow: "feature", met: ["settle"], said: "定了", needs: "你看样稿", next: "待你决定" }] }, AT);
   const flows = coachFlowsAt(root);
   const [item] = workItemsAt(root, flows);
   recordAsk(root, "codex", "cx1", { question: "用哪个？", options: ["网页", "GEML 页面"], recommended: "GEML 页面", item: item.id }, AT);
@@ -47,9 +47,9 @@ test("what waits on the person: the question with what to say, the step they jud
   assert.ok(page.includes(`| ${t} | 用哪个？ | 「GEML 页面」或「网页」 |`), "the question, its recommended answer first");
   assert.ok(page.includes(`| ${t} | 样稿：你看过说行 | 「行」或「要改」 |`), "the step the person judges, what it needs, and the step's own answers to say");
   assert.match(page, /\| 提议 \S+ \| 新流程「写规范」：定位项目（近 7 天纠正 10 次） \| 「加上写规范」或「不用写规范」 \|/);
-  assert.ok(page.includes(`| ${t} | 新功能 | **样稿** → 实现 → 验证 → 评论 → 你确认 | 你看样稿 | 待你决定 |`));
+  assert.ok(page.includes(`| ${t} | 新功能 | 定稿 ✓ → **样稿** → 实现 → 验证 → 评论 → 你确认 | 你看样稿 | 待你决定 |`));
   assert.match(page, /=== diagram \{#flow-feature format=mermaid caption="新功能：#\S+ 在样稿"\}/);
-  assert.match(page, /s0\["样稿 · 你判"\]:::here --> s1\["实现 · 模型判"\]/);
+  assert.match(page, /s0\["定稿 · 你判"\] --> s1\["样稿 · 你判"\]:::here --> s2\["实现 · 模型判"\]/);
   assert.match(page, /- 模型记：看板用 GEML 页面（Claude，\d\d:\d\d）/, "a model's note says a model recorded it");
   const withPractice = boardPage({ project: "p", updated: "", flows, items: workItemsAt(root, flows), asks: [], proposals: [], practices, artifacts: [], decisions: [], ...fixed });
   assert.match(withPractice, /## 这一步的做法 \{#practices\}\n\n\\#\S+ .* 在「样稿」：\n\n1\. 样稿先画最简单的一版/);
@@ -93,7 +93,7 @@ test("the board speaks the person's language: GEMWORKS_LANG, else the locale, el
   assert.equal(boardLang({ LC_ALL: "en_GB.UTF-8", LANG: "zh_CN.UTF-8" }), "en");
   assert.equal(boardLang({ LANG: "C.UTF-8" }), "en");
   const root = gitRepo();
-  recordWork(root, "codex", "cx1", { items: [{ title: "看板", flow: "feature", needs: "你看样稿", next: "待你决定" }] }, AT);
+  recordWork(root, "codex", "cx1", { items: [{ title: "看板", flow: "feature", met: ["settle"], said: "定了", needs: "你看样稿", next: "待你决定" }] }, AT);
   const page = boardText(root, new Date(), "en");
   assert.deepEqual(errorsOf(page), [], "the English page parses with no error");
   for (const words of ["Gemworks board", "# Yours {#waiting}", "| matter |","Mockup: You've seen it and said yes", "“Yes” or “Change it”", "**Mockup** → Build → Verify → Critique → You confirm", "No artifacts yet.", "# Other sessions' decisions {#decisions}"]) assert.ok(page.includes(words), words);
