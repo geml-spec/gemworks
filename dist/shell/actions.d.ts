@@ -387,10 +387,14 @@ export type BoardAction =
     key: string;
     n: number;
 }
-/** A reference imported: an exported flow's file, or another project's .gemworks/; its steps the project lacks are offered back. */
+/**
+ * A file imported, whichever gemworks export it is (one reader for every import): a session's export is carried on
+ * from in this session; a flow's, or another project's .gemworks/, is a reference whose steps the project lacks are
+ * offered back. No path: the sessions tab's 导入, which asks which session export first.
+ */
  | {
-    op: "reference-import";
-    path: string;
+    op: "import-file";
+    path?: string;
 }
 /** A work item unfolded under its row (its history), or folded (null). */
  | {

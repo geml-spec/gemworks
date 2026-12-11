@@ -3,7 +3,6 @@ import {
   CLAUDE_CODE_TOOLS,
   CODEX_TOOLS,
   HOST_TOOLS,
-  LABEL_GUIDE,
   LOOP_TOOLS,
   NOTE_TOOL,
   NO_TOOLS,
@@ -11,6 +10,7 @@ import {
   WORK_REMINDER,
   addLabelled,
   addWorkflow,
+  answerServed,
   appendSession,
   boardHasWork,
   callLoopTool,
@@ -22,19 +22,16 @@ import {
   decisionsContext,
   decisionsFor,
   decodeRequest,
-  defaultPeriods,
   handleRequest,
   hostLabel,
   isLoopTool,
   labelledRows,
   latestSessionOf,
-  localDay,
   loopContext,
   loopPrompt,
   normalised,
   noteReply,
   openBoardOnce,
-  parsePeriod,
   readLedger,
   readSessions,
   recordAnswer,
@@ -42,15 +39,13 @@ import {
   recordNote,
   recordPrompt,
   recordedUnlabelled,
-  report,
-  reportText,
   ruleHold,
   runVerb,
   unlabelledPrompts,
   useWorkflow,
   writeBoard
-} from "./gemworks-chunk-XABNPGQY.mjs";
-import "./gemworks-chunk-MBQ5J5KY.mjs";
+} from "./gemworks-chunk-UYR6HXYV.mjs";
+import "./gemworks-chunk-OK523EKJ.mjs";
 import {
   FLOW_TOOLS,
   TOOLS_FILE,
@@ -94,6 +89,14 @@ import {
   readText,
   realPath
 } from "./gemworks-chunk-LI5W7JF2.mjs";
+import {
+  LABEL_GUIDE,
+  defaultPeriods,
+  localDay,
+  parsePeriod,
+  report,
+  reportText
+} from "./gemworks-chunk-MGXW2C6H.mjs";
 
 // src/cli.ts
 import { readFileSync as readFileSync6 } from "node:fs";
@@ -2336,6 +2339,20 @@ async function runHook() {
 `);
   return 0;
 }
+async function runServe() {
+  process.stdin.setEncoding("utf8");
+  let pending = "";
+  for await (const chunk of process.stdin) {
+    pending += chunk;
+    for (let nl = pending.indexOf("\n"); nl >= 0; nl = pending.indexOf("\n")) {
+      const line = pending.slice(0, nl).trim();
+      pending = pending.slice(nl + 1);
+      if (line !== "") process.stdout.write(await answerServed(line));
+    }
+  }
+  if (pending.trim() !== "") process.stdout.write(await answerServed(pending.trim()));
+  return 0;
+}
 async function runCodexHook() {
   process.stdin.setEncoding("utf8");
   let text3 = "";
@@ -2739,7 +2756,7 @@ at: ${last.at}`);
   }
 }
 var argv = process.argv.slice(2);
-if (argv[0] === "hook") void runHook().then((code) => {
+if (argv[0] === "hook") void (argv[1] === "--serve" ? runServe() : runHook()).then((code) => {
   process.exitCode = code;
 });
 else if (argv[0] === "codex") void runCodexHook().then((code) => {

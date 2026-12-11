@@ -692,6 +692,21 @@ export declare function encodeRequest(req: BridgeRequest): string;
 /** The last line of the CLI's stdout that parses as an answer of this version. */
 export declare function decodeResponse(stdout: string): BridgeResponse | undefined;
 /**
+ * The ops a held bridge (`gemworks hook --serve`) does not answer: each asks gh
+ * or reads every transcript, and could hold the session's other requests up
+ * behind it for seconds. They start a process of their own, as every op did.
+ */
+export declare const OWN_PROCESS_OPS: ReadonlySet<BridgeRequest["op"]>;
+/** A request to the held bridge: its line, with `seq` beside the request, which the answer carries back. */
+export declare function encodeServed(req: BridgeRequest, seq: number): string;
+/** The answer to request `seq`, when this line of the held bridge's stdout is it; any other line is undefined. */
+export declare function servedAnswer(line: string, seq: number): BridgeResponse | undefined;
+/** A line the held bridge read, split into the request's text and its `seq` (undefined when it carries none or is no JSON object). */
+export declare function servedRequest(line: string): {
+    text: string;
+    seq?: number;
+};
+/**
  * The band's words for a bridge whose stdout held no answer. stderr's error
  * line says what went wrong (`Error: …`, `TypeError: …`, else its first line);
  * a module or package Node could not find means the plugin's bundle was never

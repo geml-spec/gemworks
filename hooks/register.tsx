@@ -69,10 +69,10 @@ import { afterNeeded, beforeDecision, checkoutProbe, isOwnTool, matchesUnit, par
 import type { BeforeDecision, CallFacts } from '../dist/shell/fastpath.js'
 import { inboxItems, othersWaiting, pendingList, shortReason } from '../dist/shell/inbox.js'
 import type { InboxItem } from '../dist/shell/inbox.js'
-import { BRIDGE_TIMEOUT_MS, decodeResponse, encodeRequest, SLOW_TIMEOUT_MS, unreadableText } from '../dist/shell/protocol.js'
+import { BRIDGE_TIMEOUT_MS, decodeResponse, encodeRequest, OWN_PROCESS_OPS, SLOW_TIMEOUT_MS, unreadableText } from '../dist/shell/protocol.js'
 import type { BoardData, BridgeOp, BridgeRequest, BridgeResponse, CorrectionsView, ShellStatus, TodoCount } from '../dist/shell/protocol.js'
 import { bashExitCode, bridgeInput, contextOf, hasGitOperation, nodeMajor, toolArgs, touchedPath, writtenPath } from '../dist/shell/readers.js'
-import { answerGist, logExport, promptLine, sessionExport } from '../dist/shell/sessions.js'
+import { answerGist, logExport, promptLine, withLogged, withRowIds } from '../dist/shell/sessions.js'
 import type { PromptRecord } from '../dist/shell/sessions.js'
 import type { TurnMoved } from '../dist/shell/board.js'
 import { MADE_VIEW, type MadeView } from '../dist/shell/made.js'
@@ -97,6 +97,7 @@ import { critiqueBand, critiqueContext, critiqueSpawned, critiqueSpent, recordFi
 import { loadOutward, outwardHold, outwardKept } from './outward.tsx'
 import { artifactsOnTurn, noteOnlineDocs, publishedArtifact, recordArtifact, uploadsOnPrompt } from './artifacts.tsx'
 import { drawRows, drawRow } from './rows.tsx'
+import { askHeld, resetHeld } from './resident.tsx'
 
 const shellAtom = atom({ plugin: 'gemworks', key: 'shell' } as const, null as GemworksJson)
 const problemAtom = atom({ plugin: 'gemworks', key: 'problem' } as const, null as string | null)
@@ -286,6 +287,8 @@ const REFUSAL_NOTIFY_MS = 3 * 60_000
 /** The prompts kept for the sessions tab. */
 const PROMPTS_KEPT = 300
 const STORE_SETTINGS = 'settings'
+/** The Node an earlier start found (findNode), tried first: finding one runs a shell and each candidate. */
+const STORE_NODE = 'node'
 const REGISTRY = 'https://registry.npmjs.org/@geml/gemworks/latest'
 /** This project's repository and license, as package.json names them (the smoke test holds them to it). */
 const REPO = 'https://github.com/geml-spec/gemworks'
@@ -342,6 +345,9 @@ async function findNode($: EngineInterface): Promise<{ node: string } | { proble
       return undefined
     }
   }
+  // The node on the PATH first: asking a shell where node is takes longer than running it.
+  const onPath = await major('node')
+  if (onPath !== undefined && onPath >= 22) return { node: 'node' }
   const candidates: string[] = ['node']
   const offer = (p: string): void => { const q = p.trim(); if (q !== '' && !candidates.includes(q)) candidates.push(q) }
   for (const argv of [['/bin/sh', '-lc', 'command -v node'], ['cmd.exe', '/d', '/c', 'where node']]) {
@@ -356,8 +362,8 @@ async function findNode($: EngineInterface): Promise<{ node: string } | { proble
   try { const v = await $.env.get('LOCALAPPDATA'); if (v) { offer(`${v}\\Programs\\nodejs\\node.exe`); offer(`${v}\\Volta\\bin\\node.exe`) } } catch { /* no env */ }
   try { const v = await $.env.get('NVM_SYMLINK'); if (v) offer(`${v}\\node.exe`) } catch { /* no env */ }
   for (const p of ['/opt/homebrew/bin/node', '/usr/local/bin/node', '/usr/bin/node']) offer(p)
-  let seen: number | undefined
-  for (const bin of candidates) {
+  let seen: number | undefined = onPath
+  for (const bin of candidates.slice(1)) {
     const m = await major(bin)
     if (m === undefined) continue
     if (m >= 22) return { node: bin }
@@ -394,22 +400,28 @@ async function bridge($: EngineInterface, op: BridgeOp, timeoutMs: number = BRID
   const lastFile = onFile ?? (await read($, lastFileAtom))
   const gh = (await readShell($))?.status?.gh
   const request = { v: 1, root, ...(lastFile !== null ? { lastFile } : {}), ...(gh ? { gh } : {}), ...op } as BridgeRequest
-  let out: { exitCode: number; stdout: string; stderr: string }
-  try {
-    out = await $.process.run([node, `${$.plugin.root}/dist/gemworks.mjs`, 'hook'], { cwd: root, stdin: encodeRequest(request), timeoutMs })
-  } catch (err) {
-    await noteEngineGap($, err)
-    const now = await $.clock.now()
-    missedSince ??= now
-    if (now - missedSince >= QUIET_MS || op.op === 'board' || op.op === 'export') await update($, problemAtom, () => `gemworks：暂时没应答，不拦操作（${reasonOf(err)}）`)
-    return undefined
+  const bundle = `${$.plugin.root}/dist/gemworks.mjs`
+  // The session's held Node first (resident.tsx); a request it could not be sent starts a process of its own.
+  const held = OWN_PROCESS_OPS.has(request.op) ? 'unsent' : await askHeld($, [node, bundle, 'hook', '--serve'], root, request, timeoutMs)
+  if (held === 'lost') return missed($, op, `no answer within ${timeoutMs} ms`)
+  let res: BridgeResponse | undefined
+  if (held !== 'unsent') res = held
+  else {
+    let out: { exitCode: number; stdout: string; stderr: string }
+    try {
+      out = await $.process.run([node, bundle, 'hook'], { cwd: root, stdin: encodeRequest(request), timeoutMs })
+    } catch (err) {
+      await noteEngineGap($, err)
+      return missed($, op, reasonOf(err))
+    }
+    res = decodeResponse(out.stdout)
+    if (res === undefined) {
+      missedSince = undefined
+      await update($, problemAtom, () => unreadableText(out.exitCode, out.stderr, $.plugin.root))
+      return undefined
+    }
   }
   missedSince = undefined
-  const res = decodeResponse(out.stdout)
-  if (res === undefined) {
-    await update($, problemAtom, () => unreadableText(out.exitCode, out.stderr, $.plugin.root))
-    return undefined
-  }
   // An answer without a shell is a request that failed (it threw, or the CLI could not read it): it says
   // nothing about the workflow, so the last shell and its policy stay and the band shows the error.
   const failed = !res.ok && res.shell === undefined ? res.error.replace(/^gemworks: /, '') : null
@@ -428,6 +440,14 @@ async function bridge($: EngineInterface, op: BridgeOp, timeoutMs: number = BRID
   if (((op.op === 'after' || op.op === 'verb' || op.op === 'refresh') && movedStage(res)) || op.op === 'learn' || refused) await reloadBoardLater($)
   if (res.ok && (res.entered?.length ?? 0) > 0) await notifyStage($, res)
   return res
+}
+
+/** A request the bridge did not answer: the band says so once none has come back for QUIET_MS, or at once for a board or an export someone is waiting on. */
+async function missed($: EngineInterface, op: BridgeOp, reason: string): Promise<undefined> {
+  const now = await $.clock.now()
+  missedSince ??= now
+  if (now - missedSince >= QUIET_MS || op.op === 'board' || op.op === 'export') await update($, problemAtom, () => `gemworks：暂时没应答，不拦操作（${reason}）`)
+  return undefined
 }
 
 const movedStage = (res: BridgeResponse): boolean => res.ok && (res.context !== undefined || (res.entered?.length ?? 0) > 0)
@@ -1434,16 +1454,21 @@ function scheduleStartRetry($: EngineInterface): void {
 async function startBridge($: EngineInterface): Promise<void> {
   const now = await $.clock.now()
   await update($, startedAtAtom, () => now)
+  let kept = false
   if ((await read($, nodeAtom)) === null) {
-    const found = await findNode($)
-    if ('problem' in found) {
-      await update($, problemAtom, () => found.problem)
-      return
-    }
-    await update($, nodeAtom, () => found.node)
+    const stored = await $.store.get(STORE_NODE).catch(() => undefined)
+    if (typeof stored === 'string' && stored !== '') { kept = true; await update($, nodeAtom, () => stored) }
+    else if (!(await foundNode($))) return
   }
   // The first status of a session also moves the earlier layout (a workflow directory in the checkout) into the project's home.
-  const res = await bridge($, { op: 'status', migrate: true })
+  let res = await bridge($, { op: 'status', migrate: true })
+  if (res === undefined && kept) {
+    // The kept Node may be gone (an upgrade, an uninstall): one found now, if it is another, is asked at once.
+    const was = await read($, nodeAtom)
+    await $.store.delete(STORE_NODE).catch(() => undefined)
+    if (!(await foundNode($))) return
+    if ((await read($, nodeAtom)) !== was) res = await bridge($, { op: 'status', migrate: true })
+  }
   if (res === undefined) { scheduleStartRetry($); return }
   startTries = 0
   startRetrying = false
@@ -1451,11 +1476,22 @@ async function startBridge($: EngineInterface): Promise<void> {
   if (dir !== undefined && dir !== (await read($, sessionsDirAtom))) await update($, sessionsDirAtom, () => dir)
   if (res.ok && res.practices !== undefined) await update($, practicesAtom, () => res.practices as unknown as GemworksJson)
   // The coach's flows, read once the project's home is known (its own flows sit beside its sessions).
-  $.clock.after(0, () => { void coachFlows($).catch(() => undefined); void loadGrowth($).catch(() => undefined) })
-  // git and gh can take seconds: catch up outside the start the first prompt waits on, and read the board the inbox is built from.
-  $.clock.after(0, () => {
-    void bridge($, { op: 'refresh' }, SLOW_TIMEOUT_MS).then(() => loadBoard($))
-  })
+  $.clock.after(0, () => { void coachFlows($).catch(() => undefined); void loadGrowth($).catch(() => undefined); void restoreFromLog($) })
+  // git and gh can take seconds: read the board the inbox is built from outside the start the first prompt waits on.
+  // The board's request catches up on its own (a refresh, the stage it entered), so no refresh goes before it.
+  $.clock.after(0, () => { void loadBoard($) })
+}
+
+/** Find Node (findNode) and keep it for the next start; the band says why when there is none. */
+async function foundNode($: EngineInterface): Promise<boolean> {
+  const found = await findNode($)
+  if ('problem' in found) {
+    await update($, problemAtom, () => found.problem)
+    return false
+  }
+  await update($, nodeAtom, () => found.node)
+  await $.store.set(STORE_NODE, found.node).catch(() => undefined)
+  return true
 }
 
 /** The top of the checkout a directory is in, by git, asked once per directory; undefined when it is in none or git cannot say. */
@@ -1559,7 +1595,7 @@ interface InitState { state: 'running' | 'done'; done: number; total: number; fa
 /** Between files: how often a turn under way is looked at, how long at most one file waits for it, and the breath between two files. */
 const BUSY_POLL_MS = 500
 const BUSY_WAIT_MAX_MS = 5 * 60_000
-const FILE_GAP_MS = 300
+const FILE_GAP_MS = 100
 
 /**
  * The first start after the plugin is installed: every transcript of this
@@ -1729,18 +1765,24 @@ async function loadStored($: EngineInterface): Promise<void> {
   await update($, dismissedAtom, () => dismissed as unknown as GemworksJson)
 }
 
-/** How many sessions' prompts the store keeps, and how much of each prompt's text. */
-const PROMPT_SESSIONS_KEPT = 8
+/** How many sessions' prompts the store keeps (every project's together), and how much of each prompt's text. */
+const PROMPT_SESSIONS_KEPT = 10
 const PROMPT_TEXT_KEPT = 2000
 
-/** This session's prompts into the store (under its id), the oldest sessions' let go; a store that refuses leaves the session's own. */
+/** This session's prompts into the store (under its id), the oldest sessions' let go; a store that refuses leaves the session's own. A session with none takes no place. */
 async function storePrompts($: EngineInterface): Promise<void> {
   try {
     const id = await $.session.id()
     const prompts = (await readPrompts($)).map((p) => (p.text.length > PROMPT_TEXT_KEPT ? { ...p, text: p.text.slice(0, PROMPT_TEXT_KEPT) } : p))
-    await $.store.set(`prompts:${id}`, prompts)
     const was = await $.store.get('prompts:sessions')
-    const order = [...(Array.isArray(was) ? (was as string[]).filter((x) => x !== id) : []), id]
+    const others = Array.isArray(was) ? (was as string[]).filter((x) => x !== id) : []
+    if (prompts.length === 0) {
+      await $.store.delete(`prompts:${id}`)
+      if (Array.isArray(was) && was.length !== others.length) await $.store.set('prompts:sessions', others)
+      return
+    }
+    await $.store.set(`prompts:${id}`, prompts)
+    const order = [...others, id]
     for (const old of order.slice(0, -PROMPT_SESSIONS_KEPT)) await $.store.delete(`prompts:${old}`)
     await $.store.set('prompts:sessions', order.slice(-PROMPT_SESSIONS_KEPT))
   } catch { /* the session's own state still holds them */ }
@@ -1753,6 +1795,20 @@ async function restorePrompts($: EngineInterface): Promise<void> {
     const kept = await $.store.get(`prompts:${await $.session.id()}`)
     if (Array.isArray(kept) && kept.length > 0) await update($, promptsAtom, () => kept as unknown as GemworksJson)
   } catch { /* none kept */ }
+}
+
+/** Once the project's record is known: the prompts the store let go (it keeps the last few sessions' only) back from this session's log. */
+async function restoreFromLog($: EngineInterface): Promise<void> {
+  const dir = await read($, sessionsDirAtom)
+  if (dir === null) return
+  try {
+    const log = summarize(parseLog(await ownLogText($, dir, await $.session.id())))
+    const was = await readPrompts($)
+    if (withLogged(was, log).length === was.length) return
+    await update($, promptsAtom, (w) => withLogged(((w as unknown) as PromptRecord[] | null) ?? [], log).slice(-PROMPTS_KEPT) as unknown as GemworksJson)
+    $.clock.after(0, () => { void storePrompts($) })
+    trace($, `prompts: back from the record, ${(await readPrompts($)).length - was.length}`)
+  } catch { /* the tab shows what it holds */ }
 }
 
 /** One call noted in this session's book; a failure to count never stands in the call's way. */
@@ -1999,27 +2055,31 @@ async function exportText($: EngineInterface, kind: 'journal' | 'workflow' | 'te
   return res.exported?.text
 }
 
-async function sessionText($: EngineInterface, format: 'geml' | 'md'): Promise<{ text: string; name: string } | undefined> {
-  const t = await words($)
-  const prompts = await readPrompts($)
-  if (prompts.length === 0) { $.ui.toast(t('没有可导出的内容')); return undefined }
-  let session = 'session'
-  try { session = await $.session.id() } catch { /* headless */ }
-  return { text: sessionExport(prompts, format, session, t), name: `session-${session.slice(0, 8)}` }
-}
-
-/** Another session's record, from its log in the project's record, as a GEML document, and the session's name on the tab: nothing when the record has no such session. */
-async function otherSessionText($: EngineInterface, id: string): Promise<{ text: string; name: string; label: string } | undefined> {
+/**
+ * A session's export (logExport, the one format), from its log in the project's record — `own`, this session, or
+ * another's id alike — with the name its file takes and, for another session, its name on the tab: nothing when the
+ * record holds no turn of it.
+ */
+async function sessionDoc($: EngineInterface, which: string, format: 'geml' | 'md'): Promise<{ text: string; name: string; label?: string } | undefined> {
   const t = await words($)
   const dir = await read($, sessionsDirAtom)
+  let own = ''
+  try { own = await $.session.id() } catch { /* headless */ }
+  const id = which === 'own' ? own : which
   const known = (((await read($, projectSessionsAtom)) as unknown) as SessionSummary[] | null)?.find((s) => s.id === id)
-  if (dir === null || known === undefined) { $.ui.toast(t('没有可导出的内容')); return undefined }
+  // This session's log is this host's, even before the tab has read it.
+  const host = known?.host ?? (id === own ? OWN_HOST : undefined)
   let summary: SessionSummary | undefined
-  for (const name of [logName(known.host, id), legacyLogName(known.host, id)]) {
-    try { summary = summarize(parseLog(String(await $.fs.read(`${dir}/${name}`)))); break } catch { /* the next */ }
+  if (dir !== null && id !== '' && host !== undefined) {
+    for (const name of [logName(host, id), legacyLogName(host, id)]) {
+      try { summary = summarize(parseLog(String(await $.fs.read(`${dir}/${name}`)))); break } catch { /* the next */ }
+    }
   }
   if (summary === undefined || summary.turns.length === 0) { $.ui.toast(t('没有可导出的内容')); return undefined }
-  return { text: logExport(summary, t), name: `session-${id.slice(0, 8)}`, label: sessionLabel(known, '', t) }
+  if (id === own) summary = withRowIds(summary, await readPrompts($))
+  // The project's name, the folder its .geml/ is in (the main checkout's, whichever worktree exports).
+  const project = (await gemlDir($))?.split(/[\\/]/).filter((p) => p !== '').slice(-2, -1)[0]
+  return { text: logExport(summary, t, format, project), name: `session-${id.slice(0, 8)}`, ...(known !== undefined && id !== own ? { label: sessionLabel(known, '', t) } : {}) }
 }
 
 /** The share dialog's pick for the strict workflow among the flows: no flow file is named so. */
@@ -2036,7 +2096,7 @@ async function share($: EngineInterface, what: ShareWhat, how: ShareHow, strip: 
     text = await shareStatus($, t)
     if (how === 'file') text = await exportText($, 'text', 'md', { name: 'status', text, strip })
   } else if (what === 'session') {
-    const s = await sessionText($, how === 'copy' ? 'md' : 'geml')
+    const s = await sessionDoc($, 'own', how === 'copy' ? 'md' : 'geml')
     if (s === undefined) return
     text = how === 'copy' ? s.text : await exportText($, 'text', 'geml', { name: s.name, text: s.text, strip })
   } else if (what === 'flow' && flowName === STRICT_FLOW) {
@@ -2527,6 +2587,7 @@ function drawHeader($: EngineInterface, els: Els, head: Header | undefined, t: T
 
 export const register: Register = (on) => {
   on('session.start', async ($, e, next) => {
+    resetHeld()
     // The root is the checkout's top, where .geml/ is: a session started (or reloaded) in a subdirectory moves up to it.
     const top = await checkoutOf($, e.cwd).catch(() => undefined)
     await update($, rootAtom, () => top ?? e.cwd)
@@ -3329,7 +3390,7 @@ export {
   appendOwn, artifactItem, attentionOnPrompt, bridge, checkLatest, coachFlows, coachFlowsKept, correctionsKept, dismissedOf,
   drawGlyph, drawIcon, drawLink, exportText, gemlDir, hairline, iconButton, loadBoard, loadCorrections, loadGrowth,
   loadMade, loadMemory, loadPractices, loadProjectSessions, loadWorkflows, nowIso, openBoard, openDialog, openFile,
-  otherSessionText, outwardChanged, practicesKept, press, proposalsKept, readAttention, readBoard, readPrompts,
-  readSettings, reasonOf, reloadBoardLater, rulesKept, saveProposals, saveRules, sessionText, setQueued, share,
+  outwardChanged, practicesKept, press, proposalsKept, readAttention, readBoard, readPrompts,
+  readSettings, reasonOf, reloadBoardLater, rulesKept, saveProposals, saveRules, sessionDoc, setQueued, share,
   startBridge, storePrompts, takeOption, themeLedger, trace, triageOf, turnBusy, within, words, workItems, writeOwnFlow,
 }

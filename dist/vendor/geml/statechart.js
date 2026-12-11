@@ -12,7 +12,7 @@ export const STATECHART_SEVERITY = {
     "statechart-unreachable": "warning",
     "statechart-dead-end": "warning",
 };
-const NAME = /^[\p{L}\p{N}_-]+$/u;
+const NAME = /^[\p{L}\p{M}\p{N}_-]+$/u;
 const isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 const str = (v) => (v === undefined ? undefined : typeof v === "string" ? v : String(v));
 /** Profile §2.5: a `#id`, or `doc.geml#id`. */
@@ -58,7 +58,7 @@ export function buildStatechart(input) {
     else {
         for (const [id, s] of Object.entries(rawStates)) {
             if (!NAME.test(id)) {
-                report("statechart-state", `state id ${JSON.stringify(id)} is not a NAME (letters, digits, \`_\`, \`-\`)`);
+                report("statechart-state", `state id ${JSON.stringify(id)} is not a NAME (letters, combining marks, digits, \`_\`, \`-\`)`);
                 continue;
             }
             if (!isObject(s)) {

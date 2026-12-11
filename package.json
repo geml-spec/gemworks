@@ -1,6 +1,6 @@
 {
   "name": "@geml/gemworks",
-  "version": "0.4.17",
+  "version": "0.4.23",
   "description": "A workbench right beside your agent chat: it keeps your artifacts in order, sums up what you've learned, remembers what you've decided, and lets your workflow grow on its own. A Claude Code plugin, adapters for Codex, Antigravity, DeepSeek Harness and Pi, an MCP server for other hosts, and a CLI.",
   "license": "AGPL-3.0-only",
   "type": "module",
@@ -54,7 +54,7 @@
     }
   },
   "dependencies": {
-    "@geml/geml": "^1.12.6"
+    "@geml/geml": "^1.13.1"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "^4.0.5",

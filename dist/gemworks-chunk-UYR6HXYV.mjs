@@ -1,7 +1,7 @@
 import {
   langOf,
   wordsFor
-} from "./gemworks-chunk-MBQ5J5KY.mjs";
+} from "./gemworks-chunk-OK523EKJ.mjs";
 import {
   TOOLS_FILE,
   blockText,
@@ -83,6 +83,31 @@ import {
   worktreesOf,
   writeAtomic
 } from "./gemworks-chunk-LI5W7JF2.mjs";
+import {
+  EMPTY_LEDGER,
+  FAILING_AFTER,
+  KINDS,
+  SUBS,
+  WORKS,
+  addPrompts,
+  applyChecks,
+  applyThemes,
+  claimThemes,
+  dismiss,
+  flowless,
+  hasPrompt,
+  isCorrection,
+  ledgerCards,
+  ledgerText,
+  linkKey,
+  localDay,
+  parseLedger,
+  practiceCounts,
+  promptId,
+  typedWords,
+  unchecked,
+  unthemed
+} from "./gemworks-chunk-MGXW2C6H.mjs";
 
 // src/bridge.ts
 import { createHash as createHash2 } from "node:crypto";
@@ -868,19 +893,19 @@ function recordBytes(home, item, given) {
 }
 var artifactsDir = (home) => dirname2(join3(home, GEML_DIR, "artifacts", "x"));
 function samePath(a, b) {
-  const norm2 = (p) => {
+  const norm = (p) => {
     const s = p.split("\\").join("/").replace(/\/+$/, "");
     return process.platform === "win32" ? s.toLowerCase() : s;
   };
-  return norm2(a) === norm2(b);
+  return norm(a) === norm(b);
 }
 function isUnder(path, dir) {
-  const norm2 = (p2) => {
+  const norm = (p2) => {
     const s = p2.split("\\").join("/").replace(/\/+$/, "");
     return process.platform === "win32" ? s.toLowerCase() : s;
   };
-  const d = norm2(dir);
-  const p = norm2(path);
+  const d = norm(dir);
+  const p = norm(path);
   return p === d || p.startsWith(`${d}/`);
 }
 function forgetFiles(root, home, paths, trash) {
@@ -1271,340 +1296,7 @@ function readLenses(root, home, shipped) {
 import { existsSync as existsSync4, readdirSync, readFileSync as readFileSync4, statSync as statSync3 } from "node:fs";
 import { homedir as homedir3 } from "node:os";
 import { basename as basename3, join as join7 } from "node:path";
-
-// src/core/corrections.ts
-var KINDS = ["task", "decide", "correct", "status", "nudge", "inform", "interrupt"];
-var SUBS = ["verify", "show", "scope", "irreversible", "process", "visual", "domain", "judgment", "misread", "other"];
-var WORKS = ["ui", "spec", "writing", "business", "other"];
-var FIXED_SUBS = ["verify", "process", "scope", "visual", "show", "irreversible"];
-var PERSON_SUBS = ["judgment", "domain", "misread"];
-var EMPTY_LEDGER = { prompts: [], themes: [], dismissed: [], linked: "", claim: "" };
-var CLAIM_MS = 5 * 6e4;
-function claimThemes(l, session, now) {
-  const at = l.claim.lastIndexOf("@");
-  const holder = at > 0 ? l.claim.slice(0, at) : "";
-  const when = at > 0 ? Date.parse(l.claim.slice(at + 1)) : NaN;
-  if (holder !== "" && holder !== session && Date.parse(now) - when < CLAIM_MS) return { ledger: l, mine: false };
-  return { ledger: { ...l, claim: `${session}@${now}` }, mine: true };
-}
-var TEXT_KEPT = 300;
-var BARE_INTERRUPT = /^\[Request interrupted by user[^\]]*\]$/;
-var NOT_TYPED = /^(<scheduled-task|<local-command|<command-name|<command-message|<command-args|<bash-|<task-notification|<agent-message|<cross-session-message|<side-sessions-event|<user-prompt-submit-hook|<artifact-content|Caveat: |This session is being continued|The summarized conversation|\[SYSTEM NOTIFICATION)/;
-function typedWords(text) {
-  const words = text.replace(/<system-reminder>[\s\S]*?(?:<\/system-reminder>|$)/g, "").trim();
-  return words === "" || NOT_TYPED.test(words) ? void 0 : words;
-}
-var isTyped = (p) => p.kind !== "interrupt" && !BARE_INTERRUPT.test(p.text.trim());
-var isCorrection = (p) => p.kind === "correct" && isTyped(p);
 var isObj = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
-var BY2 = ["model", "agent", "import"];
-function isPrompt(v) {
-  if (!isObj(v)) return false;
-  const opt = (k) => v[k] === void 0 || typeof v[k] === "string";
-  return ["id", "at", "session", "text"].every((k) => typeof v[k] === "string") && KINDS.includes(v["kind"]) && (v["sub"] === void 0 || SUBS.includes(v["sub"])) && (v["work"] === void 0 || WORKS.includes(v["work"])) && ["project", "flow", "step", "theme"].every(opt) && (v["checked"] === void 0 || typeof v["checked"] === "boolean") && (v["checks"] === void 0 || typeof v["checks"] === "object" && v["checks"] !== null && !Array.isArray(v["checks"]) && Object.values(v["checks"]).every((x) => typeof x === "boolean")) && BY2.includes(v["by"]);
-}
-var isTheme = (v) => isObj(v) && ["id", "rule", "at"].every((k) => typeof v[k] === "string") && Array.isArray(v["practices"]) && v["practices"].every((x) => typeof x === "string");
-var isDismissed = (v) => isObj(v) && typeof v["key"] === "string" && typeof v["n"] === "number" && typeof v["at"] === "string";
-function block(lines, name, is) {
-  const open = lines.findIndex((l) => l.trim() === `=== data {#${name} format=jsonl}`);
-  if (open < 0) return [];
-  const close = lines.findIndex((l, i) => i > open && l.trim() === "===");
-  const out = [];
-  for (const line of lines.slice(open + 1, close < 0 ? void 0 : close)) {
-    if (line.trim() === "") continue;
-    try {
-      const v = JSON.parse(line);
-      if (is(v)) out.push(v);
-    } catch {
-    }
-  }
-  return out;
-}
-function parseLedger(text) {
-  const lines = text.split(/\r?\n/);
-  const meta = (key) => new RegExp(`^${key}\\s*=\\s*"([^"]*)"\\s*$`, "m").exec(text)?.[1] ?? "";
-  return { prompts: block(lines, "prompts", isPrompt), themes: block(lines, "themes", isTheme), dismissed: block(lines, "dismissed", isDismissed), linked: meta("linked"), claim: meta("claim") };
-}
-function ledgerText(l) {
-  const data = (name, rows) => `=== data {#${name} format=jsonl}
-${rows.map((r) => `${JSON.stringify(r)}
-`).join("")}===
-`;
-  const quoted2 = (s) => s.replace(/["\r\n]/g, "");
-  return `=== meta
-title = "\u7EA0\u6B63"
-linked = "${quoted2(l.linked)}"
-claim = "${quoted2(l.claim)}"
-===
-
-${data("prompts", l.prompts)}
-${data("themes", l.themes)}
-${data("dismissed", l.dismissed)}`;
-}
-function promptId(session, at, taken) {
-  const base = `${session.slice(0, 8)}@${at.slice(0, 19)}`;
-  let id = base;
-  for (let n = 2; taken.has(id); n++) id = `${base}#${n}`;
-  return id;
-}
-var norm = (s) => s.replace(/\s+/g, " ").trim().slice(0, 200);
-var SAME_PROMPT_MS = 6e5;
-var FORKED_MS = 2e3;
-function hasPrompt(l, p) {
-  const words = norm(p.text);
-  const at = Date.parse(p.at);
-  return l.prompts.some((x) => {
-    if (x.id === p.id) return true;
-    if (norm(x.text) !== words) return false;
-    const apart = Math.abs(Date.parse(x.at) - at);
-    return x.session.slice(0, 8) === p.session.slice(0, 8) ? apart < SAME_PROMPT_MS : apart < FORKED_MS;
-  });
-}
-function addPrompts(l, given) {
-  const prompts = [...l.prompts];
-  let added = 0;
-  for (const g of given) {
-    const clash = prompts.find((x) => x.id === g.id);
-    const p = clash !== void 0 && clash.at !== g.at && norm(clash.text) !== norm(g.text) ? { ...g, id: promptId(g.session, g.at, new Set(prompts.map((x) => x.id))) } : g;
-    if (hasPrompt({ prompts }, p)) continue;
-    prompts.push({ ...p, text: p.text.slice(0, TEXT_KEPT) });
-    added++;
-  }
-  prompts.sort((a, b) => a.at < b.at ? -1 : a.at > b.at ? 1 : 0);
-  return { ledger: { ...l, prompts }, added };
-}
-var LABEL_GUIDE = [
-  "You label messages a person typed to their coding agent (often in Chinese). For each message you get its words and the end of the agent's reply before it.",
-  "",
-  "kind \u2014 one of:",
-  "- correct: the person says the agent's work, answer, claim or behaviour is wrong, falls short, missed something, overstepped, or must be done differently (\u8FD8\u662F\u4E0D\u884C / \u8FD8\u662F\u6CA1\u770B\u5230 / \u4E0D\u5BF9 / \u4E0D\u662F\u8FD9\u6837 / \u4F60\u53C8\u2026 / \u522B\u2026 / \u4E0D\u8981\u2026 / \u4E3A\u4EC0\u4E48\u8FD8\u2026, aimed at what the agent did or proposed). A new requirement that implies the last output fell short counts. A brand-new request with no fault implied does not (that is task). A plain question (\u4E3A\u4EC0\u4E48\u2026) is correct only when it challenges something the agent did.",
-  "- status: asks where things stand, or whether something is done.",
-  "- decide: answers a question the agent asked, or approves or picks among its proposals.",
-  "- nudge: tells it to go on or do the next step, unasked.",
-  "- inform: shares a fact or update without asking for anything.",
-  '- interrupt: the text is "[Request interrupted by user\u2026]" alone.',
-  "- task: anything else: new work, questions, discussion, pasted material.",
-  "",
-  "sub \u2014 only when kind is correct, else null; the single best fit:",
-  "- verify: the agent said or implied something was done, fixed, working or visible and it was not, or it never checked the real result (the real device, the running version, real data) before saying so.",
-  "- show: the agent explained, described or listed instead of showing the actual thing (real UI, real output, a mockup with real data), or its mockup or demo was not real.",
-  "- scope: the agent did more than asked (turned a hint into a section, touched or deleted things not named) or less than asked (skipped part of the request).",
-  "- irreversible: a risky, destructive or hard-to-undo action, or one others can see (delete, overwrite, push, publish, break something working), done or proposed without asking.",
-  "- process: how the agent works: wasted or repeated runs, too slow, not watching CI, not saying a long run is coming, wrong reply language, forgetting a standing step (version bump, sync, refresh, tests), needless questions, poor reporting.",
-  "- visual: visible layout or style defects: alignment, spacing, overflow, icons, colours not as designed.",
-  "- domain: the person supplies facts or knowledge the agent lacked or got wrong (the project, its history, the domain, a tool).",
-  "- judgment: product, design, writing or strategy judgment and taste: what matters, priorities, naming, wording, what the user should experience, aesthetics.",
-  "- misread: the agent misunderstood what the person meant (wrong referent, wrong goal).",
-  "- other.",
-  "When unsure between judgment and something more specific, prefer the specific one only if the text clearly names that failure.",
-  "",
-  "work \u2014 what kind of work the message is about, for every message:",
-  "- ui: an interface people look at and press: panes, tabs, buttons, dialogs, pages, layout, mockups, icons, colours.",
-  "- spec: a format, its spec, parsers and libraries; commands, logic, tests, CI, builds, packaging \u2014 code and format work that is not about how an interface looks.",
-  "- writing: prose for people: articles, posts, READMEs and docs as writing, release notes, translations, naming and wording of a text.",
-  "- business: the person's own business work outside software tools: data pipelines and warehouses, reports, estimates and plans for that business.",
-  "- other: none of these."
-].join("\n");
-var THEMES_ASKED = 60;
-var sameRule = (a, b) => a.replace(/\s+/g, "") === b.replace(/\s+/g, "");
-function applyThemes(l, answer2, at, linked, newId) {
-  const themes = l.themes.map((t) => ({ ...t, practices: [...t.practices] }));
-  let made = 0;
-  const idOf = (x) => {
-    if (typeof x === "string") return x;
-    const kept = themes.find((t) => sameRule(t.rule, x.rule));
-    if (kept !== void 0) return kept.id;
-    const id = newId(made++);
-    themes.push({ id, rule: x.rule, at, practices: [] });
-    return id;
-  };
-  const assigned = new Map(answer2.assign.map((a) => [a.id, a.theme === null ? "" : idOf(a.theme)]));
-  for (const k of answer2.links) {
-    const t = themes.find((x) => x.id === idOf(k.theme));
-    if (t !== void 0) t.practices = k.practices;
-  }
-  return { ...l, themes, linked, prompts: l.prompts.map((p) => assigned.has(p.id) ? { ...p, theme: assigned.get(p.id) } : p) };
-}
-function unthemed(l, limit = THEMES_ASKED) {
-  const waiting = l.prompts.filter((p) => isCorrection(p) && p.theme === void 0);
-  return limit >= waiting.length ? waiting : waiting.slice(waiting.length - limit);
-}
-var linkKey = (practices) => practices.filter((p) => p.deleted !== true).map((p) => p.id).sort().join(",");
-var FAILING_AFTER = 2;
-var themesOf = (l, practice) => new Set(l.themes.filter((t) => t.practices.includes(practice)).map((t) => t.id));
-var covers = (p, x) => (p.flow === "*" || p.flow === x.flow) && (p.step === "*" || p.step === x.step);
-function practiceCounts(l, practices) {
-  const out = {};
-  for (const p of practices) {
-    if (p.deleted === true) continue;
-    const mine = themesOf(l, p.id);
-    if (mine.size === 0) continue;
-    const said = l.prompts.filter((x) => isCorrection(x) && x.theme !== void 0 && mine.has(x.theme));
-    out[p.id] = { before: said.filter((x) => x.at < p.at).length, after: said.filter((x) => x.at > p.at && covers(p, x) && x.checks?.[p.id] === true).length };
-  }
-  return out;
-}
-var CHECKS_ASKED = 30;
-function unchecked(l, practices, limit = CHECKS_ASKED) {
-  const corrections = l.prompts.filter((x) => isCorrection(x) && x.theme !== void 0 && x.theme !== "");
-  const waiting = [];
-  for (const p of practices) {
-    if (p.deleted === true) continue;
-    const mine = themesOf(l, p.id);
-    const after = corrections.filter((x) => mine.has(x.theme) && x.at > p.at && covers(p, x));
-    if (after.length < FAILING_AFTER) continue;
-    for (const x of after) if (x.checks?.[p.id] === void 0) waiting.push({ x, p });
-  }
-  const sorted = waiting.sort((a, b) => a.x.at < b.x.at ? -1 : a.x.at > b.x.at ? 1 : 0);
-  return sorted.slice(Math.max(0, sorted.length - limit)).map(({ x, p }) => ({ id: x.id, practice: p.id, text: x.text, rule: p.text }));
-}
-function applyChecks(l, verdicts) {
-  const given = /* @__PURE__ */ new Map();
-  for (const v of verdicts) given.set(v.id, { ...given.get(v.id) ?? {}, [v.practice]: v.holds });
-  return { ...l, prompts: l.prompts.map((p) => {
-    const g = given.get(p.id);
-    return g === void 0 ? p : { ...p, checks: { ...p.checks ?? {}, ...g } };
-  }) };
-}
-var quotesOf = (xs) => xs.slice(-3).map((x) => ({ at: x.at, text: x.text.replace(/<!--[^>]*-->/g, "").replace(/\s+/g, " ").trim() }));
-function ledgerCards(l, practices, now, o = {}) {
-  const days = o.days ?? 30, least = o.least ?? 3, shown = o.shown ?? 3;
-  const since = new Date(Date.parse(now) - days * 864e5).toISOString();
-  const live = practices.filter((p) => p.deleted !== true);
-  const corrections = l.prompts.filter((x) => isCorrection(x) && x.theme !== void 0 && x.theme !== "");
-  const away = (key, n) => l.dismissed.some((d) => d.key === key && n < d.n + 2);
-  const cards = [];
-  for (const p of live) {
-    const mine = themesOf(l, p.id);
-    const after = corrections.filter((x) => mine.has(x.theme) && x.at > p.at && covers(p, x) && x.checks?.[p.id] === true);
-    if (after.length < FAILING_AFTER || away(`failing:${p.id}`, after.length)) continue;
-    const instead = live.filter((q) => q.id !== p.id && q.at > p.at && [...themesOf(l, q.id)].some((t) => mine.has(t))).sort((a, b) => a.at < b.at ? 1 : -1)[0];
-    cards.push({ kind: "failing", key: `failing:${p.id}`, practice: p, n: after.length, quotes: quotesOf(after), ...instead !== void 0 ? { instead } : {} });
-  }
-  for (const t of l.themes) {
-    const said = corrections.filter((x) => x.theme === t.id && x.at >= since);
-    if (said.length < least || away(`repeat:${t.id}`, said.length)) continue;
-    const stating = live.filter((p) => t.practices.includes(p.id));
-    const outside = said.filter((x) => !stating.some((p) => covers(p, x)));
-    if (outside.length < Math.min(2, least)) continue;
-    const steps = /* @__PURE__ */ new Map();
-    for (const x of said) if (x.flow !== void 0 && x.step !== void 0) steps.set(`${x.flow}	${x.step}`, (steps.get(`${x.flow}	${x.step}`) ?? 0) + 1);
-    const top = [...steps.entries()].sort((a, b) => b[1] - a[1])[0];
-    const where = top !== void 0 && top[1] === said.length ? { flow: top[0].split("	")[0], step: top[0].split("	")[1] } : void 0;
-    cards.push({ kind: "repeat", key: `repeat:${t.id}`, theme: t.id, rule: t.rule, n: said.length, quotes: quotesOf(said), ...stating[0] !== void 0 ? { narrow: stating[0] } : {}, ...where !== void 0 ? { where } : {} });
-  }
-  return cards.sort((a, b) => a.kind === b.kind ? b.n - a.n : a.kind === "failing" ? -1 : 1).slice(0, shown);
-}
-function dismiss(l, key, n, at) {
-  return { ...l, dismissed: [...l.dismissed.filter((d) => d.key !== key), { key, n, at }] };
-}
-function flowless(l, now, days = 7, least = 10) {
-  const since = new Date(Date.parse(now) - days * 864e5).toISOString();
-  const said = l.prompts.filter((x) => isCorrection(x) && x.by === "model" && x.at >= since && x.flow === void 0 && x.work !== void 0 && x.work !== "other");
-  return WORKS.filter((w) => w !== "other").map((work) => {
-    const mine = said.filter((x) => x.work === work);
-    return { work, n: mine.length, judgment: mine.filter((x) => x.sub === "judgment").length };
-  }).filter((x) => x.n >= least).sort((a, b) => b.n - a.n);
-}
-function tally(xs) {
-  const typed = xs.filter(isTyped);
-  const c = typed.filter((x) => x.kind === "correct");
-  const by = Object.fromEntries(SUBS.map((s) => [s, c.filter((x) => (x.sub ?? "other") === s).length]));
-  return {
-    prompts: typed.length,
-    corrections: c.length,
-    by,
-    sessions: new Set(typed.map((x) => x.session)).size,
-    fixed: FIXED_SUBS.reduce((a, s) => a + by[s], 0),
-    person: PERSON_SUBS.reduce((a, s) => a + by[s], 0)
-  };
-}
-var per100 = (n, of) => of > 0 ? (Math.round(1e3 * n / of) / 10).toFixed(1) : "\u2013";
-var localDay = (at, offset) => new Date(Date.parse(at) + offset * 6e4).toISOString().slice(0, 10);
-function mondayOf(day3) {
-  const d = /* @__PURE__ */ new Date(`${day3}T00:00:00Z`);
-  return new Date(d.getTime() - (d.getUTCDay() + 6) % 7 * 864e5).toISOString().slice(0, 10);
-}
-var addDays = (day3, n) => new Date(Date.parse(`${day3}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
-function parsePeriod(s) {
-  const m = /^(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})$/.exec(s.trim());
-  return m !== null && m[1] <= m[2] ? { from: m[1], to: m[2] } : void 0;
-}
-function defaultPeriods(today) {
-  const monday = mondayOf(today);
-  return { trial: { from: monday, to: today }, baseline: { from: addDays(monday, -56), to: addDays(monday, -1) } };
-}
-function report(l, o) {
-  const xs = l.prompts.filter(isTyped).filter((x) => o.since === void 0 || localDay(x.at, o.offset) >= o.since);
-  const within = (p) => xs.filter((x) => {
-    const d = localDay(x.at, o.offset);
-    return d >= p.from && d <= p.to;
-  });
-  const first = xs[0] !== void 0 ? localDay(xs[0].at, o.offset) : "";
-  const last = xs[xs.length - 1] !== void 0 ? localDay(xs[xs.length - 1].at, o.offset) : "";
-  const weeks = [];
-  if (first !== "") {
-    for (let w = mondayOf(first); w <= last; w = addDays(w, 7)) weeks.push({ week: w, ...tally(xs.filter((x) => mondayOf(localDay(x.at, o.offset)) === w)) });
-  }
-  const b = within(o.baseline), t = within(o.trial);
-  return {
-    first,
-    last,
-    all: tally(xs),
-    weeks,
-    baseline: { ...o.baseline, ...tally(b) },
-    trial: { ...o.trial, ...tally(t) },
-    ...o.byWork === true ? { byWork: WORKS.map((work) => ({ work, baseline: tally(b.filter((x) => x.work === work)), trial: tally(t.filter((x) => x.work === work)) })) } : {}
-  };
-}
-var SUB_NAMES = {
-  verify: "\u8BF4\u597D\u4E86\u4F46\u6CA1\u597D",
-  process: "\u505A\u4E8B\u65B9\u5F0F",
-  scope: "\u8D8A\u754C\u6216\u6F0F\u505A",
-  visual: "\u89C6\u89C9",
-  show: "\u8BB2\u89E3\u4EE3\u66FF\u5C55\u793A",
-  irreversible: "\u4E0D\u53EF\u9006",
-  judgment: "\u5224\u65AD",
-  domain: "\u9886\u57DF\u77E5\u8BC6",
-  misread: "\u7406\u89E3\u504F\u5DEE",
-  other: "\u5176\u4ED6"
-};
-var WORK_NAMES = { ui: "\u754C\u9762", spec: "\u89E3\u6790\u5668\u4E0E\u89C4\u8303", writing: "\u6587\u6863\u4E0E\u5199\u4F5C", business: "\u4E1A\u52A1", other: "\u5176\u4ED6" };
-function reportText(r, cells, unlabelled = 0) {
-  const pad3 = (s, w) => s + " ".repeat(Math.max(0, w - cells(s)));
-  const num = (s, w = 8) => " ".repeat(Math.max(0, w - s.length)) + s;
-  const NAME = 18;
-  const pair2 = (name, nb, nt) => `${pad3(name, NAME)}${num(per100(nb, r.baseline.prompts))}${num(per100(nt, r.trial.prompts))}`;
-  const lines = [
-    `\u7EA0\u6B63 \xB7 ${r.first} \u81F3 ${r.last} \xB7 ${r.all.sessions} \u4E2A\u4F1A\u8BDD \xB7 ${r.all.prompts} \u53E5 \xB7 \u7EA0\u6B63 ${r.all.corrections} \u53E5${unlabelled > 0 ? ` \xB7 ${unlabelled} \u53E5\u672A\u6807\u6CE8` : ""}`,
-    "",
-    `${pad3("\u6BCF\u767E\u53E5", NAME)}${num("\u57FA\u7EBF")}${num("\u8BD5\u9A8C\u671F")}`,
-    `${pad3("", NAME)}${num(r.baseline.from.slice(5))}${num(r.trial.from.slice(5))}`,
-    `${pad3("", NAME)}${num(r.baseline.to.slice(5))}${num(r.trial.to.slice(5))}`,
-    `${pad3("\u53E5\u6570", NAME)}${num(String(r.baseline.prompts))}${num(String(r.trial.prompts))}`,
-    pair2("\u7EA0\u6B63", r.baseline.corrections, r.trial.corrections),
-    pair2("\u56FA\u5B9A\u68C0\u67E5", r.baseline.fixed, r.trial.fixed),
-    ...FIXED_SUBS.map((s) => pair2(`  ${SUB_NAMES[s]}`, r.baseline.by[s], r.trial.by[s])),
-    pair2("\u9760\u4EBA\u5224\u65AD\uFF08\u5BF9\u7167\uFF09", r.baseline.person, r.trial.person),
-    ...PERSON_SUBS.map((s) => pair2(`  ${SUB_NAMES[s]}`, r.baseline.by[s], r.trial.by[s]))
-  ];
-  if (r.byWork !== void 0) {
-    lines.push("", `${pad3("\u6309\u5DE5\u4F5C\u7C7B\u578B\uFF1A\u56FA\u5B9A\u68C0\u67E5", NAME)}${num("\u57FA\u7EBF")}${num("\u8BD5\u9A8C\u671F")}${num("\u53E5\u6570")}`);
-    for (const w of r.byWork) {
-      if (w.baseline.prompts === 0 && w.trial.prompts === 0) continue;
-      lines.push(`${pad3(`  ${WORK_NAMES[w.work]}`, NAME)}${num(per100(w.baseline.fixed, w.baseline.prompts))}${num(per100(w.trial.fixed, w.trial.prompts))}${num(`${w.baseline.prompts}/${w.trial.prompts}`, 10)}`);
-      lines.push(`${pad3("    \u9760\u4EBA\u5224\u65AD", NAME)}${num(per100(w.baseline.person, w.baseline.prompts))}${num(per100(w.trial.person, w.trial.prompts))}`);
-    }
-  }
-  lines.push("", `${pad3("\u6BCF\u5468", 10)}${num("\u53E5\u6570", 6)}${num("\u7EA0\u6B63")}${num("\u56FA\u5B9A\u68C0\u67E5")}${num("\u9760\u4EBA\u5224\u65AD")}`);
-  for (const w of r.weeks) {
-    lines.push(w.prompts === 0 ? `${pad3(w.week.slice(5), 10)}${num("\u2014", 6)}${num("\u2014")}${num("\u2014")}${num("\u2014")}` : `${pad3(w.week.slice(5), 10)}${num(String(w.prompts), 6)}${num(per100(w.corrections, w.prompts))}${num(per100(w.fixed, w.prompts))}${num(per100(w.person, w.prompts))}`);
-  }
-  return lines.join("\n");
-}
-
-// src/store/corrections.ts
-var isObj2 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 var CORRECTIONS_FILE = "corrections.geml";
 var correctionsPath = (home = homedir3()) => join7(home, ".gemworks", CORRECTIONS_FILE);
 function readLedger(home) {
@@ -1628,7 +1320,7 @@ function labelledRows(given, by) {
   const rows = [];
   const errors = [];
   given.forEach((v, n) => {
-    if (!isObj2(v)) {
+    if (!isObj(v)) {
       errors.push(`line ${n + 1} is not an object`);
       return;
     }
@@ -2030,10 +1722,10 @@ function noteReply(r) {
   const unfound = r.unfound.length === 0 ? "" : ` ${r.unfound.length} recorded as yours, not the person's: their words were not found in a prompt they gave in this session (${r.unfound.map((x) => `"${x.slice(0, 60)}"`).join(", ")}).`;
   return `Recorded ${n} decision${n === 1 ? "" : "s"}; the project's other sessions will see ${n === 1 ? "it" : "them"}.${unfound}${leftOut}`;
 }
-var SAME_PROMPT_MS2 = 3e4;
+var SAME_PROMPT_MS = 3e4;
 function withEarlierTurns(events, earlier) {
   const prompts = events.filter((e) => e.t === "prompt");
-  const there = (p) => prompts.some((x) => x.text === p.text && Math.abs(Date.parse(x.at) - Date.parse(p.at)) < SAME_PROMPT_MS2);
+  const there = (p) => prompts.some((x) => x.text === p.text && Math.abs(Date.parse(x.at) - Date.parse(p.at)) < SAME_PROMPT_MS);
   const renumbered = /* @__PURE__ */ new Map();
   for (const e of earlier) if (e.t === "prompt" && !there(e)) renumbered.set(e.turn, renumbered.size + 1);
   const k = renumbered.size;
@@ -2531,6 +2223,16 @@ import { todo } from "./vendor/geml/media-verbs.js";
 // src/shell/protocol.ts
 var PROTOCOL_VERSION = 1;
 var TODO_CAP = 999;
+function servedRequest(line) {
+  try {
+    const v = JSON.parse(line);
+    if (v === null || typeof v !== "object" || Array.isArray(v) || !Number.isInteger(v["seq"])) return { text: line };
+    const { seq, ...req } = v;
+    return { text: JSON.stringify(req), seq };
+  } catch {
+    return { text: line };
+  }
+}
 var OPS = /* @__PURE__ */ new Set(["status", "refresh", "before", "after", "verb", "learn", "mark", "advance", "pause", "resume", "rollback", "new-item", "bind", "use", "add", "import", "board", "made", "attention", "export", "artifacts", "artifact", "backfill-list", "backfill-one", "signoff", "turn-ids", "memory", "memory-set", "memory-delete", "practices", "lenses", "practice-add", "practice-set", "practice-share", "corrections", "corrections-add", "corrections-themes", "corrections-dismiss", "corrections-check", "outward"]);
 var EXPORT_KINDS = /* @__PURE__ */ new Set(["journal", "workflow", "text"]);
 var EXPORT_FORMATS = /* @__PURE__ */ new Set(["geml", "md", "json"]);
@@ -3329,9 +3031,9 @@ var ASK_TOOL_ON_BOARD = {
 var ASK_PROMPT_ON_BOARD = "Gemworks: when a turn ends asking the person to decide something, ask it in your reply and register each question with the gemworks `ask` tool before the turn ends: the question in full, its real answers (two to four, short, in the reply's language) and the one you recommend. The Gemworks board lists a registered question with its answers until the person's next prompt; they answer in the conversation.";
 
 // src/core/growth.ts
-function parseLines(text, block2, is) {
+function parseLines(text, block, is) {
   const lines = text.split(/\r?\n/);
-  const open = lines.findIndex((l) => l.trim() === `=== data {#${block2} format=jsonl}`);
+  const open = lines.findIndex((l) => l.trim() === `=== data {#${block} format=jsonl}`);
   if (open < 0) return [];
   const close = lines.findIndex((l, i) => i > open && l.trim() === "===");
   const out = [];
@@ -3345,19 +3047,19 @@ function parseLines(text, block2, is) {
   }
   return out;
 }
-var linesText = (title, block2, records) => `=== meta
+var linesText = (title, block, records) => `=== meta
 title = "${title}"
 ===
 
-=== data {#${block2} format=jsonl}
+=== data {#${block} format=jsonl}
 ${records.map((r) => `${JSON.stringify(r)}
 `).join("")}===
 `;
-var isObj3 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+var isObj2 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 var str3 = (v) => typeof v === "string" ? v : "";
 var JUDGES2 = ["fact", "you", "model"];
-var isStep = (v) => isObj3(v) && ["id", "title", "need", "prevents"].every((k) => typeof v[k] === "string") && JUDGES2.includes(v["judge"]);
-var isProposal = (v) => isObj3(v) && ["id", "flow", "why", "at"].every((k) => typeof v[k] === "string") && ["add-step", "remove-step", "new-flow"].includes(v["kind"]) && ["model", "gemworks", "reference"].includes(v["by"]) && ["open", "accepted", "declined"].includes(v["status"]) && (v["step"] === void 0 || isStep(v["step"])) && (v["steps"] === void 0 || Array.isArray(v["steps"]) && v["steps"].every(isStep));
+var isStep = (v) => isObj2(v) && ["id", "title", "need", "prevents"].every((k) => typeof v[k] === "string") && JUDGES2.includes(v["judge"]);
+var isProposal = (v) => isObj2(v) && ["id", "flow", "why", "at"].every((k) => typeof v[k] === "string") && ["add-step", "remove-step", "new-flow"].includes(v["kind"]) && ["model", "gemworks", "reference"].includes(v["by"]) && ["open", "accepted", "declined"].includes(v["status"]) && (v["step"] === void 0 || isStep(v["step"])) && (v["steps"] === void 0 || Array.isArray(v["steps"]) && v["steps"].every(isStep));
 var parseProposals = (text) => parseLines(text, "proposals", isProposal);
 var proposalsText = (list) => linesText("\u63D0\u8BAE", "proposals", list);
 function stepId(title, taken) {
@@ -3384,7 +3086,7 @@ function newProposals(given, flows, kept, at, newId) {
     return step;
   };
   given.forEach((v, n) => {
-    if (!isObj3(v)) {
+    if (!isObj2(v)) {
       errors.push(`proposal ${n + 1} is not an object`);
       return;
     }
@@ -3414,7 +3116,7 @@ function newProposals(given, flows, kept, at, newId) {
       const title = str3(v["title"]).trim();
       const raw = Array.isArray(v["steps"]) ? v["steps"] : [];
       const taken = ["done"];
-      const steps = raw.flatMap((x) => isObj3(x) ? [stepOf(x, taken)] : []).filter((s) => s !== void 0);
+      const steps = raw.flatMap((x) => isObj2(x) ? [stepOf(x, taken)] : []).filter((s) => s !== void 0);
       if (title === "" || steps.length === 0) {
         errors.push(`proposal ${n + 1}: a new kind of work needs its title and its steps`);
         return;
@@ -3471,7 +3173,7 @@ ${json}
 ===
 `;
 }
-var isRule = (v) => isObj3(v) && ["id", "flow", "requires", "key", "text", "why", "at"].every((k) => typeof v[k] === "string") && v["key"] !== "" && (v["held"] === void 0 || typeof v["held"] === "number") && (v["from"] === void 0 || typeof v["from"] === "string");
+var isRule = (v) => isObj2(v) && ["id", "flow", "requires", "key", "text", "why", "at"].every((k) => typeof v[k] === "string") && v["key"] !== "" && (v["held"] === void 0 || typeof v["held"] === "number") && (v["from"] === void 0 || typeof v["from"] === "string");
 var parseRules = (text, layer) => parseLines(text, "rules", isRule).map((r) => ({ ...r, layer }));
 var rulesText = (list) => linesText("\u89C4\u5B9A", "rules", list.map(({ layer: _layer, ...r }) => r));
 function isRulesFile(path) {
@@ -4340,13 +4042,18 @@ function stripPaths(text, root) {
 }
 function exportOf(ws, root, req, now) {
   const stamp = now.replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
-  const item = ws.item.kind === "item" ? fileSafe(ws.item.id) : "no-item";
+  const item = ws !== void 0 && ws.item.kind === "item" ? fileSafe(ws.item.id) : "no-item";
   const given = req.name !== void 0 ? fileSafe(basename7(req.name.split("\\").join("/"))) : void 0;
   const ext = `.${req.format}`;
   const to = req.to === void 0 ? void 0 : resolve4(root, req.to.replace(/^~(?=$|[\\/])/, homedir4()));
   const folder = to === void 0 || req.kind === "workflow" || extname(to) === "" || exists(to) && statSync5(to).isDirectory();
   const file = folder ? void 0 : `${to.slice(0, to.length - extname(to).length)}${ext}`;
-  const dir = file !== void 0 ? dirname8(file) : to ?? join13(root, EXPORTS_DIR);
+  const home = homeOf(root);
+  const dir = file !== void 0 ? dirname8(file) : to ?? join13(home, EXPORTS_DIR);
+  const made = (folder2) => {
+    mkdirSync8(folder2, { recursive: true });
+    if (to === void 0) ensureGitignore(join13(home, GEML_DIR));
+  };
   const free = (path) => {
     const stem = path.slice(0, path.length - extname(path).length);
     let out = path;
@@ -4364,11 +4071,12 @@ function exportOf(ws, root, req, now) {
   const write = (name2, text2) => {
     const out = req.strip === true ? stripPaths(text2, root) : text2;
     const target3 = free(file ?? join13(dir, name2));
-    mkdirSync8(dirname8(target3), { recursive: true });
+    made(dirname8(target3));
     writeAtomic(target3, out);
     return { ok: true, path: shown(target3), text: out };
   };
   if (req.kind === "text") return write(named2(`share-${item}-${stamp}`), req.text ?? "");
+  if (ws === void 0) return { ok: false, reason: `only a workflow has a ${req.kind} to export` };
   if (req.kind === "journal") {
     const path = ws.journalPath;
     if (path === void 0 || !exists(path)) return { ok: false, reason: ws.item.kind === "item" ? `${ws.item.id} has no journal yet` : ws.item.reason };
@@ -4378,7 +4086,7 @@ function exportOf(ws, root, req, now) {
   }
   const name = given ?? `workflow-${fileSafe(ws.workflowName)}-${stamp}`;
   const target2 = join13(dir, name);
-  mkdirSync8(dir, { recursive: true });
+  made(dir);
   const noHistory = (src) => !/[\\/]\.gemlhistory([\\/]|$)/.test(src);
   const text = readText(ws.workflowPath);
   if (basename7(ws.workflowPath).toLowerCase() === FLOW_FILE) {
@@ -4744,6 +4452,26 @@ function transcriptFiles(root, under) {
   }
   return out.sort((a, b) => b.mtimeMs - a.mtimeMs);
 }
+function backfillList(root, req) {
+  return { sessions: transcriptFiles(root, transcriptsRoot(req)).map(({ file, id, size }) => ({ file, id, size })) };
+}
+function turnIds(root, req) {
+  const file = transcriptFiles(root, transcriptsRoot(req)).find((f) => f.id === req.session);
+  if (file === void 0) return { ok: false, reason: `no transcript of session ${req.session}` };
+  let text;
+  try {
+    text = readText(file.file);
+  } catch (e) {
+    return { ok: false, reason: `cannot read ${basename7(file.file)}: ${e.message}` };
+  }
+  const last = text.split(/\r?\n/).reverse().find((l) => l.trim() !== "") ?? "";
+  try {
+    JSON.parse(last);
+  } catch {
+    return { ok: false, reason: `the transcript of session ${req.session} is being written` };
+  }
+  return { ok: true, backfill: { uuids: (readTranscript(text)?.turns ?? []).map((t) => t.uuid), messages: queuedMessages(text) } };
+}
 function ownTranscript(tr) {
   return { ...tr, turns: tr.turns.map(({ uploads: _u, ...t }) => ({ ...t, uploads: [] })) };
 }
@@ -4885,6 +4613,13 @@ function moveEarlierLayout(root) {
 async function handleRequest(req) {
   return answerRequest(req);
 }
+async function answerServed(line) {
+  const { text, seq } = servedRequest(line);
+  const req = decodeRequest(text);
+  const res = "error" in req ? { v: 1, ok: false, error: req.error } : await handleRequest(req);
+  return `${JSON.stringify(seq !== void 0 ? { ...res, seq } : res)}
+`;
+}
 function answerRequest(req) {
   beginGitRequest();
   try {
@@ -4924,6 +4659,66 @@ function practicesOf(root) {
     return { list: r.practices, memoryMoved: r.memoryMoved };
   } catch {
     return { list: [], memoryMoved: false };
+  }
+}
+function signoff(root, req) {
+  const lang = req.lang === "zh" || req.lang === "en" || req.lang === "ja" ? req.lang : void 0;
+  writeSignoffs(root, req.ids, ...lang !== void 0 ? [lang] : []);
+}
+function withoutWorkflow(req, root, opened) {
+  const shell = notOpened(opened, root);
+  const done = (extra = {}) => ({ v: 1, ok: true, shell, ...extra });
+  const failed = (reason) => ({ v: 1, ok: false, error: reason, shell });
+  switch (req.op) {
+    // The project's record.
+    case "status":
+      return done({ sessions: join13(journalBaseOf(root), GEML_DIR, SESSIONS_DIR), practices: practicesOf(root) });
+    case "artifacts":
+      syncArtifacts(void 0, root, req);
+      return done();
+    case "artifact": {
+      const r = recordArtifact2(void 0, root, req);
+      return r.ok ? done({ text: r.text }) : failed(r.reason);
+    }
+    case "signoff":
+      signoff(root, req);
+      return done();
+    case "backfill-list":
+      return done({ backfill: backfillList(root, req) });
+    case "backfill-one": {
+      const r = backfillOne(void 0, root, req);
+      return r.ok ? done({ backfill: r.backfill }) : failed(r.reason);
+    }
+    case "turn-ids": {
+      const r = turnIds(root, req);
+      return r.ok ? done({ backfill: r.backfill }) : failed(r.reason);
+    }
+    case "export": {
+      if (req.kind !== "text") return failed(opened.reason);
+      const r = exportOf(void 0, root, req, (/* @__PURE__ */ new Date()).toISOString());
+      return r.ok ? done({ exported: { path: r.path, text: r.text } }) : failed(r.reason);
+    }
+    // The machine, for the band's screenshot button and the line of where it runs. The repository's facts
+    // (branches ahead, pull requests, a version bump) are left out: they hold the steps a workflow names.
+    case "attention":
+      return done({ host: hostOf(root) });
+    // Nothing to supervise: the board opens on the light flows, and a tool call goes through.
+    case "refresh":
+    case "board":
+    case "before":
+    case "after":
+      return done();
+    // Only a workflow has these.
+    case "verb":
+    case "learn":
+    case "mark":
+    case "advance":
+    case "pause":
+    case "resume":
+    case "rollback":
+    case "bind":
+    case "new-item":
+      return failed(opened.reason);
   }
 }
 function answer(req) {
@@ -4986,27 +4781,7 @@ function answer(req) {
     return { v: 1, ok: true, shell: shellAt(req), corrections: correctionsView(ledger, practicesOf(root).list, now, mine) };
   }
   const opened = openFor(req);
-  if (!opened.ok) {
-    const shell = notOpened(opened, req.root);
-    const asks = req.op === "verb" || req.op === "mark" || req.op === "advance" || req.op === "bind" || req.op === "learn" || req.op === "pause" || req.op === "resume" || req.op === "rollback" || req.op === "export";
-    const record = req.op === "status" ? { sessions: join13(journalBaseOf(root), GEML_DIR, SESSIONS_DIR), practices: practicesOf(root) } : req.op === "attention" ? { host: hostOf(root) } : {};
-    if (req.op === "artifacts") syncArtifacts(void 0, root, req);
-    if (req.op === "artifact") {
-      const r = recordArtifact2(void 0, root, req);
-      return r.ok ? { v: 1, ok: true, shell, text: r.text } : { v: 1, ok: false, error: r.reason, shell };
-    }
-    if (req.op === "signoff") {
-      const lang = req.lang === "zh" || req.lang === "en" || req.lang === "ja" ? req.lang : void 0;
-      writeSignoffs(root, req.ids, ...lang !== void 0 ? [lang] : []);
-      return { v: 1, ok: true, shell };
-    }
-    if (req.op === "backfill-list") return { v: 1, ok: true, shell, backfill: { sessions: transcriptFiles(root, transcriptsRoot(req)).map(({ file, id, size }) => ({ file, id, size })) } };
-    if (req.op === "backfill-one") {
-      const r = backfillOne(void 0, root, req);
-      return r.ok ? { v: 1, ok: true, shell, backfill: r.backfill } : { v: 1, ok: false, error: r.reason, shell };
-    }
-    return asks ? { v: 1, ok: false, error: opened.reason, shell } : { v: 1, ok: true, shell, ...record };
-  }
+  if (!opened.ok) return withoutWorkflow(req, root, opened);
   const ws = opened.ws;
   const ok = (view, extra = {}, context) => ({ v: 1, ok: true, shell: shellOf(view, root), ...extra, ...context !== void 0 ? { context } : {} });
   const failed = (reason) => ({ v: 1, ok: false, error: reason, shell: shellOf(ws.view(), root) });
@@ -5101,32 +4876,17 @@ function answer(req) {
       return r.ok ? ok(ws.view(), { text: r.text }) : failed(r.reason);
     }
     case "backfill-list":
-      return ok(ws.view(), { backfill: { sessions: transcriptFiles(root, transcriptsRoot(req)).map(({ file, id, size }) => ({ file, id, size })) } });
+      return ok(ws.view(), { backfill: backfillList(root, req) });
     case "backfill-one": {
       const r = backfillOne(ws, root, req);
       return r.ok ? ok(ws.view(), { backfill: r.backfill }) : failed(r.reason);
     }
-    case "signoff": {
-      const lang = req.lang === "zh" || req.lang === "en" || req.lang === "ja" ? req.lang : void 0;
-      writeSignoffs(root, req.ids, ...lang !== void 0 ? [lang] : []);
+    case "signoff":
+      signoff(root, req);
       return ok(ws.view());
-    }
     case "turn-ids": {
-      const file = transcriptFiles(root, transcriptsRoot(req)).find((f) => f.id === req.session);
-      if (file === void 0) return failed(`no transcript of session ${req.session}`);
-      let text;
-      try {
-        text = readText(file.file);
-      } catch (e) {
-        return failed(`cannot read ${basename7(file.file)}: ${e.message}`);
-      }
-      const last = text.split(/\r?\n/).reverse().find((l) => l.trim() !== "") ?? "";
-      try {
-        JSON.parse(last);
-      } catch {
-        return failed(`the transcript of session ${req.session} is being written`);
-      }
-      return ok(ws.view(), { backfill: { uuids: (readTranscript(text)?.turns ?? []).map((t) => t.uuid), messages: queuedMessages(text) } });
+      const r = turnIds(root, req);
+      return r.ok ? ok(ws.view(), { backfill: r.backfill }) : failed(r.reason);
     }
     case "board": {
       const change = ws.refresh({ reread: false });
@@ -5145,12 +4905,6 @@ export {
   useWorkflow,
   normalised,
   contextOf,
-  LABEL_GUIDE,
-  localDay,
-  parsePeriod,
-  defaultPeriods,
-  report,
-  reportText,
   readLedger,
   labelledRows,
   addLabelled,
@@ -5187,5 +4941,6 @@ export {
   openBoardOnce,
   stripPaths,
   handleRequest,
+  answerServed,
   answerRequest
 };

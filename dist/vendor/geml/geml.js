@@ -54,11 +54,82 @@ export function reLit(s) {
 export function labeledClose(id) {
     return new RegExp(`^={3,}[ \\t]*#${reLit(id)}[ \\t]*$`);
 }
+/** The format names §3.2's registry defines; no reader may take one. */
+export const REGISTRY_FORMATS = ["json", "jsonl", "yaml", "toml", "edn"];
+const BUILTIN_DATA_EXT = /\.(json|jsonl|yaml|yml)$/i;
+/** Why a set of readers cannot be used together, or nothing when it can. */
+export function readerProblems(readers) {
+    const out = [];
+    const names = new Map();
+    const exts = new Map();
+    for (const r of readers) {
+        if (typeof r?.format !== "string" || r.format === "" || !Array.isArray(r.extensions) || typeof r.read !== "function") {
+            out.push("a reader needs a `format` name, an `extensions` list and a `read` function");
+            continue;
+        }
+        if (REGISTRY_FORMATS.includes(r.format))
+            out.push(`reader \`${r.format}\` takes a name the data format registry defines`);
+        if (names.has(r.format))
+            out.push(`two readers claim the format \`${r.format}\``);
+        names.set(r.format, 1);
+        for (const raw of r.extensions) {
+            const e = String(raw).toLowerCase();
+            if (!/^\.[^./\\]+$/.test(e)) {
+                out.push(`reader \`${r.format}\` claims \`${raw}\`, which is not an extension like \`.tscn\``);
+                continue;
+            }
+            if (BUILTIN_DATA_EXT.test(`x${e}`))
+                out.push(`reader \`${r.format}\` claims \`${e}\`, which a built-in format reads`);
+            const prev = exts.get(e);
+            if (prev !== undefined)
+                out.push(`readers \`${prev}\` and \`${r.format}\` both claim \`${e}\``);
+            exts.set(e, r.format);
+        }
+    }
+    return out;
+}
+/** The reader that claims a path's extension, if this run has one. */
+export function readerForPath(readers, path) {
+    const ext = /\.[^./\\]+$/.exec(path)?.[0]?.toLowerCase();
+    return ext === undefined ? undefined : readers?.find((r) => r.extensions.some((e) => e.toLowerCase() === ext));
+}
+/**
+ * The format a `data` block's `src=` file is read under in this run: an
+ * explicit `format=`, else the format its extension names — a built-in one or
+ * one a reader claims. Null when nothing claims the extension (§3.2): such a
+ * file is never opened, whatever `format=` says.
+ */
+export function sourceFormat(path, formatAttr, readers) {
+    const builtin = BUILTIN_DATA_EXT.test(path);
+    const claimed = builtin ? undefined : readerForPath(readers, path);
+    if (!builtin && claimed === undefined)
+        return null;
+    const fmt = typeof formatAttr === "string" ? formatAttr
+        : claimed !== undefined ? claimed.format
+            : /\.jsonl$/i.test(path) ? "jsonl" : /\.(yaml|yml)$/i.test(path) ? "yaml" : "json";
+    const reader = readers?.find((r) => r.format === fmt);
+    return reader === undefined ? { fmt } : { fmt, reader };
+}
+/** A data file's text read under `fmt` — the same engines a `src=` parse runs. */
+export function readDataSource(fmt, text, readers, path = "") {
+    return parseDataBody(fmt, normalizeSource(text).split("\n"), 0, readers, path);
+}
+/** A coordinate written as text, the way a diagnostic names one: `["nodes"][0]`. */
+export function stepsText(at) {
+    return at.map((s) => (typeof s === "number" ? `[${s}]` : `[${JSON.stringify(s)}]`)).join("");
+}
+// A `data` block left with no value tree because no engine reads its format in
+// this run (§3.2). A coordinate into one defers, as one into a remote source
+// does: whether the tree exists depends on the processor, not the document.
+// Held beside the model rather than in it, so the model a conformance case
+// compares is the same whichever engines a run was handed.
+const NO_ENGINE = new WeakSet();
 // The `data` block's format engines (GEP-0005), shared by the inline-body
 // path and the `src=` pass: parse `body` under `fmt`, returning the value
 // and/or diagnostics. `openLineNo` anchors line numbers — the open fence for
-// an inline body, the block's own line for external content.
-function parseDataBody(fmt, body, openLineNo) {
+// an inline body, the block's own line for external content. `noEngine` says
+// the body was kept raw because nothing in this run reads its format.
+function parseDataBody(fmt, body, openLineNo, readers, path = "") {
     const diags = [];
     // §3.2: valid JSON is not yet a value of the domain — see ijson.ts.
     const outside = (why, line) => {
@@ -167,11 +238,34 @@ function parseDataBody(fmt, body, openLineNo) {
         else
             diags.push({ severity: "error", code: "data-parse", message: `data: body is not EDN this processor reads (${r.error})`, line: openLineNo + 1 + r.line });
     }
+    else if (readers?.some((r) => r.format === fmt)) {
+        // §3.2: an engine supplied for the run reads the whole text or rejects it.
+        const reader = readers.find((r) => r.format === fmt);
+        let r;
+        try {
+            r = reader.read(body.join("\n"), { path });
+        }
+        catch (e) {
+            diags.push({ severity: "error", code: "data-parse", message: `data: not \`${fmt}\` its reader reads (${e instanceof Error ? e.message : String(e)})`, line: openLineNo });
+            return { diags };
+        }
+        const fault = valueFault(r?.value);
+        if (fault) {
+            outside(fault, openLineNo);
+            return { diags };
+        }
+        for (const d of r.diagnostics ?? []) {
+            diags.push({ severity: d.severity === "warning" ? "warning" : "error", code: `${fmt}/${d.code}`, message: `${fmt}: ${stepsText(d.at ?? [])}: ${d.message}`, line: openLineNo });
+        }
+        return { value: r.value, diags };
+    }
     else if (fmt === "toml") {
         diags.push({ severity: "warning", code: "data-format-no-engine", message: `data: no \`${fmt}\` engine in this processor; body kept raw, not verified`, line: openLineNo });
+        return { diags, noEngine: true };
     }
     else {
         diags.push({ severity: "warning", code: "unknown-data-format", message: `unknown data format \`${fmt}\`; body kept raw`, line: openLineNo });
+        return { diags, noEngine: true };
     }
     return { diags };
 }
@@ -405,7 +499,7 @@ function reportOddNames(a, line, diags) {
         diags.push({
             severity: "warning",
             code: "name-not-a-name",
-            message: `${kind} \`${name}\` is not a NAME (§4: letters, digits, \`-\`, \`_\`)`
+            message: `${kind} \`${name}\` is not a NAME (§4: letters, combining marks, digits, \`-\`, \`_\`)`
                 + (kind === "flag" ? " — an attribute object is whitespace-separated, so a space in an id or class splits it into flags like this one" : ""),
             line,
         });
@@ -834,7 +928,7 @@ export function nameKey(name) {
 // or inline math is left untouched (so GEML prose can document this very
 // syntax), and a backslash-escaped character can neither open a span nor a
 // `{{…}}` reference — `\{{key}}` renders as the literal text `{{key}}`.
-const META_REF = new RegExp(META_REF_SRC, "y");
+const META_REF = new RegExp(META_REF_SRC, "yu");
 function interpolate(text, line, ctx) {
     if (!text.includes("{{"))
         return text;
@@ -1245,11 +1339,18 @@ function readDataBody(block, attrs, body, openLineNo, ctx) {
         (ctx.dataSources ??= []).push({ block, line: openLineNo, target: srcAttr });
     }
     else {
-        const parsed = parseDataBody(fmt, body, openLineNo);
+        const parsed = parseDataBody(fmt, body, openLineNo, ctx.readers);
         for (const d of parsed.diags)
             diags.push(d);
         if (parsed.value !== undefined)
             block.value = parsed.value;
+        // §3.2: no engine in this run leaves no value tree, and what addresses
+        // the block — a coordinate, a chart — defers rather than failing.
+        if (parsed.noEngine) {
+            NO_ENGINE.add(block);
+            if (block.id !== undefined)
+                (ctx.dataSrcPending ??= new Set()).add(block.id);
+        }
     }
     // `schema=` is reference-checked ONLY (GEP-0005): it must name a
     // block or a GEML document; validating the value against it is a
@@ -2531,7 +2632,7 @@ function deferBlock(block, ctx) {
 }
 // Whether a block defers (§3.3). A table and a view always carry a model from the
 // scan, so one with none is one deferBlock emptied; a `data` block defers when
-// its `src=` is remote.
+// its `src=` is remote, or when no engine in this run reads its format (§3.2).
 function defers(block) {
     if (block.kind !== "block")
         return false;
@@ -2539,6 +2640,8 @@ function defers(block) {
         return block.table === undefined;
     if (block.type !== "data")
         return false;
+    if (NO_ENGINE.has(block))
+        return true;
     const src = block.attrs["src"];
     const scheme = typeof src === "string" ? schemeOf(src.trim()) : null;
     return scheme === "http" || scheme === "https";
@@ -2580,6 +2683,8 @@ function remoteRelation(source, id, opts, path, canonical) {
         };
         if (opts.docExists)
             nested.docExists = (d) => opts.docExists(rebase(d));
+        if (opts.sourcePath)
+            nested.sourcePath = (d) => opts.sourcePath(rebase(d));
         document = parse(source, nested);
         cache.set(canonical, document);
     }
@@ -2877,13 +2982,15 @@ function collectMeta(lines, diags, definedAt, markdown) {
 // scan already builds the table models and value trees a coordinate projects
 // against, and a fresh context with no `resolveDoc` is what keeps two documents
 // that reference each other from resolving in circles (§9.3).
-function blockFromDocument(source, id, scanned) {
+function blockFromDocument(doc, source, id, opts, scanned) {
     // One scan per document per check: a coordinate per line into a large target,
     // or a document naming itself, rescanned the whole target for every reference.
-    let hit = scanned?.get(source);
+    // Keyed by the document, not its text: two files that read alike still name
+    // their `src=` files from different directories.
+    let hit = scanned?.get(doc);
     if (hit === undefined) {
-        hit = scanForCoordinates(source);
-        scanned?.set(source, hit);
+        hit = scanForCoordinates(source, borrowedFiles(doc, opts));
+        scanned?.set(doc, hit);
     }
     const { blocks, ctx } = hit;
     // `#meta` is the reserved id for the merged namespace (§4), not a block that
@@ -2915,19 +3022,37 @@ function blockFromDocument(source, id, scanned) {
 // empty: the rows and value trees a coordinate projects against are filled by the
 // resolve passes, not by the scanner. Without them a `view` in the borrowed
 // document carries zero columns and every coordinate on it fails — the SAME
-// document that checks clean when it is parsed on its own. These run with no
-// `resolveDoc` on purpose: a same-document `src=#id` is what a coordinate needs,
-// and refusing to descend again is what keeps two documents that reference each
-// other from resolving in circles (§9.3). Their diagnostics die with this
-// throwaway context — the borrowed document reports its own when it is checked.
-function scanForCoordinates(source) {
-    const ctx = { diags: [], ids: new Map(), refs: [], meta: new Map(), vocab: vocabularyOf(source) };
+// document that checks clean when it is parsed on its own. A table's or a data
+// block's `src=` names a file, a leaf, so those passes read through `files`: the
+// run's resolver and readers, rebased onto the borrowed document. Without them a
+// key that is there was refused as a body that did not parse, and a reader's
+// format was never checked at all — while rendering printed the value. Views
+// still resolve with no `resolveDoc`, on purpose: a same-document `src=#id` is
+// what a coordinate needs, and refusing to descend into another document again is
+// what keeps two documents that reference each other from resolving in circles
+// (§9.3). Their diagnostics die with this throwaway context — the borrowed
+// document reports its own when it is checked.
+function scanForCoordinates(source, files = {}) {
+    const ctx = { diags: [], ids: new Map(), refs: [], meta: new Map(), vocab: vocabularyOf(source), readers: files.readers };
     const blocks = scanBlocks(normalizeSource(source).split("\n"), 0, ctx);
-    const inner = {};
-    resolveTableSources(ctx, inner);
-    resolveViewSources(ctx, inner);
-    resolveDataSources(ctx, inner);
+    resolveTableSources(ctx, files);
+    resolveViewSources(ctx, {});
+    resolveDataSources(ctx, files);
     return { blocks, ctx };
+}
+// What a borrowed document's own `src=` files are read through. Its paths mean
+// ITS directory, so each is rebased onto it before the run's resolver sees it —
+// which still applies its own confinement to what comes out — and a reader is
+// handed that file's real path, as it would be in the document's own check.
+function borrowedFiles(doc, opts) {
+    const dir = relDirPath(doc);
+    const rebase = (d) => relJoinPath(dir, d);
+    const files = { readers: opts.readers };
+    if (opts.resolveDoc)
+        files.resolveDoc = (d) => opts.resolveDoc(rebase(d));
+    if (opts.sourcePath)
+        files.sourcePath = (d) => opts.sourcePath(rebase(d));
+    return files;
 }
 // GEP 0011: a reference may carry a coordinate — `[[#fy[2]["Q1"]]]`, or the
 // same across documents. The base resolves like any id; the PATH is then
@@ -2960,7 +3085,7 @@ function validateCoordRef(ref, children, ctx, opts, docs) {
         const text = docs.text(ref.doc);
         if (text === null)
             return err("unresolvable-document", `cannot resolve document \`${ref.doc}\``);
-        block = blockFromDocument(text, base, docs.scanned);
+        block = blockFromDocument(ref.doc, text, base, opts, docs.scanned);
         if (!block)
             return err("unresolved-cross-document-reference", `unresolved reference \`${ref.doc}#${base}\``);
     }
@@ -3339,8 +3464,10 @@ function resolveCodeSources(ctx, opts) {
 // GEP-0005: `src=` on a `data` block names external content — the same
 // external-source discipline tables have (§6, §9.4): an http(s) source is
 // fetched by the RENDERER, never the parser (the block defers, and so does a
-// chart over it); any other scheme is refused; the file must look like data
-// (`.json`/`.jsonl`/`.yaml`); a missing resolver leaves it unchecked with a warning.
+// chart over it); any other scheme is refused; the file's extension names its
+// format — a built-in one, or one a reader handed to this run claims (§3.2) —
+// and an extension nothing claims leaves the block without a value tree; a
+// missing resolver leaves it unchecked with a warning.
 function resolveDataSources(ctx, opts) {
     for (const { block, line, target } of ctx.dataSources ?? []) {
         const defer = () => { if (block.id !== undefined)
@@ -3359,21 +3486,25 @@ function resolveDataSources(ctx, opts) {
         if (route === null)
             continue;
         const { path } = route;
-        // A data source is data — the same shape rule table sources enforce, so
-        // the loader cannot be pointed at a `.env` or a private key.
-        if (!/\.(json|jsonl|yaml|yml)$/i.test(path)) {
-            ctx.diags.push({ severity: "error", code: "bad-data-source", message: `data source \`${path}\` is not a \`.json\`/\`.jsonl\`/\`.yaml\` data file`, line });
-            continue;
-        }
+        // A file is read only when its extension is one a format claims: a built-in
+        // one, or one a reader handed to this run claims. Anything else is never
+        // opened — so the loader cannot be pointed at a `.env` or a private key,
+        // whatever `format=` says — and the block has no value tree in this run:
+        // a warning, and what addresses it defers (§3.2).
         // Explicit format= wins; otherwise the (already-gated) extension names it.
         // `.yaml`/`.yml` is admitted because a config file on disk is the shape
         // most yaml has, and `src=` exists precisely so the file stays the source
         // of truth. A processor with no yaml engine reaches the same
         // `data-format-no-engine` warning it would for an inline body.
-        const fmtAttr = block.attrs["format"];
-        const fmt = typeof fmtAttr === "string"
-            ? fmtAttr
-            : /\.jsonl$/i.test(path) ? "jsonl" : /\.(yaml|yml)$/i.test(path) ? "yaml" : "json";
+        const format = sourceFormat(path, block.attrs["format"], opts.readers);
+        if (format === null) {
+            const ext = /\.[^./\\]+$/.exec(path)?.[0];
+            ctx.diags.push({ severity: "warning", code: "data-format-no-engine", message: `data source \`${path}\`: no reader in this run claims ${ext === undefined ? "a file with no extension" : `\`${ext}\``}, so the block has no value tree; coordinates into it defer`, line });
+            NO_ENGINE.add(block);
+            defer();
+            continue;
+        }
+        const { fmt } = format;
         // A range narrows the file to lines; what those lines mean is then the
         // format's business, unchanged. Slicing a `jsonl` log is the obvious use;
         // slicing a `json` file works whenever the slice is itself a value, and
@@ -3395,7 +3526,7 @@ function resolveDataSources(ctx, opts) {
         // What the FILE fails on is reported on the block that names it: a line
         // number counted from the block would point into this document at
         // whatever follows it.
-        const parsed = parseDataBody(fmt, lines, line);
+        const parsed = parseDataBody(fmt, lines, line, opts.readers, opts.sourcePath?.(path) ?? path);
         for (const d of parsed.diags)
             ctx.diags.push({ ...d, line });
         if (parsed.value !== undefined) {
@@ -3403,6 +3534,10 @@ function resolveDataSources(ctx, opts) {
             if (block.id !== undefined && !ctx.dataValues?.has(nameKey(block.id))) {
                 (ctx.dataValues ??= new Map()).set(nameKey(block.id), parsed.value);
             }
+        }
+        if (parsed.noEngine) {
+            NO_ENGINE.add(block);
+            defer();
         }
     }
 }
@@ -3614,7 +3749,7 @@ export function parse(source, opts = {}) {
             });
         }
     }
-    const ctx = { diags, ids: new Map(), refs: [], meta, vocab: opts.vocab ?? vocabularyFor(meta), resolveDoc: opts.resolveDoc, markdown: opts.markdown === true };
+    const ctx = { diags, ids: new Map(), refs: [], meta, vocab: opts.vocab ?? vocabularyFor(meta), resolveDoc: opts.resolveDoc, readers: opts.readers, markdown: opts.markdown === true };
     // §4 never checked a `=== meta` key, so a typo in one was silent — and with
     // GEP-0013 a vocabulary's keys became part of what it owns. The check is
     // OPT-IN per document, exactly as the attribute check is opt-in per type: it

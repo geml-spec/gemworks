@@ -33,6 +33,23 @@ import { isMarkdownPath } from "./geml.js";
 // widened base, so escapes past the root are refused exactly as above. The
 // viewer/web surfaces never pass a root — their boundary is unchanged.
 export function resolverFor(file, root) {
+    const target = targetFor(file, root);
+    return (d) => {
+        const t = target(d);
+        if (t === null)
+            return null;
+        try {
+            return readFileSync(t, "utf8");
+        }
+        catch {
+            return null;
+        }
+    };
+}
+// The real path `d` names from `file`, behind every gate resolverFor reads
+// through — or null. A coordinate edit into a `data` block's `src=` file
+// (§8.2(10)) writes back to exactly the file the parse read, and to no other.
+export function targetFor(file, root) {
     const dirAbs = resolvePath(file === "-" ? "." : dirname(file));
     const baseAbs = root === undefined ? dirAbs : resolvePath(root);
     // Canonicalise the base once. If the base itself cannot be realpath'd, no
@@ -81,12 +98,7 @@ export function resolverFor(file, root) {
         }
         if (outside(realBase, realTarget))
             return null;
-        try {
-            return readFileSync(realTarget, "utf8");
-        }
-        catch {
-            return null;
-        }
+        return realTarget;
     };
 }
 // The existence half of the same question, behind the SAME gates. A link may
@@ -140,7 +152,7 @@ export function existsFor(file, root) {
 export function docOptsFor(file, root) {
     const markdown = isMarkdownPath(file);
     return {
-        resolveDoc: resolverFor(file, root), docExists: existsFor(file, root), markdown,
+        resolveDoc: resolverFor(file, root), docExists: existsFor(file, root), sourcePath: targetFor(file, root), markdown,
         ...(markdown ? { findNote: noteFinderFor(file, root) } : {}),
     };
 }

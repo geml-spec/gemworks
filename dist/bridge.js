@@ -30,7 +30,7 @@ import { BACKLOG_DOC, CONTEXT_DOC, EXPORTS_DIR, FLOW_FILE, GEML_DIR } from "./co
 import { TOOLS_FILE } from "./core/dictionary.js";
 import { renderDictionary } from "./core/dictionary-file.js";
 import { outwardAllowed } from "./store/dictionary.js";
-import { migrateLayout, projectDocOf, recordedPath, workflowAt } from "./project-home.js";
+import { ensureGitignore, homeOf, migrateLayout, projectDocOf, recordedPath, workflowAt } from "./project-home.js";
 import { updateOutline } from "./store/outline.js";
 import { copyPath, artifactsDir, forgetFiles, isUnder, readArtifactRows, recordBytes, recordFile, recordLink, syncDocs, syncWritten } from "./store/artifacts.js";
 import { deleteMemory, memoryDir, readMemory, setMemoryHook } from "./store/memory.js";
@@ -60,6 +60,7 @@ import { flowPicture } from "./core/picture.js";
 import { runVerb } from "./verbs.js";
 import { writeSignoffs } from "./store/signoffs.js";
 import { dependsOf, fileUnitOf, journalProgress, loadWorkspace, openWorkspace, resolveWorkflow, sideFlows, workflowNameOf } from "./workspace.js";
+import { decodeRequest, servedRequest } from "./shell/protocol.js";
 /**
  * gh is asked live only where its facts can have changed: refresh, the board,
  * and after a git operation (ghFacts finds the binary through GEMWORKS_GH). Any
@@ -187,7 +188,8 @@ export function stripPaths(text, root) {
     return out;
 }
 /**
- * The board's export (spec §8.2): a file under `.geml/exports/`, or where
+ * The board's export (spec §8.2): a file under the project home's
+ * `.geml/exports/` (the main working tree's, whichever checkout asks), or where
  * the person said (`to`: a folder, made when missing, or a file, another
  * extension becoming the format's; `~` the home, a relative path the
  * project's). A file there already stays: the new one is numbered `-2`,
@@ -196,17 +198,27 @@ export function stripPaths(text, root) {
  * another project imports (its file as `flow.geml`, the documents it keeps,
  * the rows of the dictionary it uses as `tools.geml`); or text the shell
  * built. Answers the path (the project's inside it, else absolute) and the text.
+ * Text needs only the project; a journal and a workflow need the workflow.
  */
 function exportOf(ws, root, req, now) {
     const stamp = now.replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
-    const item = ws.item.kind === "item" ? fileSafe(ws.item.id) : "no-item";
+    const item = ws !== undefined && ws.item.kind === "item" ? fileSafe(ws.item.id) : "no-item";
     const given = req.name !== undefined ? fileSafe(basename(req.name.split("\\").join("/"))) : undefined;
     const ext = `.${req.format}`;
     const to = req.to === undefined ? undefined : resolve(root, req.to.replace(/^~(?=$|[\\/])/, homedir()));
     // A place is the folder the file goes in when it is one or names no extension; else the file itself, in the format's extension.
     const folder = to === undefined || req.kind === "workflow" || extname(to) === "" || (exists(to) && statSync(to).isDirectory());
     const file = folder ? undefined : `${to.slice(0, to.length - extname(to).length)}${ext}`;
-    const dir = file !== undefined ? dirname(file) : to ?? join(root, EXPORTS_DIR);
+    // No place said: the home's exports, beside its journals and session records — never a worktree's own `.geml/`,
+    // which goes when the worktree does.
+    const home = homeOf(root);
+    const dir = file !== undefined ? dirname(file) : to ?? join(home, EXPORTS_DIR);
+    /** The folder made; going into the home's exports, the home's `.geml/` gets the .gitignore that keeps them out of git. */
+    const made = (folder) => {
+        mkdirSync(folder, { recursive: true });
+        if (to === undefined)
+            ensureGitignore(join(home, GEML_DIR));
+    };
     /** A name nothing has yet: the path itself, else `-2`, `-3`… before its extension. */
     const free = (path) => {
         const stem = path.slice(0, path.length - extname(path).length);
@@ -226,12 +238,14 @@ function exportOf(ws, root, req, now) {
     const write = (name, text) => {
         const out = req.strip === true ? stripPaths(text, root) : text;
         const target = free(file ?? join(dir, name));
-        mkdirSync(dirname(target), { recursive: true });
+        made(dirname(target));
         writeAtomic(target, out);
         return { ok: true, path: shown(target), text: out };
     };
     if (req.kind === "text")
         return write(named(`share-${item}-${stamp}`), req.text ?? "");
+    if (ws === undefined)
+        return { ok: false, reason: `only a workflow has a ${req.kind} to export` };
     if (req.kind === "journal") {
         const path = ws.journalPath;
         if (path === undefined || !exists(path))
@@ -242,7 +256,7 @@ function exportOf(ws, root, req, now) {
     }
     const name = given ?? `workflow-${fileSafe(ws.workflowName)}-${stamp}`;
     const target = join(dir, name);
-    mkdirSync(dir, { recursive: true });
+    made(dir);
     const noHistory = (src) => !/[\\/]\.gemlhistory([\\/]|$)/.test(src);
     const text = readText(ws.workflowPath);
     // A directory of the earlier layout goes as it is.
@@ -670,6 +684,32 @@ function transcriptFiles(root, under) {
     }
     return out.sort((a, b) => b.mtimeMs - a.mtimeMs);
 }
+/** This project's transcripts, for the first start to read into the record. */
+function backfillList(root, req) {
+    return { sessions: transcriptFiles(root, transcriptsRoot(req)).map(({ file, id, size }) => ({ file, id, size })) };
+}
+/** The prompt rows and the messages typed mid-turn that a session's transcript still holds. */
+function turnIds(root, req) {
+    const file = transcriptFiles(root, transcriptsRoot(req)).find((f) => f.id === req.session);
+    if (file === undefined)
+        return { ok: false, reason: `no transcript of session ${req.session}` };
+    let text;
+    try {
+        text = readText(file.file);
+    }
+    catch (e) {
+        return { ok: false, reason: `cannot read ${basename(file.file)}: ${e.message}` };
+    }
+    // A file whose last record is cut short is being written (by the host, or by the split-session script rewriting it): no fact yet.
+    const last = text.split(/\r?\n/).reverse().find((l) => l.trim() !== "") ?? "";
+    try {
+        JSON.parse(last);
+    }
+    catch {
+        return { ok: false, reason: `the transcript of session ${req.session} is being written` };
+    }
+    return { ok: true, backfill: { uuids: (readTranscript(text)?.turns ?? []).map((t) => t.uuid), messages: queuedMessages(text) } };
+}
 /** A backfilled turn as the hooks module gets it: no upload bytes (recorded here already). */
 function ownTranscript(tr) {
     return { ...tr, turns: tr.turns.map(({ uploads: _u, ...t }) => ({ ...t, uploads: [] })) };
@@ -858,6 +898,17 @@ function moveEarlierLayout(root) {
 export async function handleRequest(req) {
     return answerRequest(req);
 }
+/**
+ * One line a held bridge (`gemworks hook --serve`) read, answered: the answer's
+ * line, with the request's `seq` beside it. A line that does not decode is
+ * answered with the error, as `gemworks hook` answers one; nothing throws.
+ */
+export async function answerServed(line) {
+    const { text, seq } = servedRequest(line);
+    const req = decodeRequest(text);
+    const res = "error" in req ? { v: 1, ok: false, error: req.error } : await handleRequest(req);
+    return `${JSON.stringify(seq !== undefined ? { ...res, seq } : res)}\n`;
+}
 /** handleRequest, answered at once: every op is answered without waiting on anything but the files and git. */
 export function answerRequest(req) {
     // A new request: what git says is asked anew, and once.
@@ -905,6 +956,79 @@ function practicesOf(root) {
         return { list: [], memoryMoved: false };
     }
 }
+/** The sign-off sheets of these work items, written again in the person's language. */
+function signoff(root, req) {
+    const lang = req.lang === "zh" || req.lang === "en" || req.lang === "ja" ? req.lang : undefined;
+    writeSignoffs(root, req.ids, ...(lang !== undefined ? [lang] : []));
+}
+/**
+ * A request in a project that runs no workflow — a project as it starts, the
+ * light flows alone. Every op says here what it does then, so a new op cannot
+ * fall through to a silent success:
+ * - the project's record (session logs, artifacts, sign-off sheets, the host's
+ *   transcripts, text the shell exports) needs only the project, and is done;
+ * - a step a workflow supervises has nothing to supervise, and goes through;
+ * - what only a workflow has (its verbs, variables, stages, journal, work
+ *   items as files) is refused, with why.
+ */
+function withoutWorkflow(req, root, opened) {
+    const shell = notOpened(opened, root);
+    const done = (extra = {}) => ({ v: 1, ok: true, shell, ...extra });
+    const failed = (reason) => ({ v: 1, ok: false, error: reason, shell });
+    switch (req.op) {
+        // The project's record.
+        case "status": return done({ sessions: join(journalBaseOf(root), GEML_DIR, SESSIONS_DIR), practices: practicesOf(root) });
+        case "artifacts":
+            syncArtifacts(undefined, root, req);
+            return done();
+        case "artifact": {
+            const r = recordArtifact(undefined, root, req);
+            return r.ok ? done({ text: r.text }) : failed(r.reason);
+        }
+        case "signoff":
+            signoff(root, req);
+            return done();
+        case "backfill-list": return done({ backfill: backfillList(root, req) });
+        case "backfill-one": {
+            const r = backfillOne(undefined, root, req);
+            return r.ok ? done({ backfill: r.backfill }) : failed(r.reason);
+        }
+        case "turn-ids": {
+            const r = turnIds(root, req);
+            return r.ok ? done({ backfill: r.backfill }) : failed(r.reason);
+        }
+        case "export": {
+            if (req.kind !== "text")
+                return failed(opened.reason);
+            const r = exportOf(undefined, root, req, new Date().toISOString());
+            return r.ok ? done({ exported: { path: r.path, text: r.text } }) : failed(r.reason);
+        }
+        // The machine, for the band's screenshot button and the line of where it runs. The repository's facts
+        // (branches ahead, pull requests, a version bump) are left out: they hold the steps a workflow names.
+        case "attention": return done({ host: hostOf(root) });
+        // Nothing to supervise: the board opens on the light flows, and a tool call goes through.
+        case "refresh":
+        case "board":
+        case "before":
+        case "after": return done();
+        // Only a workflow has these.
+        case "verb":
+        case "learn":
+        case "mark":
+        case "advance":
+        case "pause":
+        case "resume":
+        case "rollback":
+        case "bind":
+        case "new-item":
+            return failed(opened.reason);
+    }
+}
+/**
+ * Three kinds of request, kept apart: the ProjectRequests, answered before the
+ * workspace is opened; the rest in a project with no workflow (withoutWorkflow,
+ * where each op says what it does then); the rest with the workflow's workspace.
+ */
 function answer(req) {
     const root = req.root;
     if (req.op === "use") {
@@ -984,35 +1108,8 @@ function answer(req) {
         return { v: 1, ok: true, shell: shellAt(req), corrections: correctionsView(ledger, practicesOf(root).list, now, mine) };
     }
     const opened = openFor(req);
-    if (!opened.ok) {
-        const shell = notOpened(opened, req.root);
-        const asks = req.op === "verb" || req.op === "mark" || req.op === "advance" || req.op === "bind" || req.op === "learn" || req.op === "pause" || req.op === "resume" || req.op === "rollback" || req.op === "export";
-        // No workflow keeps no session out of the project's shared record: its work items, decisions and visuals still have a home.
-        // Nor the machine it runs on: the band's screenshot button and the line of where it runs need it, workflow or none.
-        const record = req.op === "status" ? { sessions: join(journalBaseOf(root), GEML_DIR, SESSIONS_DIR), practices: practicesOf(root) }
-            : req.op === "attention" ? { host: hostOf(root) } : {};
-        // Nor what its work made: under the work item the turn is on.
-        if (req.op === "artifacts")
-            syncArtifacts(undefined, root, req);
-        if (req.op === "artifact") {
-            const r = recordArtifact(undefined, root, req);
-            return r.ok ? { v: 1, ok: true, shell, text: r.text } : { v: 1, ok: false, error: r.reason, shell };
-        }
-        // Nor the sign-off sheets of the light flows' work items, written again after each work report.
-        if (req.op === "signoff") {
-            const lang = req.lang === "zh" || req.lang === "en" || req.lang === "ja" ? req.lang : undefined;
-            writeSignoffs(root, req.ids, ...(lang !== undefined ? [lang] : []));
-            return { v: 1, ok: true, shell };
-        }
-        // Nor the host's transcripts, read into that record on the first start.
-        if (req.op === "backfill-list")
-            return { v: 1, ok: true, shell, backfill: { sessions: transcriptFiles(root, transcriptsRoot(req)).map(({ file, id, size }) => ({ file, id, size })) } };
-        if (req.op === "backfill-one") {
-            const r = backfillOne(undefined, root, req);
-            return r.ok ? { v: 1, ok: true, shell, backfill: r.backfill } : { v: 1, ok: false, error: r.reason, shell };
-        }
-        return asks ? { v: 1, ok: false, error: opened.reason, shell } : { v: 1, ok: true, shell, ...record };
-    }
+    if (!opened.ok)
+        return withoutWorkflow(req, root, opened);
     const ws = opened.ws;
     /** The answer: the view after the op, and the new stage text when the op changed the stage. */
     const ok = (view, extra = {}, context) => ({ v: 1, ok: true, shell: shellOf(view, root), ...extra, ...(context !== undefined ? { context } : {}) });
@@ -1112,36 +1209,17 @@ function answer(req) {
             return r.ok ? ok(ws.view(), { text: r.text }) : failed(r.reason);
         }
         case "backfill-list":
-            return ok(ws.view(), { backfill: { sessions: transcriptFiles(root, transcriptsRoot(req)).map(({ file, id, size }) => ({ file, id, size })) } });
+            return ok(ws.view(), { backfill: backfillList(root, req) });
         case "backfill-one": {
             const r = backfillOne(ws, root, req);
             return r.ok ? ok(ws.view(), { backfill: r.backfill }) : failed(r.reason);
         }
-        case "signoff": {
-            const lang = req.lang === "zh" || req.lang === "en" || req.lang === "ja" ? req.lang : undefined;
-            writeSignoffs(root, req.ids, ...(lang !== undefined ? [lang] : []));
+        case "signoff":
+            signoff(root, req);
             return ok(ws.view());
-        }
         case "turn-ids": {
-            const file = transcriptFiles(root, transcriptsRoot(req)).find((f) => f.id === req.session);
-            if (file === undefined)
-                return failed(`no transcript of session ${req.session}`);
-            let text;
-            try {
-                text = readText(file.file);
-            }
-            catch (e) {
-                return failed(`cannot read ${basename(file.file)}: ${e.message}`);
-            }
-            // A file whose last record is cut short is being written (by the host, or by the split-session script rewriting it): no fact yet.
-            const last = text.split(/\r?\n/).reverse().find((l) => l.trim() !== "") ?? "";
-            try {
-                JSON.parse(last);
-            }
-            catch {
-                return failed(`the transcript of session ${req.session} is being written`);
-            }
-            return ok(ws.view(), { backfill: { uuids: (readTranscript(text)?.turns ?? []).map((t) => t.uuid), messages: queuedMessages(text) } });
+            const r = turnIds(root, req);
+            return r.ok ? ok(ws.view(), { backfill: r.backfill }) : failed(r.reason);
         }
         case "board": {
             // The workspace opened for this request: git's facts it read are this moment's.

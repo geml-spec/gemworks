@@ -24,6 +24,42 @@ export function decodeResponse(stdout) {
     return undefined;
 }
 /**
+ * The ops a held bridge (`gemworks hook --serve`) does not answer: each asks gh
+ * or reads every transcript, and could hold the session's other requests up
+ * behind it for seconds. They start a process of their own, as every op did.
+ */
+export const OWN_PROCESS_OPS = new Set(["attention", "backfill-list"]);
+/** A request to the held bridge: its line, with `seq` beside the request, which the answer carries back. */
+export function encodeServed(req, seq) {
+    return `${JSON.stringify({ ...req, seq })}\n`;
+}
+/** The answer to request `seq`, when this line of the held bridge's stdout is it; any other line is undefined. */
+export function servedAnswer(line, seq) {
+    try {
+        const v = JSON.parse(line);
+        if (v === null || typeof v !== "object" || v.seq !== seq || v.v !== PROTOCOL_VERSION || typeof v.ok !== "boolean")
+            return undefined;
+        const { seq: _seq, ...res } = v;
+        return res;
+    }
+    catch {
+        return undefined;
+    }
+}
+/** A line the held bridge read, split into the request's text and its `seq` (undefined when it carries none or is no JSON object). */
+export function servedRequest(line) {
+    try {
+        const v = JSON.parse(line);
+        if (v === null || typeof v !== "object" || Array.isArray(v) || !Number.isInteger(v["seq"]))
+            return { text: line };
+        const { seq, ...req } = v;
+        return { text: JSON.stringify(req), seq: seq };
+    }
+    catch {
+        return { text: line };
+    }
+}
+/**
  * The band's words for a bridge whose stdout held no answer. stderr's error
  * line says what went wrong (`Error: …`, `TypeError: …`, else its first line);
  * a module or package Node could not find means the plugin's bundle was never
