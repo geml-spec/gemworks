@@ -117,10 +117,14 @@ your test and deploy commands and the stages' texts in
 
 **Node ≥ 22 is required.** The hooks module runs inside Claude Code with no
 Node. Everything that touches the project — journals, `.geml/context.geml`, the
-dictionary, the backlog — is done by the bundled CLI `dist/gemworks.mjs`,
-started per request (`node dist/gemworks.mjs hook`: one JSON request on stdin,
-one answer line on stdout). At session start the plugin looks for Node: `node
---version` on the session's PATH first; then where a shell finds it — a login
+dictionary, the backlog — is done by the bundled CLI `dist/gemworks.mjs`. Each
+session holds one open (`node dist/gemworks.mjs hook --serve`: a request a line,
+answered in turn); a request made while it is busy, the two slow ones (gh's facts
+for the band, the list of every transcript), and every request on a Claude Code
+without held children start one of their own (`node dist/gemworks.mjs hook`: one
+JSON request on stdin, one answer line on stdout). At session start the plugin
+looks for Node: the one an earlier start found and kept first; then `node
+--version` on the session's PATH; then where a shell finds it — a login
 shell on Unix (`/bin/sh -lc "command -v node"`), `cmd.exe /d /c where node` on
 Windows, the one that is not this OS's failing at once; then the places the
 installers put it (`%ProgramFiles%\nodejs`, `%LOCALAPPDATA%\Programs\nodejs`,

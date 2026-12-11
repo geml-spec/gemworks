@@ -80,8 +80,11 @@ geml；没加的话 gemworks 能装上，但加载不起来。第二行加上 ge
 
 **需要 Node ≥ 22。** hooks 模块在 Claude Code 里运行，没有 Node；凡是碰项目文件的
 事——journal、`.geml/context.geml`、词典、backlog——都由打包好的 CLI `dist/gemworks.mjs`
-做，每个请求起一次（`node dist/gemworks.mjs hook`：stdin 一个 JSON 请求，stdout 一行
-应答）。会话开始时插件找 Node：先在会话的 PATH 上跑 `node --version`；不够再问 shell
+做：每个会话开一个常驻的 `node dist/gemworks.mjs hook --serve`，请求一行一个、依次应答；
+它正忙时来的请求、问 gh 和列出全部会话记录这两种慢请求，以及在没有常驻子进程的旧版
+Claude Code 上，都单独起一次（`node dist/gemworks.mjs hook`：stdin 一个 JSON 请求，
+stdout 一行应答）。会话开始时插件找 Node：先用上次找到并记下的那个；没有或者它已经不在了，
+再在会话的 PATH 上跑 `node --version`；不够再问 shell
 ——Unix 上是登录 shell（`/bin/sh -lc "command -v node"`），Windows 上是
 `cmd.exe /d /c where node`，不是本系统的那个立刻失败——再看安装器放它的地方
 （`%ProgramFiles%\nodejs`、`%LOCALAPPDATA%\Programs\nodejs`、nvm-windows 的
