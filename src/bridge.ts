@@ -64,7 +64,7 @@ import { runVerb } from "./verbs.js";
 import { writeSignoffs } from "./store/signoffs.js";
 import type { Lang } from "./shell/text.js";
 import { dependsOf, fileUnitOf, journalProgress, loadWorkspace, openWorkspace, resolveWorkflow, sideFlows, workflowNameOf, type FlowCache, type Opened, type ShellView, type Workspace } from "./workspace.js";
-import type { Backfill, BoardData, BoardItem, BridgeRequest, BridgeResponse, CorrectionsView, Made, MadeAll, MadeAllEntry, MadeEntry, Artifacts, ShellStatus, TimelineEntry, TodoCount } from "./shell/protocol.js";
+import { decodeRequest, servedRequest, type Backfill, type BoardData, type BoardItem, type BridgeRequest, type BridgeResponse, type CorrectionsView, type Made, type MadeAll, type MadeAllEntry, type MadeEntry, type Artifacts, type ShellStatus, type TimelineEntry, type TodoCount } from "./shell/protocol.js";
 
 type Answered = Extract<BridgeResponse, { ok: true }>;
 
@@ -807,6 +807,18 @@ function moveEarlierLayout(root: string): void {
 /** One request, answered. A throw — from opening the workspace or from the op — becomes an error answer with no shell: the last good one stays. */
 export async function handleRequest(req: BridgeRequest): Promise<BridgeResponse> {
   return answerRequest(req);
+}
+
+/**
+ * One line a held bridge (`gemworks hook --serve`) read, answered: the answer's
+ * line, with the request's `seq` beside it. A line that does not decode is
+ * answered with the error, as `gemworks hook` answers one; nothing throws.
+ */
+export async function answerServed(line: string): Promise<string> {
+  const { text, seq } = servedRequest(line);
+  const req = decodeRequest(text);
+  const res: BridgeResponse = "error" in req ? { v: 1, ok: false, error: req.error } : await handleRequest(req);
+  return `${JSON.stringify(seq !== undefined ? { ...res, seq } : res)}\n`;
 }
 
 /** handleRequest, answered at once: every op is answered without waiting on anything but the files and git. */

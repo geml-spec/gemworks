@@ -17,7 +17,7 @@ import { NO_TOOLS } from "./core/host-tools.js";
 import { readJournal, renderJournalMarkdown, verifyJournal } from "./core/journal.js";
 import { canonical } from "./core/snapshot.js";
 import { addWorkflow, useWorkflow, type Added } from "./project.js";
-import { handleRequest } from "./bridge.js";
+import { answerServed, handleRequest } from "./bridge.js";
 import { runCodex } from "./hosts/codex/adapter.js";
 import { installAntigravity, runAntigravity } from "./hosts/antigravity/adapter.js";
 import { installCursor, runCursor } from "./hosts/cursor/adapter.js";
@@ -176,6 +176,27 @@ async function runHook(): Promise<number> {
   const req = decodeRequest(text);
   const res: BridgeResponse = "error" in req ? { v: 1, ok: false, error: req.error } : await handleRequest(req);
   process.stdout.write(`${JSON.stringify(res)}\n`);
+  return 0;
+}
+
+/**
+ * `gemworks hook --serve`: the same requests, one a line, answered in the
+ * order they came, each answer a line carrying the request's `seq`. The plugin
+ * holds it open for its session, so a request does not wait on Node starting;
+ * it ends when its input is closed.
+ */
+async function runServe(): Promise<number> {
+  process.stdin.setEncoding("utf8");
+  let pending = "";
+  for await (const chunk of process.stdin) {
+    pending += chunk;
+    for (let nl = pending.indexOf("\n"); nl >= 0; nl = pending.indexOf("\n")) {
+      const line = pending.slice(0, nl).trim();
+      pending = pending.slice(nl + 1);
+      if (line !== "") process.stdout.write(await answerServed(line));
+    }
+  }
+  if (pending.trim() !== "") process.stdout.write(await answerServed(pending.trim()));
   return 0;
 }
 
@@ -564,7 +585,7 @@ function main(argv: string[]): number {
 const argv = process.argv.slice(2);
 // The async verbs end by letting the process drain: process.exit right after a
 // write to a pipe can cut the answer short on macOS.
-if (argv[0] === "hook") void runHook().then((code) => { process.exitCode = code; });
+if (argv[0] === "hook") void (argv[1] === "--serve" ? runServe() : runHook()).then((code) => { process.exitCode = code; });
 else if (argv[0] === "codex") void runCodexHook().then((code) => { process.exitCode = code; });
 else if (argv[0] === "antigravity") void runAntigravityHook(argv[1]).then((code) => { process.exitCode = code; });
 else if (argv[0] === "cursor") void runCursorHook(argv[1]).then((code) => { process.exitCode = code; });

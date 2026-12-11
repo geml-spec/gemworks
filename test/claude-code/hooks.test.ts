@@ -147,6 +147,22 @@ function world(on: On) {
     launched: [] as string[][],
     /** How many times the registry was asked (the default browser, on Windows). */
     regAsked: 0,
+    /** Whether an open of the held bridge (resident.tsx) is answered; refused unless a test holds one. */
+    held: false,
+    /** The held bridge's opens asked (refused ones too), by argument vector, and its closes. */
+    heldOpens: [] as string[][],
+    heldClosed: 0,
+    /** The ops sent to the held bridge, and those that started a process of their own. */
+    heldSent: [] as string[],
+    spawned: [] as string[],
+    /** When set, the held child ends instead of answering the next request. */
+    heldExit: false,
+    /** While set, the held child's output is not read: the request with it stays in flight. */
+    heldHold: null as Promise<void> | null,
+    /** What the held child has written and not been read: answer lines, or its exit. */
+    pieces: [] as (string | 'exit')[],
+    /** The probes for Node run: `--version` of each candidate, the shells asked where it is. */
+    probes: [] as string[],
     /** The machine the bridge reports (process.platform). */
     platform: 'linux',
     /** The messages typed mid-turn the transcript holds, as turn-ids answers them. */
@@ -295,8 +311,11 @@ function world(on: On) {
   on('process.run', async ($, e) => {
     if (e.argv[2] === 'hook' && w.hold !== null && (JSON.parse(e.init?.stdin ?? '{}') as Req).op === 'after') await w.hold
     if (e.argv[2] === 'hook' && w.holdBoard !== null && (JSON.parse(e.init?.stdin ?? '{}') as Req).op === 'board') await w.holdBoard
-    if (e.argv[1] === '--version') return w.node ? { value: ran('v24.1.0\n') } : { deny: 'spawn node ENOENT' }
-    if (e.argv[0] === '/bin/sh') return { value: ran('', 1) }
+    if (e.argv[1] === '--version') { w.probes.push(`${e.argv[0]} --version`); return w.node && e.argv[0] !== '/gone/node' ? { value: ran('v24.1.0\n') } : { deny: 'spawn node ENOENT' } }
+    if (e.argv[0] === '/bin/sh') { w.probes.push('sh'); return { value: ran('', 1) } }
+    if (e.argv[0] === 'cmd.exe' && e.argv[3] === 'where node') { w.probes.push('where'); return { value: ran('', 1) } }
+    if (e.argv[2] === 'hook' && e.argv[0] === '/gone/node') return { deny: 'spawn /gone/node ENOENT' }
+    if (e.argv[2] === 'hook') w.spawned.push(String((JSON.parse(e.init?.stdin ?? '{}') as Req).op))
     // git's answer for the checkout a directory is in: the deepest `.git` entry at or above it.
     if (e.argv[0] === 'git' && e.argv[3] === 'rev-parse') {
       const dir = e.argv[2] ?? ''
@@ -319,6 +338,26 @@ function world(on: On) {
     }
     return { deny: `unexpected ${e.argv.join(' ')}` }
   })
+  // The held bridge (hooks/resident.tsx): an open answered only when the test holds one, nothing started; a send
+  // answered at once, its answer line (with the request's seq) the next read, or the child's exit when it ends.
+  // Named one by one (the test host's world hears no glob): this file needs an engine with held children, 2.1.341
+  // has them; the module itself runs on one without, each request starting its own process there.
+  on('process.open', ($, e) => {
+    w.heldOpens.push([...e.argv])
+    return w.held ? { value: { pid: 4242 } } : { deny: 'no held child in this test' }
+  })
+  on('process.send', ($, e) => {
+    const { seq, ...req } = JSON.parse(e.text) as Req & { seq: number }
+    w.heldSent.push(String(req.op))
+    w.pieces.push(w.heldExit ? 'exit' : `${JSON.stringify({ ...answer(req as Req), seq })}\n`)
+    return { value: undefined }
+  })
+  on('process.read', async () => {
+    if (w.heldHold !== null) await w.heldHold
+    const piece = w.pieces.shift()
+    return piece === undefined || piece === 'exit' ? { value: { exit: { code: 1, signal: null } } } : { value: { stream: 'stdout' as const, text: piece } }
+  })
+  on('process.close', () => { w.heldClosed += 1; return { value: undefined } })
   // .geml/context.geml as the CLI writes it: the stage's text in `text {#current}`, the item, state and rev in `data {#stage}`.
   on('fs.write', ($, e) => { w.files.set(posix(e.path), e.text); return { value: undefined } })
   on('fs.exists', ($, e) => ({ value: w.files.has(posix(e.path)) }))
@@ -438,7 +477,7 @@ test('real event order: session start, a test run moves the stage, the board mov
     return { text: e.text, ...(e.context !== undefined ? { context: e.context } : {}) }
   })
   await start($, on)
-  expect(w.sent.map((r) => r.op), 'the board the inbox is built from is read at the start; the ledger, for the practice reminders').toEqual(['status', 'refresh', 'board', 'attention', 'corrections'])
+  expect(w.sent.map((r) => r.op), 'the board the inbox is built from is read at the start; the ledger, for the practice reminders').toEqual(['status', 'board', 'attention', 'corrections'])
   expect(w.sent[0]).toMatchObject({ v: 1, root: ROOT })
   expect(w.registered).toEqual(['status', 'move', 'set', 'note', 'artifact', 'ask', 'work', 'findings', 'practice', 'propose', 'rule'])
 
@@ -550,6 +589,86 @@ test('the three model tools are served by the bridge', async ($, on) => {
   expect(r.result).toBe('[gemworks] work item feat/x · state #build')
   expect(w.sent.at(-1)).toMatchObject({ op: 'verb', name: 'status', callId: 'v1' })
   expect(w.sent.at(-1)?.args).toEqual({})
+})
+
+test('one Node held for the session answers its requests; what asks gh or reads every transcript starts a process of its own', async ($, on) => {
+  const w = world(on)
+  w.held = true
+  await start($, on)
+  expect(w.heldOpens.map(([node, bundle, ...rest]) => [node, bundle?.endsWith('/dist/gemworks.mjs'), ...rest]), 'started once, as the bundle\'s held mode').toEqual([['node', true, 'hook', '--serve']])
+  expect(w.heldSent).toEqual(['status', 'board', 'corrections'])
+  expect(w.spawned, 'gh\'s facts: a process of their own, not behind the others').toEqual(['attention'])
+  const r = await $.tool.call({ tool: 'mcp__gemworks__status', tool_use_id: 'v1' })
+  expect(r.result).toBe('[gemworks] work item feat/x · state #build')
+  expect(w.heldSent.at(-1)).toBe('verb')
+  expect(w.heldOpens, 'the same child').toHaveLength(1)
+})
+
+test('a held child that ends loses the request it was asked, which is not asked again; the next request starts another', async ($, on) => {
+  const w = world(on)
+  w.held = true
+  await start($, on)
+  w.heldExit = true
+  const lost = await $.tool.call({ tool: 'mcp__gemworks__status', tool_use_id: 'v1' })
+  expect(lost.result).not.toContain('work item feat/x')
+  expect(w.spawned, 'it may have acted: not sent to another process').not.toContain('verb')
+  expect(w.heldClosed, 'the ended child let go').toBe(1)
+  w.heldExit = false
+  const r = await $.tool.call({ tool: 'mcp__gemworks__status', tool_use_id: 'v2' })
+  expect(r.result).toBe('[gemworks] work item feat/x · state #build')
+  expect(w.heldOpens, 'another child').toHaveLength(2)
+})
+
+test('a request made while another is with the held child starts a process of its own, and does not wait behind it', async ($, on) => {
+  const w = world(on)
+  w.held = true
+  const clock = await start($, on)
+  let release = (): void => undefined
+  w.heldHold = new Promise((r) => { release = r })
+  const first = $.tool.call({ tool: 'mcp__gemworks__status', tool_use_id: 'v1' })
+  await clock.settle()
+  const second = await $.tool.call({ tool: 'mcp__gemworks__status', tool_use_id: 'v2' })
+  expect(second.result, 'answered while the first is still with the child').toBe('[gemworks] work item feat/x · state #build')
+  expect(w.spawned.filter((op) => op === 'verb')).toHaveLength(1)
+  w.heldHold = null
+  release()
+  expect((await first).result).toBe('[gemworks] work item feat/x · state #build')
+  expect(w.heldSent.filter((op) => op === 'verb')).toHaveLength(1)
+  expect(w.heldOpens, 'one child all along').toHaveLength(1)
+})
+
+test('a held child refused (an organization\'s hook, say): each request starts its own process, and after three refusals none is asked for', async ($, on) => {
+  const w = world(on)
+  await start($, on)
+  for (const id of ['v1', 'v2', 'v3']) expect((await $.tool.call({ tool: 'mcp__gemworks__status', tool_use_id: id })).result).toBe('[gemworks] work item feat/x · state #build')
+  expect(w.heldSent).toEqual([])
+  expect(w.spawned.filter((op) => op === 'verb')).toHaveLength(3)
+  expect(w.heldOpens, 'asked three times, then no more').toHaveLength(3)
+})
+
+test('the Node a start found is kept for the next session, which runs no probe for it', async ($, on) => {
+  const w = world(on)
+  await start($, on)
+  expect(w.probes, 'the node on the PATH first, so no shell is asked').toEqual(['node --version'])
+  expect(w.store.get('node')).toBe('node')
+})
+
+test('a session whose kept Node is there asks it at once, with no probe', async ($, on) => {
+  const w = world(on)
+  w.store.set('node', 'node')
+  await start($, on)
+  expect(w.probes).toEqual([])
+  expect(w.sent.map((r) => r.op).slice(0, 1)).toEqual(['status'])
+})
+
+test('a kept Node that is gone is found again, kept, and the start asked again with it', async ($, on) => {
+  const w = world(on)
+  w.store.set('node', '/gone/node')
+  await start($, on)
+  expect(w.probes).toEqual(['node --version'])
+  expect(w.store.get('node'), 'found again and kept').toBe('node')
+  expect(w.sent.filter((r) => r.op === 'status'), 'asked again with the one found').toHaveLength(1)
+  expect(await bandText($)).toBe('» 进行中 feat/x · build [看板]')
 })
 
 test('the band and /gemworks, on terminal and desktop', async ($, on) => {
@@ -679,7 +798,7 @@ test('a registration the engine refuses: the start goes on, and the band says wh
   const w = world(on)
   w.refuse = { set: 'a tool named set is already registered' }
   await start($, on)
-  expect(w.sent.map((r) => r.op)).toEqual(['status', 'refresh', 'board', 'attention', 'corrections'])
+  expect(w.sent.map((r) => r.op)).toEqual(['status', 'board', 'attention', 'corrections'])
   expect(w.registered).toEqual(['status', 'move', 'note', 'artifact', 'ask', 'work', 'findings', 'practice', 'propose', 'rule'])
   expect(await bandText($, 'terminal', 400)).toMatch(/^» gemworks：没有注册上 set（[^（]*already registered[^）]*） \[看板\]$/)
 })
@@ -710,7 +829,7 @@ test('a start that found no Node is tried again by a tool call or a prompt after
   await $.tool.call({ tool: 'Bash', tool_use_id: 'b2', command: 'ls' })
   expect(w.sent.map((r) => r.op)).toEqual(['status'])
   await clock.settle()
-  expect(w.sent.map((r) => r.op)).toEqual(['status', 'refresh', 'board'])
+  expect(w.sent.map((r) => r.op)).toEqual(['status', 'board'])
   expect(await bandText($)).toBe('» 进行中 feat/x · build [看板]')
   await clock.advance(120_000)
   await $.tool.call({ tool: 'Bash', tool_use_id: 'b3', command: 'ls' })

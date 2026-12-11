@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { PROTOCOL_VERSION, decodeRequest, decodeResponse, encodeRequest, unreadableText } from "../../dist/shell/protocol.js";
+import { OWN_PROCESS_OPS, PROTOCOL_VERSION, decodeRequest, decodeResponse, encodeRequest, encodeServed, servedAnswer, servedRequest, unreadableText } from "../../dist/shell/protocol.js";
 
 test("requests: one JSON line; the CLI refuses what it cannot run", () => {
   const req = { v: 1, root: "/r", op: "before", tool: "Bash", callId: "c1", input: { command: "ls" }, cwd: "/r/sub" };
@@ -57,4 +57,21 @@ test("every op the hooks module may send is one the CLI runs: none is refused as
   const ops = [...union.matchAll(/op: "([\w-]+)"/g)].map((m) => m[1]);
   assert.ok(ops.includes("attention") && ops.length > 15, `read the union: ${ops.join(", ")}`);
   for (const op of ops) assert.notEqual(decodeRequest(JSON.stringify({ v: 1, root: "/r", op })).error, `unknown op ${op}`, op);
+});
+
+test("the held bridge's lines: the request with its seq, the answer carrying it back; any other line is no answer", () => {
+  const req = { v: 1, root: "/r", op: "status" };
+  const line = encodeServed(req, 7);
+  assert.ok(line.endsWith("\n") && !line.slice(0, -1).includes("\n"), "one line");
+  assert.deepEqual(servedRequest(line.trim()), { text: JSON.stringify(req), seq: 7 });
+  assert.deepEqual(servedRequest("not json"), { text: "not json" });
+  assert.deepEqual(servedRequest(JSON.stringify(req)), { text: JSON.stringify(req) }, "no seq: the line as it is");
+  assert.deepEqual(servedRequest(JSON.stringify({ ...req, seq: 1.5 })), { text: JSON.stringify({ ...req, seq: 1.5 }) }, "a seq that is no integer is none");
+  const answer = { v: 1, ok: true, shell: { status: null } };
+  assert.deepEqual(servedAnswer(JSON.stringify({ ...answer, seq: 7 }), 7), answer);
+  assert.equal(servedAnswer(JSON.stringify({ ...answer, seq: 6 }), 7), undefined, "an earlier request's answer");
+  assert.equal(servedAnswer(JSON.stringify(answer), 7), undefined, "no seq");
+  assert.equal(servedAnswer(JSON.stringify({ v: 2, ok: true, seq: 7 }), 7), undefined, "another protocol");
+  assert.equal(servedAnswer("(node:12) ExperimentalWarning", 7), undefined, "a log line");
+  assert.deepEqual([...OWN_PROCESS_OPS].sort(), ["attention", "backfill-list"], "the slow ones start a process of their own");
 });

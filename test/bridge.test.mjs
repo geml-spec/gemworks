@@ -60,6 +60,22 @@ test("through the bundled CLI, as the hooks module runs it: one request in, the 
   assert.deepEqual(hook(root, { op: "status" }).shell.status, spawned.shell.status);
 });
 
+test("held open (hook --serve): requests a line each, answered in order with their seq, a bad line with its error; closed, it exits 0", () => {
+  const root = project();
+  const line = (req, seq) => `${JSON.stringify({ v: 1, root, ...req, ...(seq !== undefined ? { seq } : {}) })}\n`;
+  const input = line({ op: "status" }, 1) + "not json\n" + line({ op: "nope" }, 3) + line({ op: "board" }, 4) + line({ op: "status" });
+  const bundle = fileURLToPath(new URL("../dist/gemworks.mjs", import.meta.url));
+  const r = spawnSync(process.execPath, [bundle, "hook", "--serve"], { cwd: root, input, encoding: "utf8", timeout: 60_000 });
+  assert.equal(r.status, 0, r.stderr);
+  const answers = r.stdout.trim().split("\n").map((l) => JSON.parse(l));
+  assert.deepEqual(answers.map((a) => [a.seq, a.ok]), [[1, true], [undefined, false], [3, false], [4, true], [undefined, true]]);
+  assert.equal(answers[1].error, "the request is not JSON");
+  assert.equal(answers[2].error, "unknown op nope");
+  assert.ok(answers[3].board !== undefined, "the board's own answer");
+  const { seq: _seq, ...first } = answers[0];
+  assert.deepEqual(first.shell.status, hook(root, { op: "status" }).shell.status, "the same answer as one process gives");
+});
+
 test("after, refresh, advance: a test run and an open PR move the workflow; the new stage text comes back", () => {
   const root = project();
   const gh = fakeGh();
