@@ -115,6 +115,8 @@ export type BoardAction =
   | { op: "work-hold"; id: string; held: boolean }
   /** 转到本会话: another session's work item taken over by this one, which then offers its 好，做吧. */
   | { op: "work-take"; id: string }
+  /** 生成简报: the item's brief written under the project's .geml/briefs/ and named in the prompt box, to send on or hand to another session. */
+  | { op: "work-brief"; id: string }
   /** 标为完成, 放下: a work item closed by the person's word, any session's. */
   | { op: "work-close"; id: string; status: "done" | "dropped" }
   /** 好，做吧 on a work item's next step: said into the session, and the button gives way to 排队中/进行中 while the item stands as it was pressed (`at`, its record then). */

@@ -158,7 +158,7 @@ test("the project's record and the work loop through Qwen Code's hooks: what is 
   const env = homeEnv();
   const log = () => parseLog(readFileSync(join(sessionsDirOf(root), logName("qwen", "s-1")), "utf8"));
   const start = qwen(root, { hook_event_name: "SessionStart", source: "startup" }, env).hookSpecificOutput.additionalContext;
-  assert.match(start, /feature 新功能: settle 定稿 \(you\) → mockup 样稿 \(you\) → build/, "the flows' steps");
+  assert.match(start, /feature 新功能: settle 定稿 \(you\) \[reference 参照物, definition 定义存在哪, current 现状, scope 不做什么, acceptance 怎么验收\] → mockup 样稿 \(you\) → build/, "the flows' steps");
   assert.deepEqual(log().map((e) => [e.t, e.host]), [["session", "qwen"]]);
 
   recordPrompt(root, "claude-code", "cc1", "另一个会话问的");
@@ -167,7 +167,7 @@ test("the project's record and the work loop through Qwen Code's hooks: what is 
   const said = qwen(root, { hook_event_name: "UserPromptSubmit", prompt: "接 Qwen\n<expanded>", submitted_prompt: "接 Qwen", prompt_id: "p1" }, env).hookSpecificOutput;
   assert.equal(said.hookEventName, "UserPromptSubmit");
   assert.match(said.additionalContext, /- 合并前先跑三平台 CI（Claude · feat\/x，\d\d:\d\d）/);
-  assert.match(said.additionalContext, /\[gemworks\] work items on the way: #\S+ «看板» \(feature: at settle 定稿, needs 你看样稿\)/);
+  assert.match(said.additionalContext, /\[gemworks\] work items on the way: #\S+ «看板» \(feature: at settle 定稿, checklist unanswered: reference 参照物, definition 定义存在哪, current 现状, scope 不做什么, acceptance 怎么验收, needs 你看样稿\)/);
   assert.match(readFileSync(join(root, ".geml", "board.geml"), "utf8"), /看板/, "the board, written at the prompt");
   // Qwen Code's own send inside the same turn (a tool result): the same turn, nothing said again or recorded.
   assert.equal(qwen(root, { hook_event_name: "UserPromptSubmit", prompt: "<tool result>", prompt_id: "p1" }, env), null);

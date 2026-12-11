@@ -9,9 +9,9 @@ import type { ArtifactRow } from "./artifacts.js";
 import { artifactsOfItem } from "./artifacts.js";
 import { literal, SAY_ZH, type Say } from "./board-page.js";
 import type { Judge } from "./progress.js";
-import { processGaps, type GapKind } from "./audit.js";
+import { processGaps, type ProcessGap } from "./audit.js";
 import type { CritiqueSize, FindingRecord, MetStep, TriagePick } from "./session-log.js";
-import { itemProgress, stepOwed, type CoachFlow, type CoachState, type WorkItem } from "./work.js";
+import { checklistsOf, itemProgress, stepOwed, type CoachFlow, type CoachState, type WorkItem } from "./work.js";
 
 /** A commit made in the turns that worked on the item. */
 export interface SignoffCommit { sha: string; subject: string; at: string }
@@ -74,8 +74,9 @@ function grounds(m: MetStep, judge: Judge, t: Say, clock: (iso: string) => strin
 }
 
 /** How a step falls short, in the person's words (audit.ts). */
-function gapWords(kind: GapKind, m: MetStep | undefined, t: Say): string {
-  switch (kind) {
+function gapWords(g: ProcessGap, m: MetStep | undefined, t: Say): string {
+  switch (g.kind) {
+    case "unanswered": return t("清单有 {0} 项没答（{1}）", (g.items ?? []).length, (g.items ?? []).map(literal).join(t("、")));
     case "no-evidence": return t("事实步没有凭据，只有模型的报告");
     case "unseen": return t("凭据中的命令未在本会话运行");
     case "failed": return t("凭据里的命令退出码是 {0}", m?.seen?.exit ?? "");
@@ -128,7 +129,7 @@ export function signoffPage(i: SignoffInput): string {
     out.push("", `# ${t("差距")} {#gaps}`, "");
     for (const g of gaps) {
       const s = steps.find((x) => x.id === g.step);
-      out.push(`- ${t("「{0}」：{1}", literal(s?.title ?? g.step), gapWords(g.kind, item.met.find((m) => m.step === g.step), t))}`);
+      out.push(`- ${t("「{0}」：{1}", literal(s?.title ?? g.step), gapWords(g, item.met.find((m) => m.step === g.step), t))}`);
     }
   }
   // The critique handed back: each finding, and the person's word on it — 待你挑 until they gave it.
@@ -155,7 +156,24 @@ export function signoffPage(i: SignoffInput): string {
     const why = m !== undefined ? grounds(m, s.judge, t, i.clock) : off(s) ? (closedOff(s) ? t("评论已关闭，未评论") : t("此步加入流程前已通过")) : cell === "skipped" ? t("已跳过") : t("未通过");
     out.push(`| ${literal(s.title)} | ${t(JUDGE_WORDS[s.judge])} | ${why} | ${m !== undefined ? i.clock(m.at) : ""} |`);
   }
-  out.push("===", "", `# ${t("产物")} {#made}`, "");
+  out.push("===");
+  // Each step's checklist: what the item answered of it, on whose words, and what it left unanswered.
+  const lists = checklistsOf(item, flow);
+  if (lists.length > 0) {
+    out.push("", `# ${t("清单")} {#checklist}`);
+    lists.forEach((l, n) => {
+      out.push("", `## ${literal(l.step.title)}`, "", `=== table {#checklist-${n + 1}}`, `| ${t("项")} | ${t("答案")} | ${t("依据")} | ${t("时间")} |`, "|---|---|---|---|");
+      for (const r of l.rows) {
+        const a = r.answered;
+        const on = a === undefined ? "" : a.said === undefined || a.said === "" ? t("模型记的，没有你的原话")
+          : a.heard === false ? t("模型说你说过「{0}」，在你的提示里没找到", literal(a.said))
+            : a.heard === true ? t("你的原话：「{0}」", literal(a.said)) : t("模型说是你的原话：「{0}」，未核对", literal(a.said));
+        out.push(`| ${literal(r.title)} | ${a !== undefined ? literal(a.answer) : t("未答")} | ${on} | ${a !== undefined ? i.clock(a.at) : ""} |`);
+      }
+      out.push("===");
+    });
+  }
+  out.push("", `# ${t("产物")} {#made}`, "");
   const made = [
     ...i.commits.map((c) => ({ at: c.at, row: `| ${literal(`${c.sha.slice(0, 7)} ${c.subject}`)} | ${t("提交")} | ${i.clock(c.at)} |` })),
     ...artifactsOfItem(i.artifacts, item.id).filter((a) => a.name !== i.self).map((a) => {

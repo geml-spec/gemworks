@@ -8,16 +8,19 @@
 // a `geml-statechart/v1` document; its diagram block's JSON is read here as it
 // stands. Pure: the hosts draw them (the Claude Code board, the GEML board).
 import { progressOf, type Judge, type Progress } from "./progress.js";
-import { saidByPerson, type ItemStatus, type MetStep, type SeenRun, type SessionEvent, type SessionSummary } from "./session-log.js";
+import { mergeAnswered, saidByPerson, type Answered, type ItemStatus, type MetStep, type SeenRun, type SessionEvent, type SessionSummary } from "./session-log.js";
 
 /** The light flows, by file name: the bundled `coach/<name>.geml`, or the project's own `.geml/coach/<name>.geml`. */
 export const COACH_FLOWS = ["design", "feature", "bugfix", "optimize", "incident", "review", "research", "refactor", "docs", "analysis"] as const;
 
 /**
  * A state: its words, what it needs to be left (its `description`), who judges that, what the step prevents, and for a
- * step the person judges the two words of its buttons (null: 好了 / 没好).
+ * step the person judges the two words of its buttons (null: 好了 / 没好). `checklist`: the things the step asks to be
+ * answered one by one before it is left, each by its own id and title; a work item keeps the answer of each (Answered).
  */
-export interface CoachState { id: string; title: string; need: string; final: boolean; judge: Judge; prevents: string; answers: readonly [string, string] | null; expires?: boolean; background?: boolean; since?: string }
+export interface CoachState { id: string; title: string; need: string; final: boolean; judge: Judge; prevents: string; answers: readonly [string, string] | null; expires?: boolean; background?: boolean; since?: string; checklist?: readonly ChecklistItem[] }
+/** One thing a step's checklist asks: its id (what an answer is kept under) and its words. */
+export interface ChecklistItem { id: string; title: string }
 /** A way between states; `back` when it does not go on to the next state in order (a way back, drawn dashed). */
 export interface CoachEdge { from: string; to: string; label: string; back: boolean }
 /** A step of the shipped flow that a project's own flow lacks: what it is, and the project's step it would come back after. */
@@ -32,7 +35,7 @@ export interface CoachFlow { name: string; title: string; states: CoachState[]; 
 export type ItemEvent = Extract<SessionEvent, { t: "item" }>;
 
 /** A work item as it stands: the newest event of its id, from whichever session reported it; `met` the steps met, `next` what the model will do next. */
-export interface WorkItem { id: string; flow: string; title: string; state: string; needs: string; goal: string; status: ItemStatus; at: string; session: string; met: MetStep[]; next: string; parent?: string; finding?: string; unreviewed?: true }
+export interface WorkItem { id: string; flow: string; title: string; state: string; needs: string; goal: string; status: ItemStatus; at: string; session: string; met: MetStep[]; next: string; parent?: string; finding?: string; unreviewed?: true; answered?: Answered[] }
 
 /**
  * Whether the item owes a background step (the critique). A step the flow gained on a day (`since`, YYYY-MM-DD) is owed
@@ -71,10 +74,16 @@ const str = (v: unknown): string => (typeof v === "string" ? v : "");
 const JUDGES: readonly Judge[] = ["fact", "you", "model"];
 const pair = (v: unknown): readonly [string, string] | null =>
   Array.isArray(v) && v.length === 2 && typeof v[0] === "string" && typeof v[1] === "string" && v[0] !== "" && v[1] !== "" ? [v[0], v[1]] : null;
+/** A step's checklist as the flow file writes it: an object of id → words, in its order; undefined when it writes none. */
+const listed = (v: unknown): ChecklistItem[] | undefined => {
+  if (!isObject(v)) return undefined;
+  const items = Object.entries(v).flatMap(([id, title]) => (typeof title === "string" && title.trim() !== "" && id.trim() !== "" ? [{ id, title: title.trim() }] : []));
+  return items.length > 0 ? items : undefined;
+};
 
 /**
  * A flow file read: its states in their order, its ways; undefined for a file with no statechart diagram in it. A state
- * that does not say who judges it, what it prevents or its buttons' words takes them from `reference`'s state of the
+ * that does not say who judges it, what it prevents, its buttons' words or its checklist takes them from `reference`'s state of the
  * same id (a project's own flow, from the one the plugin ships); a state with neither is the model's to judge.
  */
 export function readCoachFlow(name: string, text: string, reference?: CoachFlow): CoachFlow | undefined {
@@ -92,7 +101,9 @@ export function readCoachFlow(name: string, text: string, reference?: CoachFlow)
     const expires = s["expires"] === true || (s["expires"] === undefined && ref?.expires === true);
     const background = s["background"] === true || (s["background"] === undefined && ref?.background === true);
     const since = /^\d{4}-\d{2}-\d{2}$/.test(str(s["since"])) ? str(s["since"]) : s["since"] === undefined ? ref?.since : undefined;
-    return [{ id, title: str(s["title"]) || id, need: str(s["description"]), final: s["final"] === true, judge, prevents: str(s["prevents"]) || ref?.prevents || "", answers: pair(s["answers"]) ?? ref?.answers ?? null, ...(expires ? { expires: true } : {}), ...(background ? { background: true } : {}), ...(since !== undefined ? { since } : {}) }];
+    // A checklist written empty ({}) is the project's own word that the step has none.
+    const checklist = s["checklist"] === undefined ? ref?.checklist : listed(s["checklist"]);
+    return [{ id, title: str(s["title"]) || id, need: str(s["description"]), final: s["final"] === true, judge, prevents: str(s["prevents"]) || ref?.prevents || "", answers: pair(s["answers"]) ?? ref?.answers ?? null, ...(expires ? { expires: true } : {}), ...(background ? { background: true } : {}), ...(since !== undefined ? { since } : {}), ...(checklist !== undefined ? { checklist } : {}) }];
   });
   if (states.length === 0) return undefined;
   const at = (id: string): number => states.findIndex((s) => s.id === id);
@@ -138,6 +149,25 @@ export function itemProgress(item: Pick<WorkItem, "met">, flow: CoachFlow, runni
   return progressOf(flow.states, met, running, exempt);
 }
 
+/** A step's checklist on an item: each thing it asks, with the item's answer where it gave one. */
+export interface ChecklistRow { id: string; title: string; answered?: Answered }
+
+/** The item's checklists, by step in the flow's order: each step that has one, every thing it asks, answered or not. */
+export function checklistsOf(item: Pick<WorkItem, "answered">, flow: Pick<CoachFlow, "states">): { step: CoachState; rows: ChecklistRow[] }[] {
+  return flow.states.flatMap((s) => (s.final || s.checklist === undefined ? [] : [{
+    step: s,
+    rows: s.checklist.map((c) => {
+      const a = (item.answered ?? []).find((x) => x.step === s.id && x.item === c.id);
+      return { id: c.id, title: c.title, ...(a !== undefined ? { answered: a } : {}) };
+    }),
+  }]));
+}
+
+/** The things a step's checklist asks that the item has not answered. */
+export function unanswered(item: Pick<WorkItem, "answered">, step: CoachState): ChecklistItem[] {
+  return (step.checklist ?? []).filter((c) => !(item.answered ?? []).some((x) => x.step === step.id && x.item === c.id));
+}
+
 /** The id a finished item stands at: its flow's final state. */
 const finalOf = (flow: CoachFlow): string => (flow.states.find((s) => s.final) ?? (flow.states.at(-1) as CoachState)).id;
 
@@ -152,12 +182,15 @@ export function workItemsOf(sessions: readonly SessionSummary[], flows: readonly
         if (was.parent === undefined && e.parent !== undefined) by.set(e.id, { ...(by.get(e.id) as WorkItem), parent: e.parent, ...(e.finding !== undefined ? { finding: e.finding } : {}) });
         // So does its critique having come due while the critique was off.
         if (was.unreviewed === undefined && e.unreviewed === true) by.set(e.id, { ...(by.get(e.id) as WorkItem), unreviewed: true });
+        // And what it answered of the steps' checklists, where the newest event answers none of it anew.
+        if (e.answered !== undefined) by.set(e.id, { ...(by.get(e.id) as WorkItem), answered: mergeAnswered(e.answered, (by.get(e.id) as WorkItem).answered) });
         continue;
       }
       const met = metOf(e, flows.find((f) => f.name === e.flow));
       // Made from a finding: an older event of the id says so when the newest does not (the work tool's report).
       const parent = e.parent ?? was?.parent, finding = e.finding ?? was?.finding, unreviewed = e.unreviewed === true || was?.unreviewed === true;
-      by.set(e.id, { id: e.id, flow: e.flow, title: e.title, state: e.state, needs: e.needs, goal: e.goal, status: e.status, at: e.at, session: s.id, met, next: e.next ?? "", ...(parent !== undefined ? { parent } : {}), ...(finding !== undefined ? { finding } : {}), ...(unreviewed ? { unreviewed: true as const } : {}) });
+      const answered = mergeAnswered(was?.answered, e.answered);
+      by.set(e.id, { id: e.id, flow: e.flow, title: e.title, state: e.state, needs: e.needs, goal: e.goal, status: e.status, at: e.at, session: s.id, met, next: e.next ?? "", ...(parent !== undefined ? { parent } : {}), ...(finding !== undefined ? { finding } : {}), ...(unreviewed ? { unreviewed: true as const } : {}), ...(answered.length > 0 ? { answered } : {}) });
     }
   }
   return [...by.values()].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
@@ -180,6 +213,21 @@ export const WORK_TOOL = {
             flow: { type: "string", description: "The flow it belongs to, by its name: design 新设计, feature 新功能, bugfix, optimize 优化, incident 线上事故, review 代码审查, research 调研选型, refactor 重构, docs 文档, analysis 数据分析, or one the project added (the flows are listed once)." },
             met: { type: "array", items: { type: "string" }, description: "Every step whose leave requirement is met now, by the id or title the flow lists; a way back is the same list with the later steps left out. Leave it out on an update to keep what was met." },
             said: { type: "string", description: "The person's own words, this turn, that meet a step they judge (marked you), e.g. 「好了」. Needed when met newly names such a step; without their words leave the step for their press." },
+            answered: {
+              type: "array",
+              description: "The things of a step's checklist (listed with the flows as [id title, …]) answered this turn, one entry each: record an answer as soon as the person gives it, whether or not the step is met yet. An item answered again takes the new answer; one left out keeps what it had.",
+              items: {
+                type: "object",
+                properties: {
+                  step: { type: "string", description: "The step whose checklist it is, by id or title; may be left out when only one step of the flow asks this item." },
+                  item: { type: "string", description: "The checklist item, by the id or title the flow lists." },
+                  answer: { type: "string", description: "The answer, one or two sentences in the person's language, standing on its own." },
+                  said: { type: "string", description: "The person's own words for it, as they gave them in a prompt of this session; leave it out when the answer is your own conclusion." },
+                },
+                required: ["item", "answer"],
+                additionalProperties: false,
+              },
+            },
             evidence: { type: "string", description: "What proves a step marked (fact) that met newly names: the check as it ran — the command in backticks and its result (`npm test` exit 0), the CI run, the numbers measured. It goes on the item's sign-off sheet beside the run gemworks saw." },
             next: { type: "string", description: "What you will do next for it: one short sentence in the person's language, as it would follow 「下一步：」 on the board." },
             needs: { type: "string", description: "What it still needs to leave the step it stands at: one short phrase, in the person's language." },
@@ -201,8 +249,10 @@ export const WORK_REMINDER = "Gemworks: this turn changed things but reported no
 
 /** What the model is told once about the work tool, with the flows' states. */
 export function workPrompt(flows: readonly CoachFlow[]): string {
-  const listed = flows.map((f) => `${f.name} ${f.title}: ${f.states.filter((s) => !s.final).map((s) => `${s.id} ${s.title} (${s.judge})`).join(" → ")}`).join("; ");
-  return `Gemworks: before a turn ends, report the work items it was about with the gemworks \`work\` tool: the flow each belongs to, every step whose leave requirement is met now (\`met\`), what it still needs, what you will do next, what it should be at the end; update one on the way by its id. A step marked (you) is the person's to judge: name it in \`met\` only with their own words in \`said\`, else leave it for their press. A step marked (fact) is met with what proves it in \`evidence\`: the command as it ran and its result. The flows: ${listed}.`;
+  // A step with a checklist lists it after its judge: the ids an answer is recorded under.
+  const asks = (s: CoachState): string => (s.checklist !== undefined ? ` [${s.checklist.map((c) => `${c.id} ${c.title}`).join(", ")}]` : "");
+  const listed = flows.map((f) => `${f.name} ${f.title}: ${f.states.filter((s) => !s.final).map((s) => `${s.id} ${s.title} (${s.judge})${asks(s)}`).join(" → ")}`).join("; ");
+  return `Gemworks: before a turn ends, report the work items it was about with the gemworks \`work\` tool: the flow each belongs to, every step whose leave requirement is met now (\`met\`), what it still needs, what you will do next, what it should be at the end; update one on the way by its id. A step marked (you) is the person's to judge: name it in \`met\` only with their own words in \`said\`, else leave it for their press. A step marked (fact) is met with what proves it in \`evidence\`: the command as it ran and its result. A step that lists a checklist in [brackets] asks each of those things to be answered before it is left: ask the person about them one at a time, and record each answer in \`answered\` when it is given, with their words in \`said\`. The flows: ${listed}.`;
 }
 
 /** The line beside a prompt: the work items on the way, by id, so the model updates them rather than reporting them anew. */
@@ -213,7 +263,11 @@ export function workContext(items: readonly WorkItem[], flows: readonly CoachFlo
     const flow = flows.find((f) => f.name === i.flow);
     const here = flow !== undefined ? itemProgress(i, flow).here ?? i.state : i.state;
     const met = i.met.length > 0 ? `met ${i.met.map((m) => m.step).join(", ")}; ` : "";
-    return `${met}at ${here} ${flow?.states.find((s) => s.id === here)?.title ?? ""}`.trimEnd();
+    // The step it stands at still asks things: which, by id, so the model asks them next.
+    const step = flow?.states.find((s) => s.id === here);
+    const open = step !== undefined ? unanswered(i, step) : [];
+    const asks = open.length > 0 ? `, checklist unanswered: ${open.map((c) => `${c.id} ${c.title}`).join(", ")}` : "";
+    return `${met}at ${here} ${step?.title ?? ""}`.trimEnd() + asks;
   };
   return [`[gemworks] work items on the way: ${open.map((i) => `#${i.id} «${i.title}» (${i.flow}: ${where(i)}${i.needs !== "" ? `, needs ${i.needs}` : ""})`).join("; ")}`];
 }
@@ -222,7 +276,10 @@ export function workContext(items: readonly WorkItem[], flows: readonly CoachFlo
  * The tool's items checked against the flows and the items on the way: the
  * events to write and what was wrong with the rest. A step may be named by its
  * id or its title; `met` lists every step met now (left out, an update keeps
- * what was met; an older caller's `state` meets every step before it). A step
+ * what was met; an older caller's `state` meets every step before it). `answered`
+ * records the things of a step's checklist answered now, each kept on the item
+ * with the earlier ones; with `prompts`, whether the words given as the person's
+ * are found there. A step
  * the person judges, newly met, needs their words in `said`. Every step met, or
  * a final one named, finishes the item; an id must be one on the way. `newId`
  * names a new item. A fact step newly met keeps the item's `evidence` and the
@@ -275,13 +332,31 @@ export function workEvents(args: Record<string, unknown>, flows: readonly CoachF
       ...(theirs.some((t) => t.id === s) ? { said, ...(prompts !== undefined ? { heard: saidByPerson(said, prompts) } : {}) } : {}),
       ...(facts.includes(s) && evidence !== "" ? { evidence, ...(seen !== undefined ? { seen } : {}) } : {}),
     });
+    // The checklist answers given now, each under its step's and its item's id; one that names no such item is refused.
+    const now: Answered[] = [];
+    let wrong = "";
+    for (const a of Array.isArray(x["answered"]) ? x["answered"] : []) {
+      if (!isObject(a)) continue;
+      const answer = str(a["answer"]).trim();
+      const name = str(a["item"]).trim();
+      if (answer === "" || name === "") continue;
+      const asked = (s: CoachState): ChecklistItem | undefined => (s.checklist ?? []).find((c) => c.id === name) ?? (s.checklist ?? []).find((c) => c.title === name);
+      const given = str(a["step"]).trim();
+      const step = given !== "" ? stepNamed(given) : flow.states.find((s) => asked(s) !== undefined);
+      const item = step !== undefined ? asked(step) : undefined;
+      if (step === undefined || item === undefined) { wrong = `item ${n + 1}: ${flow.name} has no checklist item "${name}"${given !== "" ? ` on step "${given}"` : ""}`; break; }
+      const theirWords = str(a["said"]).trim();
+      now.push({ step: step.id, item: item.id, answer, at, turn, ...(theirWords !== "" ? { said: theirWords, ...(prompts !== undefined ? { heard: saidByPerson(theirWords, prompts) } : {}) } : {}) });
+    }
+    if (wrong !== "") { errors.push(wrong); return; }
+    const answered = mergeAnswered(was?.answered, now);
     const p = itemProgress({ met }, flow);
     const status = p.whose === "done" ? "done" : x["status"] === "done" || x["status"] === "dropped" ? x["status"] : was?.status === "held" ? "held" : "open";
     const next = typeof x["next"] === "string" ? x["next"].trim() : was?.next ?? "";
     events.push({
       t: "item", turn, at, id: was?.id ?? newId(n), flow: flow.name, title, state: p.here ?? finalOf(flow),
       needs: typeof x["needs"] === "string" ? x["needs"].trim() : was?.needs ?? "", goal: typeof x["goal"] === "string" ? x["goal"].trim() : was?.goal ?? "", status,
-      met, ...(next !== "" ? { next } : {}), ...(was?.unreviewed === true && was.flow === flow.name ? { unreviewed: true } : {}),
+      met, ...(next !== "" ? { next } : {}), ...(was?.unreviewed === true && was.flow === flow.name ? { unreviewed: true } : {}), ...(answered.length > 0 ? { answered } : {}),
     });
   });
   return { events, errors };

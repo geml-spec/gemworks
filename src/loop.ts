@@ -13,6 +13,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ARTIFACT_TOOL } from "./core/artifact-tool.js";
 import { ASK_PROMPT_ON_BOARD, ASK_TOOL_ON_BOARD, askedOf } from "./core/ask-tool.js";
+import { BRIEF_TOOL, briefText, decisionsOfItem, NO_BRIEF } from "./core/brief.js";
 import { practiceCounts, type PracticeCount } from "./core/corrections.js";
 import { readLedger } from "./store/corrections.js";
 import { keysOf } from "./core/dictionary.js";
@@ -28,6 +29,9 @@ import { journalBaseOf } from "./host-git.js";
 import { readPractices, writePractices } from "./store/practices.js";
 import { appendSession, readSessions } from "./store/sessions.js";
 import { writeSignoffs } from "./store/signoffs.js";
+import { boardLang } from "./store/board.js";
+import { flowsIn } from "./shell/coach.js";
+import { wordsFor } from "./shell/text.js";
 
 /** The flows the package ships, beside `dist/`. */
 export const SHIPPED_COACH = fileURLToPath(new URL("../flows/starter/", import.meta.url));
@@ -39,7 +43,7 @@ export interface LoopResult { ok: boolean; text: string }
 export interface LoopTool { name: string; description: string; inputSchema: Record<string, unknown> }
 
 /** The tools of the work loop on a host with no status band, in the order they are listed. */
-export const LOOP_TOOLS: readonly LoopTool[] = [WORK_TOOL, PRACTICE_TOOL, PROPOSE_TOOL_ON_BOARD, ANSWER_TOOL, ASK_TOOL_ON_BOARD, ARTIFACT_TOOL] as unknown as LoopTool[];
+export const LOOP_TOOLS: readonly LoopTool[] = [WORK_TOOL, PRACTICE_TOOL, PROPOSE_TOOL_ON_BOARD, ANSWER_TOOL, ASK_TOOL_ON_BOARD, ARTIFACT_TOOL, BRIEF_TOOL] as unknown as LoopTool[];
 
 /** Whether a tool name is one of the loop's. */
 export const isLoopTool = (name: string): boolean => LOOP_TOOLS.some((t) => t.name === name);
@@ -237,6 +241,17 @@ export async function recordArtifact(root: string, session: string, args: Record
   return { ok: true, text: res.text ?? "Recorded." };
 }
 
+/** The brief tool: the item's brief from the record as it stands, in the board's language. */
+export function briefAt(root: string, args: Record<string, unknown>): LoopResult {
+  const id = typeof args["item"] === "string" ? args["item"].trim().replace(/^#/, "") : "";
+  const t = wordsFor(boardLang());
+  const flows = coachFlowsAt(root);
+  const item = workItemsAt(root, flows).find((i) => i.id === id);
+  const flow = flowsIn(flows, t).find((f) => f.name === item?.flow);
+  if (item === undefined || flow === undefined) return { ok: false, text: NO_BRIEF };
+  return { ok: true, text: briefText(item, flow, decisionsOfItem(id, readSessions(root)), t) };
+}
+
 /** One of the loop's tools, called: its answer, or undefined for a name that is none of them. */
 export async function callLoopTool(root: string, host: string, session: string, name: string, args: Record<string, unknown>, now: string = new Date().toISOString()): Promise<LoopResult | undefined> {
   try {
@@ -247,6 +262,7 @@ export async function callLoopTool(root: string, host: string, session: string, 
       case ANSWER_TOOL.name: return answerProposal(root, args);
       case ASK_TOOL_ON_BOARD.name: return recordAsk(root, host, session, args, now);
       case ARTIFACT_TOOL.name: return await recordArtifact(root, session, args);
+      case BRIEF_TOOL.name: return briefAt(root, args);
       default: return undefined;
     }
   } catch (e) {

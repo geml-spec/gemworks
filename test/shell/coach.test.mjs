@@ -459,8 +459,8 @@ test("a work item's history across sessions, and what a turn did in words: the s
   assert.deepEqual(turnWords(one.turns[0], flows, learned, t), ["→ 流程手册 ✓讨论 · 你说「对得上」", "模型记：进度放在工作项上", "你定：流程手册先对一遍", "新增：用真实内容"]);
   const rows = workRows([item({ id: "d1", flow: "design", title: "流程手册", met: [m("discuss")], goal: "一套流程" })], flows, t, { unfolded: "d1", sessions: [one, two] });
   const after = rows.slice(rows.findIndex((r) => r.key === "work-d1") + 1);
-  assert.deepEqual(after.filter((r) => r.kind === "text").map((r) => r.text.replace(/^\d\d:\d\d {2}/, "")), ["✓讨论 · 你说「对得上」", "模型记：进度放在工作项上", "你定：流程手册先对一遍", "到「出样稿」", "已暂缓", "最后：一套流程"]);
-  assert.deepEqual(after.find((r) => r.kind === "buttons").items.map((b) => [b.label, b.action.op]), [["查看此项提示词", "session-item"], ["看流程", "coach-go"], ["放弃", "work-close"]]);
+  assert.deepEqual(after.filter((r) => r.kind === "text").map((r) => r.text.replace(/^\d\d:\d\d {2}/, "")), ["定稿", "参照物  未答", "定义存在哪  未答", "现状  未答", "不做什么  未答", "怎么验收  未答", "✓讨论 · 你说「对得上」", "模型记：进度放在工作项上", "你定：流程手册先对一遍", "到「出样稿」", "已暂缓", "最后：一套流程"]);
+  assert.deepEqual(after.find((r) => r.kind === "buttons").items.map((b) => [b.label, b.action.op]), [["查看此项提示词", "session-item"], ["看流程", "coach-go"], ["生成简报", "work-brief"], ["放弃", "work-close"]]);
   assert.deepEqual(rows.find((r) => r.key === "work-d1").open.action, { op: "work-unfold", id: null }, "unfolded: its press folds it");
 });
 
@@ -543,13 +543,13 @@ test("the work items tab: a fact step whose check is under way waits on its resu
 test("a work item unfolded: with no sessions read it has been nowhere yet; past eight moves the older ones are counted; put aside it is not dropped from there", () => {
   const bare = workRows([item({ goal: "" })], flows, t, { unfolded: "a1" });
   const after = bare.slice(bare.findIndex((r) => r.key === "work-a1") + 1);
-  assert.deepEqual(after.map((r) => (r.kind === "text" ? r.text : r.items.map((b) => b.label).join(" "))), ["尚未经过", "查看此项提示词 看流程 放弃"], "no goal: no 最后 line");
+  assert.deepEqual(after.map((r) => (r.kind === "text" ? r.text : r.items.map((b) => b.label).join(" "))), ["尚未经过", "查看此项提示词 看流程 生成简报 放弃"], "no goal: no 最后 line");
   const mv = (n) => ({ id: "a1", title: "导出跳过不留", flow: "bugfix", state: "fix", status: "open", met: [], at: `2026-10-23T09:${String(n).padStart(2, "0")}:00Z` });
   const session = { id: "s1", host: "claude-code", started: "x", last: "x", turns: Array.from({ length: 10 }, (_, n) => ({ turn: n + 1, at: mv(n).at, prompt: "p", decisions: [], moved: [mv(n)] })), decisions: [], files: [], commits: [] };
   const long = workRows([item({})], flows, t, { unfolded: "a1", sessions: [session] });
   assert.deepEqual(long.filter((r) => r.kind === "text").map((r) => r.text.replace(/^\d\d:\d\d {2}/, "")), ["…再往前 2 条", ...Array(8).fill("到「修」"), "最后：跳过不留文件"]);
   const held = workRows([item({ status: "held" })], flows, t, { open: ["held"], unfolded: "a1" });
-  assert.deepEqual(held.find((r) => r.kind === "buttons").items.map((b) => b.label), ["查看此项提示词", "看流程"]);
+  assert.deepEqual(held.find((r) => r.kind === "buttons").items.map((b) => b.label), ["查看此项提示词", "看流程", "生成简报"]);
 });
 
 test("what a turn did in words: a step the person pressed, an item dropped or finished with no step met, a step its flow does not know by its id; a turn that moved nothing says its decisions; an item's history is its own, oldest first", () => {

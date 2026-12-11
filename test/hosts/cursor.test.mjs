@@ -153,7 +153,7 @@ test("the project's record and the work loop through Cursor's hooks: what Codex 
   const env = homeEnv();
   const log = () => parseLog(readFileSync(join(sessionsDirOf(root), logName("cursor", "conv-1")), "utf8"));
   const start = cursor(root, { hook_event_name: "sessionStart" }, env).additional_context;
-  assert.match(start, /feature 新功能: settle 定稿 \(you\) → mockup 样稿 \(you\) → build/, "the flows' steps");
+  assert.match(start, /feature 新功能: settle 定稿 \(you\) \[reference 参照物, definition 定义存在哪, current 现状, scope 不做什么, acceptance 怎么验收\] → mockup 样稿 \(you\) → build/, "the flows' steps");
   assert.deepEqual(log().map((e) => [e.t, e.host]), [["session", "cursor"]]);
 
   recordPrompt(root, "claude-code", "cc1", "另一个会话问的");
@@ -164,7 +164,7 @@ test("the project's record and the work loop through Cursor's hooks: what Codex 
   // The first tool result carries it, whatever the tool; the second has nothing left to say.
   const first = cursor(root, { hook_event_name: "postToolUse", tool_name: "Read", tool_use_id: "r1", tool_input: { file_path: "README.md" }, tool_output: "{}" }, env).additional_context;
   assert.match(first, /- 合并前先跑三平台 CI（Claude · feat\/x，\d\d:\d\d）/);
-  assert.match(first, /\[gemworks\] work items on the way: #\S+ «看板» \(feature: at settle 定稿, needs 你看样稿\)/);
+  assert.match(first, /\[gemworks\] work items on the way: #\S+ «看板» \(feature: at settle 定稿, checklist unanswered: reference 参照物, definition 定义存在哪, current 现状, scope 不做什么, acceptance 怎么验收, needs 你看样稿\)/);
   assert.deepEqual(cursor(root, { hook_event_name: "postToolUse", tool_name: "Grep", tool_use_id: "r2", tool_input: {}, tool_output: "{}" }, env), {});
 
   // The turn writes a file inside the project and one outside it, and reports no work item of its own.

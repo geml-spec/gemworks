@@ -48,7 +48,7 @@ test("gemworks mcp: the handshake, the three tools, verbs over the project's wor
   assert.equal(out.size, 7, "a notification gets no answer");
   assert.equal(out.get(1).result.serverInfo.name, "gemworks");
   assert.equal(out.get(1).result.protocolVersion, "2025-06-18");
-  assert.deepEqual(out.get(2).result.tools.map((t) => t.name), ["status", "move", "set", "note", "work", "practice", "propose", "answer", "ask", "artifact"]);
+  assert.deepEqual(out.get(2).result.tools.map((t) => t.name), ["status", "move", "set", "note", "work", "practice", "propose", "answer", "ask", "artifact", "brief"]);
   const status = out.get(3).result.content[0].text;
   assert.match(status, /work item feat\/x · state build/);
   assert.match(status, /\n\n\[gemworks\] stage build/, "the stage text follows the status");
@@ -304,7 +304,7 @@ test("the work loop over MCP: what the model is told once, a work item recorded 
   // The board page is written in the machine's language unless told: this one reads its Chinese.
   const out = mcp(root, msgs, ["--host", "grok"], { env: { GEMWORKS_LANG: "zh" } });
   assert.match(out.get(1).result.instructions, /gemworks `work` tool/);
-  assert.match(out.get(1).result.instructions, /feature 新功能: settle 定稿 \(you\) → mockup 样稿 \(you\)/);
+  assert.match(out.get(1).result.instructions, /feature 新功能: settle 定稿 \(you\) \[reference 参照物, definition 定义存在哪, current 现状, scope 不做什么, acceptance 怎么验收\] → mockup 样稿 \(you\)/);
   const work = out.get(2).result;
   assert.equal(work.isError, undefined, work.content[0].text);
   assert.match(work.content[0].text, /^Recorded #\S+ «看板» \(feature: settle\)/);
@@ -312,7 +312,7 @@ test("the work loop over MCP: what the model is told once, a work item recorded 
   const status = out.get(3).result;
   assert.equal(status.isError, undefined, "no workflow, but the loop has something to say");
   assert.match(status.content[0].text, /no workflow here/);
-  assert.match(status.content[0].text, /\[gemworks\] work items on the way: #\S+ «看板» \(feature: at settle 定稿, needs 你看样稿\)/);
+  assert.match(status.content[0].text, /\[gemworks\] work items on the way: #\S+ «看板» \(feature: at settle 定稿, checklist unanswered: reference 参照物, definition 定义存在哪, current 现状, scope 不做什么, acceptance 怎么验收, needs 你看样稿\)/);
   assert.doesNotMatch(status.content[0].text, /看板用 GEML 页面/, "a decision is said once");
   assert.equal(out.get(4).result.isError, undefined);
   assert.equal(out.get(5).result.isError, true);

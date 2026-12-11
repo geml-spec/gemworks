@@ -87,7 +87,9 @@ What you get:
   project's other sessions), `practice` (what was learned, on the step it
   belongs to), `propose` (a step or a new kind of work, for you to accept on
   the flow tab), `ask` (a question the turn ends with, for the band),
-  `artifact` (a link or a generated file gemworks cannot see by itself) and
+  `artifact` (a link or a generated file gemworks cannot see by itself),
+  `brief` (a work item's brief for a new session: its goal, its checklist's
+  answers, what was decided on it) and
   `rule` (only after you press 改成规定 on a practice); and, for a strict flow,
   `status`, `move` and `set`. Their schemas never change with the state, so the
   prompt cache holds. A call to `status`, `move` or `set` is never refused by
@@ -181,8 +183,8 @@ npm run test:claude   # the build, claude plugin validate + claude plugin test
 ### Other hosts (MCP)
 
 `gemworks mcp` serves the model's tools over stdio MCP: the work loop's `work`,
-`practice`, `propose`, `answer` (carry out your answer to a proposal), `ask`
-and `artifact`, the `note` tool, and a strict flow's `status`, `move` and
+`practice`, `propose`, `answer` (carry out your answer to a proposal), `ask`,
+`artifact` and `brief`, the `note` tool, and a strict flow's `status`, `move` and
 `set`. Register it in the host's MCP configuration as
 `npx -y @geml/gemworks mcp --host <host>` (`--root <dir>` when the host starts
 servers outside the project). The skill `skills/gemworks-mcp/SKILL.md` tells

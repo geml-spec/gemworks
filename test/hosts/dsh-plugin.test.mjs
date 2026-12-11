@@ -224,7 +224,7 @@ test("apply(): mounted as a Cordis plugin, an agent is supervised the moment it 
   const agent = await harness.create(SessionId("apply-1"), {}, { cwd: dir });
   assert.deepEqual(
     ctx.tools.schemas(agent).map((s) => s.name).sort(),
-    [...VERBS, "gemworks_answer", "gemworks_artifact", "gemworks_ask", "gemworks_note", "gemworks_practice", "gemworks_propose", "gemworks_work", "grep", "pay_refund", "read"].sort(),
+    [...VERBS, "gemworks_answer", "gemworks_artifact", "gemworks_ask", "gemworks_brief", "gemworks_note", "gemworks_practice", "gemworks_propose", "gemworks_work", "grep", "pay_refund", "read"].sort(),
     "supervised with no await in between",
   );
 
@@ -443,10 +443,10 @@ test("the work loop on DeepSeek Harness: its tools as gemworks_<name>, told once
   for (const name of ["gemworks_work", "gemworks_practice", "gemworks_propose", "gemworks_answer", "gemworks_ask", "gemworks_artifact"]) assert.ok(w.visible().includes(name), name);
   await w.call("gemworks_work", { items: [{ title: "看板", flow: "feature", needs: "你看样稿" }] });
   const assembly = await w.ctx.systemPrompt.assemble({ scope: w.agent });
-  assert.match(assembly.contexts.find((c) => c.name === "gemworks:work-items").text, /^\[gemworks\] work items on the way: #\S+ «看板» \(feature: at settle 定稿, needs 你看样稿\)/);
+  assert.match(assembly.contexts.find((c) => c.name === "gemworks:work-items").text, /^\[gemworks\] work items on the way: #\S+ «看板» \(feature: at settle 定稿, checklist unanswered: reference 参照物, definition 定义存在哪, current 现状, scope 不做什么, acceptance 怎么验收, needs 你看样稿\)/);
   const told = assembly.sections.find((s) => s.name === "gemworks:loop").text;
   assert.match(told, /`gemworks_work` tool/);
-  assert.match(told, /feature 新功能: settle 定稿 \(you\) → mockup 样稿 \(you\)/);
+  assert.match(told, /feature 新功能: settle 定稿 \(you\) \[reference 参照物, definition 定义存在哪, current 现状, scope 不做什么, acceptance 怎么验收\] → mockup 样稿 \(you\)/);
   assert.doesNotMatch(told, /gemworks `\w+` tool/, "every tool named as this host names it");
   await w.dispose();
 });

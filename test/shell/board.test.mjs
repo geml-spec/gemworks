@@ -839,7 +839,8 @@ test("工作项 on the pane with the coach: the groups listed whole, the item un
   const rows = pane({ tab: "items", madeAll, coach: { items: [wi(), wi({ id: "h1", title: "放着的", status: "held" })], flows: coachFlows, focus: null, own: "s1", open: ["held"], unfolded: "a1", sessions: [], gone, doing: null } });
   const a1 = rows.find((r) => r.key === "work-a1");
   assert.deepEqual([a1.detail, a1.made.label, a1.open.action], ["排队中 出样稿", "产物 1 ›", { op: "work-unfold", id: null }]);
-  assert.equal(rows[rows.indexOf(a1) + 1].text, "尚未经过");
+  // Unfolded: its step's checklist first (定稿 and its five things), then how it came here.
+  assert.deepEqual(rows.slice(rows.indexOf(a1) + 1, rows.indexOf(a1) + 8).map((r) => r.text), ["定稿", "参照物  未答", "定义存在哪  未答", "现状  未答", "不做什么  未答", "怎么验收  未答", "尚未经过"]);
   assert.deepEqual(rows.find((r) => r.key === "work-held").fold.label, "收起");
   assert.ok(rows.some((r) => r.key === "work-h1"));
 });

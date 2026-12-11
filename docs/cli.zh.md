@@ -89,7 +89,7 @@ usage: gemworks <check|snapshot|verify|export|init|use|migrate|status|mark|unmar
   拒绝时以 2 退出，原因写在 stderr；其余都以 0 退出。`kiro install [dir]` 写 hook 文件 `~/.kiro/hooks/gemworks.json`，给了项目目录
   就再写一份 `<dir>/.kiro/hooks/gemworks.json`，并把 MCP 服务写进 `~/.kiro/settings/mcp.json`；这个文件不是纯 JSON 时什么也不写，以 1 退出。
 - `mcp` 用 stdio MCP 提供模型可调的工具——固化流程的 `status`、`move`、`set`，`note`，
-  以及工作循环的 `work`、`practice`、`propose`、`answer`、`ask`、`artifact`——给没有自己的
+  以及工作循环的 `work`、`practice`、`propose`、`answer`、`ask`、`artifact`、`brief`——给没有自己的
   Gemworks 外壳的宿主用（`--host` 指定词典里的 `Bash(…)` 键对应哪个宿主的工具名，默认
   `mcp`，它不跑任何命令）。在这种宿主上看不到任何工具调用：`tool` 证据永远写不了，什么都
   不拒。`status` 回答之前会重新读一遍 git 和文件变量，并带上阶段的文字、进行中的工作项和

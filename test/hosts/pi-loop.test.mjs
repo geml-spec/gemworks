@@ -64,7 +64,7 @@ test("on a session with no workflow: the tools record, the run's system prompt c
   const system = await w.prompt("接着做");
   assert.match(system, /^BASE\n\n# gemworks: work items\n\n/);
   assert.match(system, /`gemworks_work` tool/);
-  assert.match(system, /\[gemworks\] work items on the way: #\S+ «看板» \(feature: at settle 定稿, needs 你看样稿\)/);
+  assert.match(system, /\[gemworks\] work items on the way: #\S+ «看板» \(feature: at settle 定稿, checklist unanswered: reference 参照物, definition 定义存在哪, current 现状, scope 不做什么, acceptance 怎么验收, needs 你看样稿\)/);
   assert.doesNotMatch(system, /gemworks `\w+` tool/, "every tool named as Pi names it");
   const data = piLoopData(dir, "s-1");
   const band = bandLines(data, "s-1");

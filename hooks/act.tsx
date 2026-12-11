@@ -10,6 +10,7 @@ import { currentTurn, isDeferral } from '../dist/core/session-log.js'
 import { linkKey } from '../dist/core/corrections.js'
 import { ANYWHERE_FOLDED, closeEvent, holdEvent, pressEvent, readCoachFlow } from '../dist/shell/coach.js'
 import { triageEvents } from '../dist/core/critique.js'
+import { BRIEF_DIR, briefName } from '../dist/core/brief.js'
 import type { GoneOn } from '../dist/shell/coach.js'
 import { newPractices } from '../dist/core/practices.js'
 import { applyToFlow, exportText as flowExport, flowText, referenceName, referenceProposals, newFlow, parseRules, ruleAsk, rulesText, type Proposal } from '../dist/shell/growth.js'
@@ -26,7 +27,7 @@ import { withSetting } from '../dist/hosts/claude-code/settings.js'
 import type { Judgement } from '../dist/hosts/claude-code/judge.js'
 import { HOME_TAB } from '../dist/shell/board.js'
 import {
-  QUEUED_MATCH_MS, STORE_SETTINGS, TURNS_SHOWN, answerOf, appendOwn, attentionOnPrompt, bridge, checkLatest,
+  QUEUED_MATCH_MS, STORE_SETTINGS, TURNS_SHOWN, answerOf, appendOwn, attentionOnPrompt, bridge, briefFor, checkLatest,
   coachFlows, coachFlowsKept, correctionsKept, dismissedOf, exportText, gemlDir, loadBoard, loadCorrections,
   loadGrowth, loadMade, loadMemory, loadPractices, loadProjectSessions, loadWorkflows, nowIso, openBoard,
   openDialog, openFile, outwardChanged, practicesKept, proposalsKept, readAttention, readBoard, readPrompts,
@@ -297,6 +298,18 @@ export async function act($: EngineInterface, action: BoardAction, surface?: str
     case 'triage-open': await update($, triageFoldedAtom, (was) => [...((was ?? []) as string[]).filter((i) => i !== action.item), ...(action.open ? [] : [action.item])]); return
     case 'triage-group': await update($, triageGroupsFoldedAtom, (was) => [...((was ?? []) as string[]).filter((g) => g !== action.group), ...(action.open ? [] : [action.group])]); return
     case 'triage-detail': await update($, triageDetailsAtom, (was) => [...((was ?? []) as string[]).filter((k) => k !== `${action.item}:${action.finding}`), ...(action.open ? [`${action.item}:${action.finding}`] : [])]); return
+    // A work item's brief: written beside the project's record and named in the prompt box; the press sends nothing.
+    case 'work-brief': {
+      const t = await words($)
+      const text = await briefFor($, action.id)
+      const geml = await gemlDir($)
+      if (text === undefined || geml === null) { $.ui.toast(t('简报没有生成')); return }
+      const path = `${geml}/${BRIEF_DIR}/${briefName(action.id)}`
+      try { await $.fs.write(path, text) } catch { $.ui.toast(t('简报没有生成')); return }
+      const filled = await $.prompt.fill({ text: `${t('照这份简报做：@"{0}"', path)}\n`, mode: 'insert' }).catch(() => undefined)
+      $.ui.toast(filled?.isFilled === true ? t('已放进输入框，补上接下来要做的再发出') : t('简报已写到 {0}', path))
+      return
+    }
     case 'triage-choose': await update($, triageChoicesAtom, (was) => ({ ...((was ?? {}) as Record<string, string>), [`${action.item}:${action.finding}`]: action.verdict })); return
     // A work item's prompts: the sessions tab, showing only the turns that moved it.
     case 'session-item':

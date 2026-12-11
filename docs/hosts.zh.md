@@ -60,7 +60,8 @@ geml；没加的话 gemworks 能装上，但加载不起来。第二行加上 ge
 - **模型可调的工具**，列为 `mcp__gemworks__<名字>`：`work`（这一轮涉及的工作项）、`note`
   （这一轮定下的事，给项目的其他会话看）、`practice`（学到的做法，挂在它所属的那一步上）、
   `propose`（提议加一步或一类新活，由你在流程页上同意）、`ask`（这一轮末尾的问题，挂到
-  状态带上）、`artifact`（gemworks 自己看不到的链接或生成的文件）、`rule`（你在一条做法上
+  状态带上）、`artifact`（gemworks 自己看不到的链接或生成的文件）、`brief`（一个工作项给新会话的
+  简报：目标、清单各项的答案、在它上面定下的事）、`rule`（你在一条做法上
   点了「改成规定」之后才用）；固化流程还有 `status`、`move`、`set`。它们的 schema 不随
   状态变，prompt 缓存不会因此失效。调用 `status`、`move`、`set` 从不被闸拒；动词自己的
   规矩——三种判断者、带 source 的变量——照样生效。
@@ -127,7 +128,7 @@ npm run test:claude   # 构建，再 claude plugin validate + claude plugin test
 ### 其他宿主（MCP）
 
 `gemworks mcp` 用 stdio MCP 提供模型可调的工具：工作循环的 `work`、`practice`、
-`propose`、`answer`（照你对一条提议的回答去做）、`ask`、`artifact`，`note`，以及固化流程的
+`propose`、`answer`（照你对一条提议的回答去做）、`ask`、`artifact`、`brief`，`note`，以及固化流程的
 `status`、`move`、`set`。在宿主的 MCP 配置里登记为 `npx -y @geml/gemworks mcp --host <宿主>`
 （宿主在项目之外启动服务时加 `--root <目录>`）。skill `skills/gemworks-mcp/SKILL.md`
 要求模型每轮先调用 `status`——阶段、进行中的工作项、这一步的做法都在里面——这类宿主

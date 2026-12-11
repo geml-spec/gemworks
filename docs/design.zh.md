@@ -619,7 +619,7 @@ script ─→ assets ─→ cut ─→ render ─→ review ─→ publish ─�
 | 文档 `docs` | 定类型 → 写 → 照着做一遍 → 你确认（人） |
 | 数据分析 `analysis` | 问清口径（人）→ 看数据 → 写查询 → 对数 → 你确认（人） |
 
-没标的步由模型判。起步流程也是 `geml-statechart` 文档，每个状态多几个属性：`judge`（`fact`、`you` 或 `model`）、`prevents`（这一步防什么坑）、`answers`（人判的步上两个按钮的字），`expires`（工作一变就要重新满足）。项目可以改：`.geml/coach/<名字>.geml` 是项目自己的版本，仓库的 `.gemworks/flows/<名字>.geml` 是团队的，都没有时用内置的；项目还可以加自己的流程。
+没标的步由模型判。起步流程也是 `geml-statechart` 文档，每个状态多几个属性：`judge`（`fact`、`you` 或 `model`）、`prevents`（这一步防什么坑）、`answers`（人判的步上两个按钮的字），`expires`（工作一变就要重新满足），`checklist`（这一步要逐项留下答案的清单，没答全只提醒、不拦）。项目可以改：`.geml/coach/<名字>.geml` 是项目自己的版本，仓库的 `.gemworks/flows/<名字>.geml` 是团队的，都没有时用内置的；项目还可以加自己的流程。
 
 **工作循环。**
 
@@ -722,6 +722,7 @@ script ─→ assets ─→ cut ─→ render ─→ review ─→ publish ─�
 | `propose` | 提议加一步或一类新的活 |
 | `ask` | 留一个问题和它的几个答案给人，在状态带上用按钮问 |
 | `artifact` | 补记宿主自己看不见的产物：一个链接、生成的一张图或一个文件 |
+| `brief` | 取一个工作项的简报，交给新会话：目标、清单各项的答案、在它上面定下的事（人定的带原话），开头固定一句「先核对，对不上就停下来问」 |
 | `answer` | 替人答一条提议（没有看板按钮的宿主才有） |
 | `rule` | 人按了「改成规定」之后，把那条规定写下（只有 Claude Code 有） |
 

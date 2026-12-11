@@ -40,16 +40,17 @@ import type { AttentionFacts, AttentionMemory } from '../dist/shell/attention.js
 import { envParts, remoteInPlay } from '../dist/shell/env.js'
 import { engineGapText, engineVersionOf, failureText, goneCallOf, isNeeded } from '../dist/hosts/claude-code/engine.js'
 import { captureHint, offersCapture } from '../dist/hosts/claude-code/screenshot.js'
-import { appendEvents, currentTurn, decisionsContext, decisionsSince, formatLog, isLogName, legacyLogName, logName, nextTurn, NOTE_TOOL, noteReply, parseLog, personPrompts, pressedPrompt, readNote, SAME_PROMPT_MS, SESSIONS_GITIGNORE, SESSIONS_PROMPT, summarize, withEarlierTurns } from '../dist/core/session-log.js'
+import { appendEvents, currentTurn, decisionsContext, decisionsSince, formatLog, isLogName, legacyLogName, logName, nextTurn, NOTE_TOOL, noteEvents, noteReply, parseLog, personPrompts, pressedPrompt, readNote, SAME_PROMPT_MS, SESSIONS_GITIGNORE, SESSIONS_PROMPT, summarize, withEarlierTurns } from '../dist/core/session-log.js'
 import type { NoteRead, SeenRun, SessionEvent, SessionSummary } from '../dist/core/session-log.js'
 import { checkRequest, flowRequest, labelRequest, linkKey, promptId, readChecks, readFlowDraft, readLabels, readThemes, themeRequest, typedWords } from '../dist/core/corrections.js'
 import type { LabelledPrompt } from '../dist/core/corrections.js'
 import { ARTIFACT_TOOL, isMadeForPeople } from '../dist/core/artifact-tool.js'
 import { ASK_PROMPT, ASK_TOOL, askedOf } from '../dist/core/ask-tool.js'
+import { BRIEF_TOOL, briefText, decisionsOfItem, NO_BRIEF } from '../dist/core/brief.js'
 import { processGaps } from '../dist/core/audit.js'
 import { FINDINGS_TOOL } from '../dist/core/critique.js'
 import type { PendingTriage, Verdict } from '../dist/core/critique.js'
-import { COACH_FLOWS, coachBand, goneOnAfterTurn, itemProgress, readCoachFlow, turnItem, turnWords, WORK_REMINDER, WORK_TOOL, workContext, workEvents, workItemsOf, workPrompt } from '../dist/shell/coach.js'
+import { COACH_FLOWS, coachBand, flowsIn, goneOnAfterTurn, itemProgress, readCoachFlow, turnItem, turnWords, WORK_REMINDER, WORK_TOOL, workContext, workEvents, workItemsOf, workPrompt } from '../dist/shell/coach.js'
 import type { CoachFlow, CoachFocus, Doing, GoneOn, WorkGroup, WorkItem } from '../dist/shell/coach.js'
 import { memoryMoveContext, PRACTICE_PROMPT, PRACTICE_TOOL, practiceAnswer, practiceContext } from '../dist/hosts/claude-code/practice.js'
 import { isNew, newPractices, type Practice } from '../dist/core/practices.js'
@@ -833,7 +834,7 @@ async function noteDecisions($: EngineInterface, event: unknown): Promise<ToolCa
   let note: NoteRead = { decided: [], status: [], unfound: [] }
   const events = await appendOwn($, (so) => {
     note = readNote(args, personPrompts(so))
-    return note.decided.map((d): SessionEvent => ({ t: 'decision', turn: currentTurn(so), at, text: d.text, by: d.by, ...(d.said !== undefined ? { said: d.said } : {}) }))
+    return noteEvents(note, currentTurn(so), at)
   })
   if (events.length === 0) return { result: 'Nothing recorded: the session record could not be written.' }
   await loadProjectSessions($)
@@ -971,6 +972,22 @@ async function movedOf($: EngineInterface, t: T): Promise<(p: PromptRecord) => T
     const one = moved.length === 1 ? moved[0] : undefined
     return { words: turnWords(turn, flows, learned.filter((x) => x.turn === turn.turn), t), ...(one !== undefined ? { item: { id: one.id, title: one.title } } : {}) }
   }
+}
+
+/** A work item's brief from the record as this session holds it, in the person's language; undefined for an id not on record. */
+async function briefFor($: EngineInterface, id: string): Promise<string | undefined> {
+  const t = await words($)
+  const item = (await workItems($)).find((i) => i.id === id)
+  const flow = flowsIn(await coachFlowsKept($), t).find((f) => f.name === item?.flow)
+  if (item === undefined || flow === undefined) return undefined
+  return briefText(item, flow, decisionsOfItem(id, ((await read($, projectSessionsAtom)) as unknown as SessionSummary[] | null) ?? []), t)
+}
+
+/** The brief tool: the item's brief as the tool's answer, for the model to hand on whole. */
+async function serveBrief($: EngineInterface, event: unknown): Promise<ToolCallResult> {
+  const id = String(toolArgs(event as Record<string, unknown>)['item'] ?? '').trim().replace(/^#/, '')
+  await loadProjectSessions($)
+  return { result: (await briefFor($, id)) ?? NO_BRIEF }
 }
 
 /** The project's .geml/ directory: where its sessions are kept; null until the bridge said. */
@@ -1300,7 +1317,7 @@ async function recordWork($: EngineInterface, event: unknown): Promise<ToolCallR
   // The process audit, told back: an item closed short of what its steps' judges ask for is recorded all the same.
   const short = made.flatMap((e) => {
     const flow = e.t === 'item' && e.status === 'done' ? flows.find((f) => f.name === e.flow) : undefined
-    const gaps = e.t === 'item' && flow !== undefined ? processGaps({ met: e.met ?? [], status: e.status, ...(e.unreviewed === true ? { unreviewed: true as const } : {}) }, flow) : []
+    const gaps = e.t === 'item' && flow !== undefined ? processGaps({ met: e.met ?? [], status: e.status, ...(e.unreviewed === true ? { unreviewed: true as const } : {}), ...(e.answered !== undefined ? { answered: e.answered } : {}) }, flow) : []
     return gaps.length > 0 && e.t === 'item' ? [`#${e.id} closed with gaps (${gaps.map((g) => `${g.step} ${g.kind}`).join(', ')}): its sign-off sheet lists them`] : []
   })
   return { result: `Recorded ${said}.${short.length > 0 ? ` ${short.join('; ')}.` : ''}${errors.length > 0 ? ` Left out: ${errors.join('; ')}.` : ''}` }
@@ -2602,6 +2619,7 @@ export const register: Register = (on) => {
     await registerOne($, ARTIFACT_TOOL.name, () => $.tool.register({ name: ARTIFACT_TOOL.name, description: ARTIFACT_TOOL.description, inputSchema: ARTIFACT_TOOL.inputSchema as unknown as Record<string, unknown>, isDeferred: false }))
     await registerOne($, ASK_TOOL.name, () => $.tool.register({ name: ASK_TOOL.name, description: ASK_TOOL.description, inputSchema: ASK_TOOL.inputSchema as unknown as Record<string, unknown>, isDeferred: false }))
     await registerOne($, WORK_TOOL.name, () => $.tool.register({ name: WORK_TOOL.name, description: WORK_TOOL.description, inputSchema: WORK_TOOL.inputSchema as unknown as Record<string, unknown>, isDeferred: false }))
+    await registerOne($, BRIEF_TOOL.name, () => $.tool.register({ name: BRIEF_TOOL.name, description: BRIEF_TOOL.description, inputSchema: BRIEF_TOOL.inputSchema as unknown as Record<string, unknown>, isDeferred: false }))
     await registerOne($, FINDINGS_TOOL.name, () => $.tool.register({ name: FINDINGS_TOOL.name, description: FINDINGS_TOOL.description, inputSchema: FINDINGS_TOOL.inputSchema as unknown as Record<string, unknown>, isDeferred: false }))
     await registerOne($, PRACTICE_TOOL.name, () => $.tool.register({ name: PRACTICE_TOOL.name, description: PRACTICE_TOOL.description, inputSchema: PRACTICE_TOOL.inputSchema as unknown as Record<string, unknown>, isDeferred: false }))
     await registerOne($, PROPOSE_TOOL.name, () => $.tool.register({ name: PROPOSE_TOOL.name, description: PROPOSE_TOOL.description, inputSchema: PROPOSE_TOOL.inputSchema as unknown as Record<string, unknown>, isDeferred: false }))
@@ -2690,7 +2708,7 @@ export const register: Register = (on) => {
     if (e.agentId === undefined && (CLAUDE_CODE_TOOLS.write.includes(tool) || CLAUDE_CODE_TOOLS.run.includes(tool) || tool === 'Artifact' || tool === `mcp__gemworks__${ASK_TOOL.name}`)) turnActed = true
     // How often each tool is used: every call is noted under its day as it starts, by the key the dictionary would give it, gemworks's own too.
     await noteUsage($, tool, toolArgs(e as unknown as Record<string, unknown>))
-    if (isOwnTool(tool) || tool === `mcp__gemworks__${NOTE_TOOL.name}` || tool === `mcp__gemworks__${ARTIFACT_TOOL.name}` || tool === `mcp__gemworks__${ASK_TOOL.name}` || tool === `mcp__gemworks__${WORK_TOOL.name}` || tool === `mcp__gemworks__${FINDINGS_TOOL.name}` || tool === `mcp__gemworks__${PRACTICE_TOOL.name}` || tool === `mcp__gemworks__${PROPOSE_TOOL.name}` || tool === `mcp__gemworks__${RULE_TOOL.name}`) return next(e)
+    if (isOwnTool(tool) || tool === `mcp__gemworks__${NOTE_TOOL.name}` || tool === `mcp__gemworks__${ARTIFACT_TOOL.name}` || tool === `mcp__gemworks__${ASK_TOOL.name}` || tool === `mcp__gemworks__${WORK_TOOL.name}` || tool === `mcp__gemworks__${BRIEF_TOOL.name}` || tool === `mcp__gemworks__${FINDINGS_TOOL.name}` || tool === `mcp__gemworks__${PRACTICE_TOOL.name}` || tool === `mcp__gemworks__${PROPOSE_TOOL.name}` || tool === `mcp__gemworks__${RULE_TOOL.name}`) return next(e)
     // A rule the person made holds a call while the step it requires is unmet; an outward action not let through is asked
     // about (outward.tsx); a check that fails lets the call through.
     try {
@@ -2821,6 +2839,7 @@ export const register: Register = (on) => {
   on('tool.call', { tool: 'mcp__gemworks__artifact' }, ($, e) => recordArtifact($, e)).catch(() => ({ result: 'gemworks could not record that' }))
   on('tool.call', { tool: 'mcp__gemworks__ask' }, ($, e) => registerAsk($, e)).catch(() => ({ result: 'gemworks could not register that' }))
   on('tool.call', { tool: 'mcp__gemworks__work' }, ($, e) => recordWork($, e)).catch(() => ({ result: 'gemworks could not record that' }))
+  on('tool.call', { tool: 'mcp__gemworks__brief' }, ($, e) => serveBrief($, e)).catch(() => ({ result: 'gemworks could not put that brief together' }))
   on('tool.call', { tool: 'mcp__gemworks__findings' }, ($, e) => recordFindings($, e)).catch(() => ({ result: 'gemworks could not record that' }))
   on('tool.call', { tool: 'mcp__gemworks__practice' }, ($, e) => recordPractices($, e)).catch(() => ({ result: 'gemworks could not record that' }))
   on('tool.call', { tool: 'mcp__gemworks__propose' }, ($, e) => recordProposals($, e)).catch(() => ({ result: 'gemworks could not record that' }))
@@ -3387,7 +3406,7 @@ export const register: Register = (on) => {
 // What act.tsx, manual.tsx, outward.tsx and artifacts.tsx, split from this module, use of it.
 export {
   CELL_MARK, CELL_TONE, HEADING, QUEUED_MATCH_MS, RULE, SELECTED, SHADE, STORE_SETTINGS, TURNS_SHOWN, answerOf,
-  appendOwn, artifactItem, attentionOnPrompt, bridge, checkLatest, coachFlows, coachFlowsKept, correctionsKept, dismissedOf,
+  appendOwn, artifactItem, attentionOnPrompt, bridge, briefFor, checkLatest, coachFlows, coachFlowsKept, correctionsKept, dismissedOf,
   drawGlyph, drawIcon, drawLink, exportText, gemlDir, hairline, iconButton, loadBoard, loadCorrections, loadGrowth,
   loadMade, loadMemory, loadPractices, loadProjectSessions, loadWorkflows, nowIso, openBoard, openDialog, openFile,
   outwardChanged, practicesKept, press, proposalsKept, readAttention, readBoard, readPrompts,

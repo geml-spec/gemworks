@@ -120,7 +120,7 @@ usage: gemworks <check|snapshot|verify|export|init|use|migrate|status|mark|unmar
   is not plain JSON.
 - `mcp` serves the model's tools over stdio MCP — a strict flow's `status`,
   `move` and `set`, the `note` tool, and the work loop's `work`, `practice`,
-  `propose`, `answer`, `ask` and `artifact` — for hosts with no Gemworks shell
+  `propose`, `answer`, `ask`, `artifact` and `brief` — for hosts with no Gemworks shell
   of their own (`--host` names whose tool names the dictionary's `Bash(…)` keys
   apply to; `mcp` by default, which runs no commands). On such a host no tool
   call is seen: `tool` evidence is never written and nothing is refused.

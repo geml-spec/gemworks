@@ -8,7 +8,7 @@ profile = "geml-statechart/v1"
   "initial": "discuss",
   "states": {
     "discuss": { "title": "讨论", "description": "方向你认可", "judge": "you", "prevents": "方向错了，样稿做得再好也白做", "answers": ["认可", "再聊"] },
-    "settle":  { "title": "定稿", "description": "参照物、定义存在哪、现状、不做什么、怎么验收，五项都有答案", "judge": "you", "since": "2026-12-11", "prevents": "照着猜的去做，做出来不是你要的；现状只看到一半，简报写错", "answers": ["定了", "还有没定的"] },
+    "settle":  { "title": "定稿", "description": "参照物、定义存在哪、现状、不做什么、怎么验收，五项都有答案", "judge": "you", "since": "2026-12-11", "checklist": { "reference": "参照物", "definition": "定义存在哪", "current": "现状", "scope": "不做什么", "acceptance": "怎么验收" }, "prevents": "照着猜的去做，做出来不是你要的；现状只看到一半，简报写错", "answers": ["定了", "还有没定的"] },
     "mockup":  { "title": "出样稿", "description": "用真实内容", "judge": "model", "prevents": "假数据看着好，真内容一放就乱" },
     "critique": { "title": "评论", "description": "各视角挑过刺，每条你都挑过", "judge": "fact", "background": true, "since": "2026-12-01", "prevents": "自己出的样稿自己看，偏离方向和不好用的地方看不出来" },
     "approve": { "title": "你点头", "description": "你说行", "judge": "you", "prevents": "没人点头就开工，做完才发现不对", "answers": ["行", "要改"] },

@@ -21,9 +21,10 @@ export type SessionEvent =
   /**
    * A decision, and whose it is (`by`, DecidedBy): the person's words for it (`said`), or their press (`pressed`). An
    * event written before `by` was reads as the person's press when its text is one of the session's prompts — a press
-   * says its words as the prompt and records them as the decision — and as the model's otherwise.
+   * says its words as the prompt and records them as the decision — and as the model's otherwise. `item`: the work
+   * item it was made on, where the note said (core/brief.ts gathers an item's decisions by it).
    */
-  | { t: "decision"; turn: number; at: string; text: string; by?: DecidedBy; said?: string; pressed?: boolean }
+  | { t: "decision"; turn: number; at: string; text: string; by?: DecidedBy; said?: string; pressed?: boolean; item?: string }
   | { t: "file"; turn: number; at: string; path: string; branch?: string }
   | { t: "commit"; turn: number; at: string; sha: string; subject: string; branch?: string }
   /**
@@ -32,9 +33,10 @@ export type SessionEvent =
    * what it still needs, what comes next and what it should be at the end. The newest event of an id, in any session, is
    * the item as it stands. `parent` and `finding`: an item made from a finding of another's critique, the person taking
    * it (core/critique.ts triageEvents) — the item and the finding's id in its critique. `unreviewed`: its critique came
-   * due while the background critique was switched off, so it was not critiqued.
+   * due while the background critique was switched off, so it was not critiqued. `answered`: the items of its steps'
+   * checklists answered so far (Answered); an event that names none leaves the earlier ones standing.
    */
-  | { t: "item"; turn: number; at: string; id: string; flow: string; title: string; state: string; needs: string; goal: string; status: ItemStatus; met?: MetStep[]; next?: string; parent?: string; finding?: string; unreviewed?: boolean }
+  | { t: "item"; turn: number; at: string; id: string; flow: string; title: string; state: string; needs: string; goal: string; status: ItemStatus; met?: MetStep[]; next?: string; parent?: string; finding?: string; unreviewed?: boolean; answered?: Answered[] }
   /**
    * A question the turn ends with, as the model registered it (the ask tool) on a host with no status band: what the
    * GEML board lists under 等你 until the session's next prompt, which answers it or leaves it for the model to ask again.
@@ -98,6 +100,35 @@ export type ItemStatus = "open" | "held" | "done" | "dropped";
  */
 export interface MetStep { step: string; at: string; turn: number; said?: string; pressed?: boolean; heard?: boolean; evidence?: string; seen?: SeenRun }
 
+/**
+ * One item of a step's checklist answered on a work item (core/work.ts CoachState.checklist): which step's, which item
+ * of it, the answer, and the person's own words for it (`said`) with whether they were found in their prompts
+ * (`heard`; left out where they were never checked). Kept on the item itself, not on the step met: a way back takes
+ * the step met away and leaves what was answered.
+ */
+export interface Answered { step: string; item: string; answer: string; at: string; turn: number; said?: string; heard?: boolean }
+
+const isAnswered = (v: unknown): v is Answered => {
+  if (typeof v !== "object" || v === null) return false;
+  const a = v as Record<string, unknown>;
+  return ["step", "item", "answer", "at"].every((k) => typeof a[k] === "string") && typeof a["turn"] === "number"
+    && (a["said"] === undefined || typeof a["said"] === "string") && (a["heard"] === undefined || typeof a["heard"] === "boolean");
+};
+
+/**
+ * Two lists of answers as one: the newest answer of each item of each step. An event that names none (a press, a hold,
+ * one an earlier version wrote) takes nothing back: what was answered before it still holds.
+ */
+export function mergeAnswered(a: readonly Answered[] | undefined, b: readonly Answered[] | undefined): Answered[] {
+  const by = new Map<string, Answered>();
+  for (const x of [...(a ?? []), ...(b ?? [])]) {
+    const key = `${x.step}\n${x.item}`;
+    const was = by.get(key);
+    if (was === undefined || was.at <= x.at) by.set(key, x);
+  }
+  return [...by.values()];
+}
+
 /** A command this session ran and how it ended: what a fact step's evidence is checked against. */
 export interface SeenRun { command: string; exit: number; at: string }
 
@@ -145,7 +176,7 @@ function isEvent(v: unknown): v is SessionEvent {
     case "prompt": case "answer": return typeof e["turn"] === "number" && typeof e["text"] === "string";
     case "decision": return typeof e["turn"] === "number" && typeof e["text"] === "string"
       && (e["by"] === undefined || e["by"] === "person" || e["by"] === "model") && (e["said"] === undefined || typeof e["said"] === "string")
-      && (e["pressed"] === undefined || typeof e["pressed"] === "boolean");
+      && (e["pressed"] === undefined || typeof e["pressed"] === "boolean") && (e["item"] === undefined || typeof e["item"] === "string");
     case "file": return typeof e["turn"] === "number" && typeof e["path"] === "string";
     case "commit": return typeof e["turn"] === "number" && typeof e["sha"] === "string" && typeof e["subject"] === "string";
     case "ask": return typeof e["turn"] === "number" && typeof e["question"] === "string" && Array.isArray(e["options"]) && e["options"].every((o) => typeof o === "string")
@@ -154,7 +185,8 @@ function isEvent(v: unknown): v is SessionEvent {
       && (e["status"] === "open" || e["status"] === "held" || e["status"] === "done" || e["status"] === "dropped")
       && (e["met"] === undefined || (Array.isArray(e["met"]) && e["met"].every(isMetStep))) && (e["next"] === undefined || typeof e["next"] === "string")
       && (e["parent"] === undefined || typeof e["parent"] === "string") && (e["finding"] === undefined || typeof e["finding"] === "string")
-      && (e["unreviewed"] === undefined || typeof e["unreviewed"] === "boolean");
+      && (e["unreviewed"] === undefined || typeof e["unreviewed"] === "boolean")
+      && (e["answered"] === undefined || (Array.isArray(e["answered"]) && e["answered"].every(isAnswered)));
     case "findings": return typeof e["turn"] === "number" && typeof e["item"] === "string" && Array.isArray(e["findings"]) && e["findings"].every(isFinding)
       && (e["size"] === undefined || e["size"] === "small" || e["size"] === "medium" || e["size"] === "large");
     case "triage": return typeof e["turn"] === "number" && typeof e["item"] === "string" && typeof e["critique"] === "string" && Array.isArray(e["picks"]) && e["picks"].every(isPick);
@@ -231,7 +263,7 @@ export interface TurnMove { id: string; title: string; flow: string; state: stri
 export interface SessionTurn { turn: number; at: string; prompt: string; answer?: string; gist?: string; decisions: string[]; byPerson?: string[]; uuid?: string; backfilled?: boolean; kind?: "scheduled" | "peer"; moved?: TurnMove[] }
 
 /** A decision as a session's record holds it: when, in which turn, and whose (DecidedBy). */
-export interface Decision { turn: number; at: string; text: string; by: DecidedBy; said?: string; pressed?: boolean }
+export interface Decision { turn: number; at: string; text: string; by: DecidedBy; said?: string; pressed?: boolean; item?: string }
 
 /** One session as the record holds it: who, where, when, and what it asked, decided and made. */
 export interface SessionSummary {
@@ -294,7 +326,7 @@ export function summarize(events: readonly SessionEvent[]): SessionSummary | und
       case "decision": {
         turn(e.turn, e.at).decisions.push(e.text);
         // Whose it is when the event does not say: settled below, once every prompt of the session is read.
-        s.decisions.push({ turn: e.turn, at: e.at, text: e.text, by: e.by ?? "model", ...(e.said !== undefined ? { said: e.said } : {}), ...(e.pressed === true ? { pressed: true } : {}) });
+        s.decisions.push({ turn: e.turn, at: e.at, text: e.text, by: e.by ?? "model", ...(e.said !== undefined ? { said: e.said } : {}), ...(e.pressed === true ? { pressed: true } : {}), ...(e.item !== undefined ? { item: e.item } : {}) });
         if (e.by === undefined) unsaid.add(s.decisions.length - 1);
         break;
       }
@@ -302,7 +334,8 @@ export function summarize(events: readonly SessionEvent[]): SessionSummary | und
       case "commit": if (!s.commits.some((c) => c.sha === e.sha)) s.commits.push({ sha: e.sha, subject: e.subject, at: e.at, ...(e.branch !== undefined ? { branch: e.branch } : {}) }); break;
       case "ask": s.asks = [...(s.asks ?? []).filter((q) => q.question !== e.question), e]; break;
       case "item": {
-        s.items = [...(s.items ?? []).filter((x) => x.id !== e.id), e];
+        const answered = mergeAnswered((s.items ?? []).find((x) => x.id === e.id)?.answered, e.answered);
+        s.items = [...(s.items ?? []).filter((x) => x.id !== e.id), answered.length > 0 ? { ...e, answered } : e];
         // The turn that moved it: the steps met in that turn, its latest event of the turn standing for it.
         const tn = turn(e.turn, e.at);
         const move: TurnMove = { id: e.id, title: e.title, flow: e.flow, state: e.state, met: (e.met ?? []).filter((m) => m.turn === e.turn), status: e.status, at: e.at };
@@ -346,7 +379,12 @@ export function saidByPerson(said: string, prompts: readonly string[]): boolean 
 }
 
 /** A note read: the decisions to record and whose each is, the lines left out as status, and the choices recorded as the model's because the person's words were not found. */
-export interface NoteRead { decided: { text: string; by: DecidedBy; said?: string }[]; status: string[]; unfound: string[] }
+export interface NoteRead { decided: { text: string; by: DecidedBy; said?: string }[]; status: string[]; unfound: string[]; item?: string }
+
+/** A note's decisions as this session's events, under the turn under way; each on the work item the note named, if it named one. */
+export function noteEvents(note: NoteRead, turn: number, at: string): SessionEvent[] {
+  return note.decided.map((d): SessionEvent => ({ t: "decision", turn, at, text: d.text, by: d.by, ...(d.said !== undefined ? { said: d.said } : {}), ...(note.item !== undefined ? { item: note.item } : {}) }));
+}
 
 /**
  * The note tool's arguments read against the person's prompts in this session: `decisions` are the model's, `theirs`
@@ -355,7 +393,8 @@ export interface NoteRead { decided: { text: string; by: DecidedBy; said?: strin
  */
 export function readNote(args: unknown, prompts: readonly string[]): NoteRead {
   const a = typeof args === "object" && args !== null && !Array.isArray(args) ? (args as Record<string, unknown>) : {};
-  const out: NoteRead = { decided: [], status: [], unfound: [] };
+  const item = typeof a["item"] === "string" ? a["item"].trim().replace(/^#/, "") : "";
+  const out: NoteRead = { decided: [], status: [], unfound: [], ...(item !== "" ? { item } : {}) };
   const take = (text: string, by: DecidedBy, said?: string): void => {
     if (isStatusLine(text)) { out.status.push(text); return; }
     out.decided.push({ text, by, ...(said !== undefined ? { said } : {}) });
@@ -469,6 +508,7 @@ export const NOTE_TOOL = {
         },
         description: "The choices the person made, each with their own words.",
       },
+      item: { type: "string", description: "The work item these decisions were made on, by its id (listed beside the person's prompt); leave it out when they are about none. An item's brief is put together from the decisions that name it." },
     },
     additionalProperties: false,
   },

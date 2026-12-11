@@ -7,7 +7,7 @@ profile = "geml-statechart/v1"
 {
   "initial": "settle",
   "states": {
-    "settle":  { "title": "定稿", "description": "参照物、定义存在哪、现状、不做什么、怎么验收，五项都有答案", "judge": "you", "since": "2026-12-11", "prevents": "照着猜的去做，做出来不是你要的；现状只看到一半，简报写错", "answers": ["定了", "还有没定的"] },
+    "settle":  { "title": "定稿", "description": "参照物、定义存在哪、现状、不做什么、怎么验收，五项都有答案", "judge": "you", "since": "2026-12-11", "checklist": { "reference": "参照物", "definition": "定义存在哪", "current": "现状", "scope": "不做什么", "acceptance": "怎么验收" }, "prevents": "照着猜的去做，做出来不是你要的；现状只看到一半，简报写错", "answers": ["定了", "还有没定的"] },
     "mockup":  { "title": "样稿", "description": "你看过说行", "judge": "you", "prevents": "做出来不是你要的，返工最贵", "answers": ["行", "要改"] },
     "build":   { "title": "实现", "description": "一个模块一版", "judge": "model", "prevents": "一次改太多，出了错找不到在哪" },
     "verify":  { "title": "验证", "description": "测试通过", "judge": "fact", "expires": true, "prevents": "说做完了，其实跑不起来" },

@@ -73,7 +73,7 @@ async function toReview(w) {
 }
 const VERBS = ["gemworks_status", "gemworks_move", "gemworks_set"];
 /** The work loop's tools, which every session has, workflow or none (src/hosts/pi/loop.ts). */
-const LOOP = ["gemworks_work", "gemworks_practice", "gemworks_propose", "gemworks_answer", "gemworks_ask", "gemworks_artifact", "gemworks_note"];
+const LOOP = ["gemworks_work", "gemworks_practice", "gemworks_propose", "gemworks_answer", "gemworks_ask", "gemworks_artifact", "gemworks_brief", "gemworks_note"];
 /** What a workflow registers: the tools beyond the loop's. */
 const verbs = (w) => w.registered().filter((n) => !LOOP.includes(n));
 

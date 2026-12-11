@@ -118,7 +118,7 @@ test("ask: the question into the log, the recommended answer first, kept on the 
 
 test("the tools a host lists, called by name; what the model is told once names the flows' steps", async () => {
   const root = gitRepo();
-  assert.deepEqual(LOOP_TOOLS.map((t) => t.name), ["work", "practice", "propose", "answer", "ask", "artifact"]);
+  assert.deepEqual(LOOP_TOOLS.map((t) => t.name), ["work", "practice", "propose", "answer", "ask", "artifact", "brief"]);
   assert.ok(LOOP_TOOLS.every((t) => t.inputSchema.type === "object" && !/status band|flow tab/.test(t.description)), "no tool speaks of a band or tab this host has none of");
   assert.equal(isLoopTool("status"), false);
   assert.equal(await callLoopTool(root, "codex", "cx1", "status", {}), undefined);
@@ -126,7 +126,7 @@ test("the tools a host lists, called by name; what the model is told once names 
   assert.equal(r.ok, false);
   assert.match(r.text, /no work item is on the way/);
   const told = loopPrompt(coachFlowsAt(root)).join("\n");
-  assert.match(told, /feature 新功能: settle 定稿 \(you\) → mockup 样稿 \(you\) → build/);
+  assert.match(told, /feature 新功能: settle 定稿 \(you\) \[reference 参照物, definition 定义存在哪, current 现状, scope 不做什么, acceptance 怎么验收\] → mockup 样稿 \(you\) → build/);
   assert.match(told, /`answer` tool/);
   assert.deepEqual(loopPrompt([]).length, 1, "with no flows, only the ask");
 });

@@ -1,21 +1,22 @@
 // The process audit: where a work item's flow acceptance falls short of what each step's judge asks for. A fact step
 // met with no evidence, with evidence for a command this session never saw, or for a run that failed; a step the person
 // judges met with words not found in their prompts; a step left behind a later one met; a closed item's steps after the
-// furthest met. It is the expert critique's one lens that needs no model (docs/critique.zh.md §3.3): it reports, and
+// furthest met; a step's checklist with things left unanswered. It is the expert critique's one lens that needs no model (docs/critique.zh.md §3.3): it reports, and
 // never refuses a report — the light flows remind, they do not hold. Pure.
 import type { MetStep } from "./session-log.js";
-import { backgroundOwed, itemProgress, stepOwed, type CoachFlow, type WorkItem } from "./work.js";
+import { backgroundOwed, itemProgress, stepOwed, unanswered, type CoachFlow, type WorkItem } from "./work.js";
 
 /**
  * How a step falls short: `no-evidence`, `unseen` (the evidence names no run this session saw), `failed` (the run it
  * names ended non-zero), `unheard` (the person's words not found), `skipped` (behind a later step met), `unfinished`
  * (after the furthest step met, on an item closed as done), `pending` (a background step — the critique — not met
- * when the item closed: its findings not back, or not all triaged).
+ * when the item closed: its findings not back, or not all triaged), `unanswered` (the step's checklist has things
+ * with no answer, and the step is met).
  */
-export type GapKind = "no-evidence" | "unseen" | "failed" | "unheard" | "skipped" | "unfinished" | "pending";
+export type GapKind = "no-evidence" | "unseen" | "failed" | "unheard" | "skipped" | "unfinished" | "pending" | "unanswered";
 
-/** A step that falls short, and how. */
-export interface ProcessGap { step: string; kind: GapKind }
+/** A step that falls short, and how; `items`: for `unanswered`, the things of its checklist with no answer, by their words. */
+export interface ProcessGap { step: string; kind: GapKind; items?: string[] }
 
 /** How a met step falls short of what its judge asks for; undefined when it does not. */
 function metGap(m: MetStep, judge: string): GapKind | undefined {
@@ -30,7 +31,7 @@ function metGap(m: MetStep, judge: string): GapKind | undefined {
 }
 
 /** The item's gaps, in the flow's order of steps. A step met that the flow no longer has is left out. */
-export function processGaps(item: Pick<WorkItem, "met" | "status" | "unreviewed">, flow: CoachFlow): ProcessGap[] {
+export function processGaps(item: Pick<WorkItem, "met" | "status" | "unreviewed" | "answered">, flow: CoachFlow): ProcessGap[] {
   const p = itemProgress(item, flow);
   const out: ProcessGap[] = [];
   for (const s of flow.states.filter((x) => !x.final)) {
@@ -42,6 +43,10 @@ export function processGaps(item: Pick<WorkItem, "met" | "status" | "unreviewed"
     // the flow gained after the item was past its place (stepOwed).
     const kind = m !== undefined ? (s.background === true ? undefined : metGap(m, s.judge)) : s.background === true ? (closed && item.unreviewed !== true && backgroundOwed(item, flow, s) ? "pending" : undefined) : !stepOwed(item, flow, s) ? undefined : cell === "skipped" ? "skipped" : closed ? "unfinished" : undefined;
     if (kind !== undefined) out.push({ step: s.id, kind });
+    // Its checklist: a gap once the step is met with things left unanswered. A step not met says so itself (skipped,
+    // unfinished), or is still ahead.
+    const open = m !== undefined ? unanswered(item, s) : [];
+    if (open.length > 0) out.push({ step: s.id, kind: "unanswered", items: open.map((c) => c.title) });
   }
   return out;
 }

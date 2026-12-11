@@ -23,7 +23,7 @@ import { cellWidth } from "./band.js";
 import { madePress } from "./made.js";
 import type { MadeAllEntry } from "./protocol.js";
 import type { Proposal, Rule } from "./growth.js";
-import { COACH_FLOWS, readCoachFlow, metOf, itemProgress, workItemsOf, WORK_TOOL, WORK_REMINDER, workPrompt, workContext, workEvents, pressEvent, holdEvent, closeEvent, turnItem, type CoachState, type CoachEdge, type CoachFlow, type ItemEvent, type WorkItem, type CoachFocus } from "../core/work.js";
+import { COACH_FLOWS, readCoachFlow, metOf, itemProgress, checklistsOf, unanswered, workItemsOf, WORK_TOOL, WORK_REMINDER, workPrompt, workContext, workEvents, pressEvent, holdEvent, closeEvent, turnItem, type CoachState, type CoachEdge, type CoachFlow, type ItemEvent, type WorkItem, type CoachFocus } from "../core/work.js";
 export { COACH_FLOWS, readCoachFlow, metOf, itemProgress, workItemsOf, WORK_TOOL, WORK_REMINDER, workPrompt, workContext, workEvents, pressEvent, holdEvent, closeEvent, turnItem };
 export type { CoachState, CoachEdge, CoachFlow, ItemEvent, WorkItem, CoachFocus };
 
@@ -38,7 +38,7 @@ export function flowsIn(flows: readonly CoachFlow[], t: T): CoachFlow[] {
   return flows.map((f) => ({
     ...f,
     title: say(f.title),
-    states: f.states.map((s) => ({ ...s, title: say(s.title), need: say(s.need), prevents: say(s.prevents), answers: s.answers === null ? null : [say(s.answers[0]), say(s.answers[1])] as const })),
+    states: f.states.map((s) => ({ ...s, title: say(s.title), need: say(s.need), prevents: say(s.prevents), answers: s.answers === null ? null : [say(s.answers[0]), say(s.answers[1])] as const, ...(s.checklist !== undefined ? { checklist: s.checklist.map((c) => ({ id: c.id, title: say(c.title) })) } : {}) })),
     // A way back's words (你要改) are the person's too: the flow tab shows them before the step they go back to.
     edges: f.edges.map((e) => ({ ...e, label: say(e.label) })),
     // What the project changed from the shipped flow, in the same words as its steps.
@@ -251,6 +251,9 @@ function itemRows({ i, flow, p, group }: Placed, flows: readonly CoachFlow[], as
       const elsewhere = o.own !== undefined && i.session !== o.own;
       const actions: Pressable[] = [];
       let detail = i.needs !== "" ? t("还需：{0}", i.needs) : here !== undefined && here.need !== "" ? t("还需：{0}", here.need) : "";
+      // The step it stands at asks things one by one: which are still unanswered comes before any other word on it.
+      const open = here !== undefined && i.status !== "done" ? unanswered(i, here) : [];
+      if (open.length > 0 && here !== undefined) detail = t("还需：{0}还有 {1} 项没答（{2}）", here.title, open.length, open.map((c) => c.title).join(t("、")));
       const triage = (o.triage ?? []).find((x) => x.item.id === i.id);
       // Closed with findings waiting: what it needed is behind it; the line under it says what waits.
       if (triage !== undefined && i.status === "done") detail = "";
@@ -291,6 +294,11 @@ function itemRows({ i, flow, p, group }: Placed, flows: readonly CoachFlow[], as
       }, ...asks.filter((q) => q.item === i.id).map((q) => askCard(q, asks.indexOf(q), t)), ...(triage !== undefined ? triageRows(triage, t, o.triageView) : []));
       // Unfolded: how it came here — each turn that moved it, what it decided — then its prompts and its flow.
       if (unfolded) {
+        // Its steps' checklists first: each thing asked and the item's answer, or that it has none.
+        for (const l of flow !== undefined ? checklistsOf(i, flow) : []) {
+          rows.push({ kind: "text", text: l.step.title, tone: "dim" });
+          for (const r of l.rows) rows.push({ kind: "text", text: `${r.title}  ${r.answered !== undefined ? oneLine(r.answered.answer, ANSWER_SHOWN) : t("未答")}`, tone: "dim" });
+        }
         const history = itemHistory(i.id, o.sessions ?? [], flows, t);
         const shownNow = history.slice(-HISTORY_SHOWN);
         if (history.length > shownNow.length) rows.push({ kind: "text", text: t("…再往前 {0} 条", history.length - shownNow.length), tone: "dim" });
@@ -300,6 +308,7 @@ function itemRows({ i, flow, p, group }: Placed, flows: readonly CoachFlow[], as
         // 放下 under the unfolded row, not on the folded one: given up, it is counted under 放下.
         rows.push({ kind: "buttons", items: [
           { key: `work-prompts-${i.id}`, label: t("查看此项提示词"), action: { op: "session-item", id: i.id } }, go,
+          { key: `work-brief-${i.id}`, label: t("生成简报"), action: { op: "work-brief", id: i.id } },
           ...(group !== "held" ? [{ key: `work-drop-${i.id}`, label: t("放弃"), action: { op: "work-close" as const, id: i.id, status: "dropped" as const } }] : []),
         ] });
       }
@@ -335,6 +344,10 @@ export function turnWords(turn: SessionTurn, flows: readonly CoachFlow[], learne
 
 /** A turn's decision in words, saying whose it is: the person's own, or one only the model recorded. */
 const decidedWords = (turn: SessionTurn, d: string, t: T): string => t(turn.byPerson?.includes(d) === true ? "你定：{0}" : "模型记：{0}", d);
+
+/** How much of a checklist answer an unfolded row shows; the whole of it is on the item's sign-off sheet. */
+export const ANSWER_SHOWN = 48;
+const oneLine = (s: string, max: number): string => { const flat = s.replace(/\s+/g, " ").trim(); return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat; };
 
 /** A work item's history, oldest first, across every session: each turn that moved it — how, and what that turn decided. */
 export function itemHistory(id: string, sessions: readonly SessionSummary[], flows: readonly CoachFlow[], t: T): { at: string; text: string }[] {

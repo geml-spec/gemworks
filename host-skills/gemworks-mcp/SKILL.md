@@ -3,7 +3,7 @@ name: gemworks-mcp
 description: >-
   Work inside a project's Gemworks workflow through the gemworks MCP server
   (tools status, move, set, and the work loop's work, practice, propose,
-  answer, ask, artifact, note). Use when those tools are connected or the
+  answer, ask, artifact, brief, note). Use when those tools are connected or the
   project has a .geml/ directory: read status every turn, report the turn's
   work items, let status read PR, CI and file evidence, and move the workflow
   only along its transitions.
@@ -37,9 +37,10 @@ plugin hands you its lines beside each prompt; on any other host `status` is
 where you read them, so call it every turn:
 
 - `status` lists the work items on the way by id and the practices of the step your item stands at: follow them.
-- Before a turn ends, report the work items it was about with `work` (update one on the way by its id). A step the person judges is met only with their own words in `said`.
+- Before a turn ends, report the work items it was about with `work` (update one on the way by its id). A step the person judges is met only with their own words in `said`. A step that lists a checklist is asked one thing at a time; record each answer in `answered`.
 - When a turn paid a price, or the person said how they want something done, record it with `practice` on the step it belongs to. When the same thing keeps being done at the same place, `propose` a step or a new kind of work; the person answers in the conversation, and you carry out their answer with `answer`, their words in `said`.
 - When the turn ends asking the person to decide, ask it in your reply and register it with `ask`. Record with `artifact` a link or a generated file the work made that is not a file you wrote.
+- Before handing a work item to a new session, take its brief with `brief` and pass it on whole rather than writing one yourself.
 - The person follows all of it on the Gemworks board, `.geml/board.geml` in the main checkout: a GEML page that every record rewrites.
 
 Registering the server (stdio), in the host's MCP configuration:
