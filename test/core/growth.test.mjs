@@ -4,6 +4,9 @@ import { readFileSync } from "node:fs";
 import { COACH_FLOWS, manualRows, readCoachFlow } from "../../dist/shell/coach.js";
 import { applyToFlow, expireEvent, expiring, flowText, isRulesFile, newFlow, newProposals, parseProposals, parseRules, proposalsText, ruleAsk, ruleRefusal, rulesText, skippedSteps, stepId } from "../../dist/shell/growth.js";
 import { wordsFor } from "../../dist/shell/text.js";
+import { processGaps } from "../../dist/core/audit.js";
+import { signoffPage } from "../../dist/core/signoff-page.js";
+import { itemProgress, stepOwed } from "../../dist/core/work.js";
 
 const t = wordsFor("zh");
 const flows = COACH_FLOWS.map((name) => readCoachFlow(name, readFileSync(new URL(`../../flows/starter/${name}.geml`, import.meta.url), "utf8")));
@@ -55,6 +58,52 @@ test("gemworks proposes taking out a step skipped in most of a flow's recent fin
   assert.deepEqual(skippedSteps(items, flows, []), [{ flow: "bugfix", step: "reproduce", skipped: 4 }]);
   assert.deepEqual(skippedSteps(items.slice(1), flows, []), [], "fewer than five finished: too few to tell");
   assert.deepEqual(skippedSteps(items, flows, [{ id: "k", kind: "remove-step", flow: "bugfix", remove: "reproduce", why: "", at: "x", by: "gemworks", status: "declined" }]), []);
+});
+
+test("a step the flow gained on a day is owed only by the items not past its place before that day: the others do not skip it, have no gap for it, count nothing toward taking it out, and their sheet says why", () => {
+  // 定目标 joined on 2026-12-11, before 做 and 查; it is the person's to judge and no background step.
+  const chart = { initial: "aim", states: { aim: { title: "定目标", description: "目标写下了", judge: "you", since: "2026-12-11" }, make: { title: "做", judge: "model" }, check: { title: "查", judge: "model" }, done: { title: "完成", final: true } }, transitions: [{ from: "aim", to: "make" }, { from: "make", to: "check" }, { from: "check", to: "done" }] };
+  const trial = readCoachFlow("trial", `=== diagram {#flow format=geml-statechart caption="试"}\n${JSON.stringify(chart)}\n===\n`);
+  const aim = trial.states[0];
+  assert.deepEqual([aim.id, aim.since, aim.background], ["aim", "2026-12-11", undefined], "the day is kept on a step that is no background step");
+  assert.equal(readCoachFlow("trial", flowText(trial)).states[0].since, "2026-12-11", "and written back");
+  const on = (day) => (step) => ({ step, at: `${day}T09:00:00.000Z`, turn: 1 });
+  const one = (over) => item({ flow: "trial", status: "done", state: "done", ...over });
+  const cellsOf = (i) => itemProgress(i, trial).cells.map((c) => `${c.id}:${c.cell}`);
+
+  const before = one({ met: ["make", "check"].map(on("2026-12-10")) });
+  assert.equal(stepOwed(before, trial, aim), false);
+  assert.deepEqual(cellsOf(before), ["aim:ahead", "make:met", "check:met", "done:met"], "finished before the day: not skipped");
+  assert.deepEqual(processGaps(before, trial), [], "no gap");
+  const zh = wordsFor("zh");
+  const sheet = signoffPage({ item: before, flow: trial, opened: before.met[0].at, commits: [], artifacts: [], clock: (x) => x.slice(5, 16).replace("T", " "), day: (x) => x.slice(0, 16).replace("T", " "), t: zh, self: "验收单.geml" });
+  assert.ok(sheet.includes("已完成：2 步都过了。"), "the sheet counts the steps it owed");
+  assert.ok(sheet.includes("| 定目标 | 你判 | 此步加入流程前已通过 |"), "and the step's row says why it is not owed");
+  assert.ok(!sheet.includes("已跳过") && !sheet.includes("「定目标」"), "no skip, no gap on the sheet");
+
+  const under = one({ status: "open", state: "check", met: [on("2026-12-10")("make")] });
+  assert.deepEqual(cellsOf(under), ["aim:ahead", "make:met", "check:here", "done:ahead"], "on its way and past the place before the day: not skipped either");
+  assert.deepEqual(processGaps({ ...under, met: [...under.met, on("2026-12-12")("check")] }, trial), [], "nor once it finishes after the day");
+
+  const after = one({ met: ["make", "check"].map(on("2026-12-11")) });
+  assert.equal(stepOwed(after, trial, aim), true);
+  assert.deepEqual(cellsOf(after), ["aim:skipped", "make:met", "check:met", "done:met"], "past the place on the day or later: skipped");
+  assert.deepEqual(processGaps(after, trial), [{ step: "aim", kind: "skipped" }]);
+  // A step in the middle: the step before it met before the day is past its place too (the item was on its way to the next).
+  const mid = readCoachFlow("mid", `=== diagram {#flow format=geml-statechart caption="试"}\n${JSON.stringify({ ...chart, states: { make: chart.states.make, aim: chart.states.aim, check: chart.states.check, done: chart.states.done } })}\n===\n`);
+  const onWay = (day) => one({ flow: "mid", status: "open", state: "check", met: [on(day)("make")] });
+  assert.deepEqual([stepOwed(onWay("2026-12-10"), mid, mid.states[1]), itemProgress(onWay("2026-12-10"), mid).here], [false, "check"], "it stays where it stood");
+  assert.deepEqual([stepOwed(onWay("2026-12-11"), mid, mid.states[1]), itemProgress(onWay("2026-12-11"), mid).here], [true, "aim"], "one that got there on the day stands at the new step");
+  const fresh = one({ status: "open", state: "aim", met: [] });
+  assert.deepEqual([itemProgress(fresh, trial).here, itemProgress(fresh, trial).whose], ["aim", "you"], "an item not yet there stands at it, whenever it was opened");
+  assert.deepEqual(processGaps(one({ met: [] }), trial).map((g) => `${g.step}:${g.kind}`), ["aim:unfinished", "make:unfinished", "check:unfinished"], "closed with nothing met: every step owed");
+
+  const five = (day) => [1, 2, 3, 4, 5].map((n) => one({ id: `t${n}`, at: `${day}T0${n}:00:00Z`, met: ["make", "check"].map(on(day)) }));
+  assert.deepEqual(skippedSteps(five("2026-12-10"), [trial], []), [], "five finished before the day: no proposal to take the step out");
+  assert.deepEqual(skippedSteps(five("2026-12-12"), [trial], []), [{ flow: "trial", step: "aim", skipped: 5 }], "five that skipped it since: proposed");
+  // A step with no day is owed by every item, as before.
+  const plain = { ...trial, states: trial.states.map((s) => (s.id === "aim" ? { ...s, since: undefined } : s)) };
+  assert.deepEqual(processGaps(before, plain), [{ step: "aim", kind: "skipped" }]);
 });
 
 test("a rule holds a call matching its key while the step it requires is unmet on this session's work item; the rules files are the person's", () => {

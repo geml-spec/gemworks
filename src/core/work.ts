@@ -46,6 +46,22 @@ export function backgroundOwed(item: Pick<WorkItem, "met">, flow: Pick<CoachFlow
   return m === undefined || m.at >= step.since;
 }
 
+/**
+ * Whether the item owes a step. A step the flow gained on a day (`since`) is not owed by an item that was past its
+ * place before that day: a background step as backgroundOwed has it; any other step when the item met the step before
+ * it, or a step after it, before that day. Not owed, it is never skipped, counts no gap and no skip toward taking the
+ * step out. An item with neither met owes it (it is not yet there), and a step with no `since` is owed by every item.
+ */
+export function stepOwed(item: Pick<WorkItem, "met">, flow: Pick<CoachFlow, "states">, step: CoachState): boolean {
+  if (step.background === true) return backgroundOwed(item, flow, step);
+  const since = step.since;
+  if (since === undefined) return true;
+  const work = flow.states.filter((s) => !s.final && s.background !== true);
+  const at = work.findIndex((s) => s.id === step.id);
+  const past = work.filter((_, i) => i === at - 1 || i > at);
+  return !past.some((s) => item.met.some((m) => m.step === s.id && m.at < since));
+}
+
 /** Where the board looks when a work item's arrow is pressed: its flow first, the item marked. */
 export interface CoachFocus { flow: string; id: string }
 
@@ -76,7 +92,7 @@ export function readCoachFlow(name: string, text: string, reference?: CoachFlow)
     const expires = s["expires"] === true || (s["expires"] === undefined && ref?.expires === true);
     const background = s["background"] === true || (s["background"] === undefined && ref?.background === true);
     const since = /^\d{4}-\d{2}-\d{2}$/.test(str(s["since"])) ? str(s["since"]) : s["since"] === undefined ? ref?.since : undefined;
-    return [{ id, title: str(s["title"]) || id, need: str(s["description"]), final: s["final"] === true, judge, prevents: str(s["prevents"]) || ref?.prevents || "", answers: pair(s["answers"]) ?? ref?.answers ?? null, ...(expires ? { expires: true } : {}), ...(background ? { background: true } : {}), ...(background && since !== undefined ? { since } : {}) }];
+    return [{ id, title: str(s["title"]) || id, need: str(s["description"]), final: s["final"] === true, judge, prevents: str(s["prevents"]) || ref?.prevents || "", answers: pair(s["answers"]) ?? ref?.answers ?? null, ...(expires ? { expires: true } : {}), ...(background ? { background: true } : {}), ...(since !== undefined ? { since } : {}) }];
   });
   if (states.length === 0) return undefined;
   const at = (id: string): number => states.findIndex((s) => s.id === id);
@@ -116,7 +132,10 @@ export function metOf(e: Pick<ItemEvent, "state" | "met" | "at" | "turn">, flow:
 
 /** Where an item stands on its flow (progress.ts); `running` the fact steps a check is under way for. */
 export function itemProgress(item: Pick<WorkItem, "met">, flow: CoachFlow, running?: ReadonlySet<string>): Progress {
-  return progressOf(flow.states, new Set(item.met.map((m) => m.step)), running);
+  const met = new Set(item.met.map((m) => m.step));
+  // A step the flow gained after the item was past its place is not the item's to skip.
+  const exempt = new Set(flow.states.filter((s) => s.since !== undefined && s.background !== true && !s.final && !met.has(s.id) && !stepOwed(item, flow, s)).map((s) => s.id));
+  return progressOf(flow.states, met, running, exempt);
 }
 
 /** The id a finished item stands at: its flow's final state. */

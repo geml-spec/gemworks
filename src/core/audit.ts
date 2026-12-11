@@ -4,7 +4,7 @@
 // furthest met. It is the expert critique's one lens that needs no model (docs/critique.zh.md §3.3): it reports, and
 // never refuses a report — the light flows remind, they do not hold. Pure.
 import type { MetStep } from "./session-log.js";
-import { backgroundOwed, itemProgress, type CoachFlow, type WorkItem } from "./work.js";
+import { backgroundOwed, itemProgress, stepOwed, type CoachFlow, type WorkItem } from "./work.js";
 
 /**
  * How a step falls short: `no-evidence`, `unseen` (the evidence names no run this session saw), `failed` (the run it
@@ -38,8 +38,9 @@ export function processGaps(item: Pick<WorkItem, "met" | "status" | "unreviewed"
     const cell = p.cells.find((c) => c.id === s.id)?.cell;
     const closed = item.status === "done" || p.whose === "done";
     // A background step is met by gemworks itself (every finding back and triaged): nothing to doubt about it. One the
-    // person switched off (the background critique) owes nothing: the sheet says it was not critiqued.
-    const kind = m !== undefined ? (s.background === true ? undefined : metGap(m, s.judge)) : s.background === true ? (closed && item.unreviewed !== true && backgroundOwed(item, flow, s) ? "pending" : undefined) : cell === "skipped" ? "skipped" : closed ? "unfinished" : undefined;
+    // person switched off (the background critique) owes nothing: the sheet says it was not critiqued. Nor does a step
+    // the flow gained after the item was past its place (stepOwed).
+    const kind = m !== undefined ? (s.background === true ? undefined : metGap(m, s.judge)) : s.background === true ? (closed && item.unreviewed !== true && backgroundOwed(item, flow, s) ? "pending" : undefined) : !stepOwed(item, flow, s) ? undefined : cell === "skipped" ? "skipped" : closed ? "unfinished" : undefined;
     if (kind !== undefined) out.push({ step: s.id, kind });
   }
   return out;

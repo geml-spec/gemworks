@@ -6,7 +6,7 @@
 // the step it requires is unmet on this session's work item; only what the
 // plugin can check, and checked at once. A flow changed or added is written
 // back as a geml-statechart/v1 document, the project's own. Pure.
-import type { CoachFlow, CoachState, WorkItem } from "./work.js";
+import { stepOwed, type CoachFlow, type CoachState, type WorkItem } from "./work.js";
 import { keyMatches } from "./dictionary.js";
 import type { Judge } from "./progress.js";
 
@@ -107,7 +107,8 @@ export function newProposals(given: readonly unknown[], flows: readonly CoachFlo
 
 /**
  * The steps gemworks would take out: in a flow's last `window` finished work items, a step skipped (left unmet) in at
- * least `least` of them. One declined before is not proposed again.
+ * least `least` of them. One declined before is not proposed again. An item that was past a step's place before the
+ * flow gained it (stepOwed) did not skip it.
  */
 export function skippedSteps(items: readonly WorkItem[], flows: readonly CoachFlow[], kept: readonly Proposal[], window = 5, least = 4): { flow: string; step: string; skipped: number }[] {
   const out: { flow: string; step: string; skipped: number }[] = [];
@@ -115,7 +116,7 @@ export function skippedSteps(items: readonly WorkItem[], flows: readonly CoachFl
     const done = items.filter((i) => i.flow === f.name && i.status === "done").sort((a, b) => (a.at < b.at ? 1 : -1)).slice(0, window);
     if (done.length < window) continue;
     for (const s of f.states.filter((x) => !x.final)) {
-      const skipped = done.filter((i) => !i.met.some((m) => m.step === s.id)).length;
+      const skipped = done.filter((i) => !i.met.some((m) => m.step === s.id) && stepOwed(i, f, s)).length;
       if (skipped >= least && !kept.some((p) => p.kind === "remove-step" && p.flow === f.name && p.remove === s.id)) out.push({ flow: f.name, step: s.id, skipped });
     }
   }

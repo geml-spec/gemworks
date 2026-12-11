@@ -29,6 +29,16 @@ test("every step met: done, the final step met too; a way back is just fewer ste
   assert.deepEqual([progressOf(feature, new Set(["mockup"])).here, progressOf(feature, new Set(["mockup"])).whose], ["build", "me"]);
 });
 
+test("a step the item does not owe is never skipped: behind a later step met it is ahead, and where the item stands is the same", () => {
+  const p = progressOf(feature, new Set(["build", "verify"]), new Set(), new Set(["mockup"]));
+  assert.deepEqual([p.here, p.whose], ["confirm", "you"]);
+  assert.deepEqual(cells(p), ["mockup:ahead", "build:met", "verify:met", "confirm:here", "done:ahead"]);
+  const all = progressOf(feature, new Set(["build", "verify", "confirm"]), new Set(), new Set(["mockup"]));
+  assert.deepEqual([all.here, all.whose, cells(all)[0]], [null, "done", "mockup:ahead"]);
+  const next = progressOf(feature, new Set(["mockup"]), new Set(), new Set(["build"]));
+  assert.deepEqual([next.here, cells(next).slice(0, 3)], ["verify", ["mockup:met", "build:ahead", "verify:here"]], "nor does the item stand at it: it stands at the step after");
+});
+
 test("a fact step is the model's while nothing checks it, and a wait while a check runs", () => {
   const met = new Set(["mockup", "build"]);
   assert.equal(progressOf(feature, met).whose, "me");

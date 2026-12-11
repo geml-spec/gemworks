@@ -11,7 +11,7 @@ import { literal, SAY_ZH, type Say } from "./board-page.js";
 import type { Judge } from "./progress.js";
 import { processGaps, type GapKind } from "./audit.js";
 import type { CritiqueSize, FindingRecord, MetStep, TriagePick } from "./session-log.js";
-import { backgroundOwed, itemProgress, type CoachFlow, type CoachState, type WorkItem } from "./work.js";
+import { itemProgress, stepOwed, type CoachFlow, type CoachState, type WorkItem } from "./work.js";
 
 /** A commit made in the turns that worked on the item. */
 export interface SignoffCommit { sha: string; subject: string; at: string }
@@ -112,8 +112,10 @@ export function signoffPage(i: SignoffInput): string {
   const gaps = processGaps(item, flow);
   const passed = steps.filter((s) => item.met.some((m) => m.step === s.id)).length;
   // A critique switched off is not a step owed: the sheet says it was not run, and counts the rest.
-  const unmet = (s: CoachState): boolean => s.background === true && !item.met.some((m) => m.step === s.id);
-  const off = (s: CoachState): boolean => unmet(s) && (item.unreviewed === true || !backgroundOwed(item, flow, s));
+  // Nor is a step the flow gained after the item was past its place: its row says so.
+  const unmet = (s: CoachState): boolean => !item.met.some((m) => m.step === s.id);
+  const closedOff = (s: CoachState): boolean => s.background === true && item.unreviewed === true;
+  const off = (s: CoachState): boolean => unmet(s) && (closedOff(s) || !stepOwed(item, flow, s));
   const counted = steps.filter((s) => !off(s)).length;
   const verdict = done
     ? gaps.length === 0 && passed === counted ? t("已完成：{0} 步都过了。", passed) : t("已完成：{0} 步里过了 {1} 步，有 {2} 处差距，见下。", counted, passed, gaps.length)
@@ -150,7 +152,7 @@ export function signoffPage(i: SignoffInput): string {
   for (const s of steps) {
     const m = item.met.find((x) => x.step === s.id);
     const cell = p.cells.find((c) => c.id === s.id)?.cell;
-    const why = m !== undefined ? grounds(m, s.judge, t, i.clock) : off(s) ? (item.unreviewed === true ? t("评论已关闭，未评论") : t("此步加入流程前已通过")) : cell === "skipped" ? t("已跳过") : t("未通过");
+    const why = m !== undefined ? grounds(m, s.judge, t, i.clock) : off(s) ? (closedOff(s) ? t("评论已关闭，未评论") : t("此步加入流程前已通过")) : cell === "skipped" ? t("已跳过") : t("未通过");
     out.push(`| ${literal(s.title)} | ${t(JUDGE_WORDS[s.judge])} | ${why} | ${m !== undefined ? i.clock(m.at) : ""} |`);
   }
   out.push("===", "", `# ${t("产物")} {#made}`, "");
