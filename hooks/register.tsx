@@ -1317,7 +1317,7 @@ async function recordWork($: EngineInterface, event: unknown): Promise<ToolCallR
   // The process audit, told back: an item closed short of what its steps' judges ask for is recorded all the same.
   const short = made.flatMap((e) => {
     const flow = e.t === 'item' && e.status === 'done' ? flows.find((f) => f.name === e.flow) : undefined
-    const gaps = e.t === 'item' && flow !== undefined ? processGaps({ met: e.met ?? [], status: e.status, ...(e.unreviewed === true ? { unreviewed: true as const } : {}), ...(e.answered !== undefined ? { answered: e.answered } : {}) }, flow) : []
+    const gaps = e.t === 'item' && flow !== undefined ? processGaps({ met: e.met ?? [], status: e.status, ...(e.unreviewed === true ? { unreviewed: true as const } : {}), ...(e.answered !== undefined ? { answered: e.answered } : {}), ...(e.accepted !== undefined ? { accepted: e.accepted } : {}) }, flow) : []
     return gaps.length > 0 && e.t === 'item' ? [`#${e.id} closed with gaps (${gaps.map((g) => `${g.step} ${g.kind}`).join(', ')}): its sign-off sheet lists them`] : []
   })
   return { result: `Recorded ${said}.${short.length > 0 ? ` ${short.join('; ')}.` : ''}${errors.length > 0 ? ` Left out: ${errors.join('; ')}.` : ''}` }

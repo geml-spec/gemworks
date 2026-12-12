@@ -10,8 +10,8 @@ import { artifactsOfItem } from "./artifacts.js";
 import { literal, SAY_ZH, type Say } from "./board-page.js";
 import type { Judge } from "./progress.js";
 import { processGaps, type ProcessGap } from "./audit.js";
-import type { CritiqueSize, FindingRecord, MetStep, TriagePick } from "./session-log.js";
-import { checklistsOf, itemProgress, stepOwed, type CoachFlow, type CoachState, type WorkItem } from "./work.js";
+import { ENVIRONMENT_WORDS, type CritiqueSize, type FindingRecord, type MetStep, type TriagePick } from "./session-log.js";
+import { acceptanceOf, checklistsOf, itemProgress, stepOwed, type CoachFlow, type CoachState, type WorkItem } from "./work.js";
 
 /** A commit made in the turns that worked on the item. */
 export interface SignoffCommit { sha: string; subject: string; at: string }
@@ -76,6 +76,9 @@ function grounds(m: MetStep, judge: Judge, t: Say, clock: (iso: string) => strin
 /** How a step falls short, in the person's words (audit.ts). */
 function gapWords(g: ProcessGap, m: MetStep | undefined, t: Say): string {
   switch (g.kind) {
+    case "unproven": return t("验收 {0} 条没有证据（{1}）", (g.items ?? []).length, (g.items ?? []).map(literal).join(t("、")));
+    case "weak": return t("验收 {0} 条只在弱环境里过（{1}）", (g.items ?? []).length, (g.items ?? []).map(literal).join(t("、")));
+    case "unreported": return t("没有报验收条目");
     case "unanswered": return t("清单有 {0} 项没答（{1}）", (g.items ?? []).length, (g.items ?? []).map(literal).join(t("、")));
     case "no-evidence": return t("事实步没有凭据，只有模型的报告");
     case "unseen": return t("凭据中的命令未在本会话运行");
@@ -172,6 +175,20 @@ export function signoffPage(i: SignoffInput): string {
       }
       out.push("===");
     });
+  }
+  // The acceptance lines: the evidence of each, the environment the model says it ran in, and what this session saw.
+  const acceptance = acceptanceOf(item, flow);
+  if (acceptance.rows.length > 0) {
+    const env = (e: string): string => t(ENVIRONMENT_WORDS[e] ?? e);
+    out.push("", `# ${t("验收条目")} {#acceptance}`, "", t("门槛：{0}", env(acceptance.threshold)), "", "=== table {#acceptance-lines}",
+      `| ${t("验收条目")} | ${t("证据")} | ${t("模型说的环境")} | ${t("插件看到的")} | ${t("时间")} |`, "|---|---|---|---|---|");
+    for (const r of acceptance.rows) {
+      if (r.state === "none") { out.push(`| ${literal(r.line)} | ${t("没有证据")} |  |  |  |`); continue; }
+      const where = r.environment === undefined ? "" : r.state === "weak" ? t("{0}（低于门槛）", env(r.environment)) : env(r.environment);
+      const seen = r.seen !== undefined ? t("看到 {0} 退出码 {1}", `\`${r.seen.command.replace(/`/g, "'")}\``, r.seen.exit) : t("没看到命令");
+      out.push(`| ${literal(r.line)} | ${literal(r.evidence)} | ${where} | ${seen} | ${i.clock(r.at)} |`);
+    }
+    out.push("===");
   }
   out.push("", `# ${t("产物")} {#made}`, "");
   const made = [

@@ -8,7 +8,7 @@
 // a `geml-statechart/v1` document; its diagram block's JSON is read here as it
 // stands. Pure: the hosts draw them (the Claude Code board, the GEML board).
 import { progressOf, type Judge, type Progress } from "./progress.js";
-import { mergeAnswered, saidByPerson, type Answered, type ItemStatus, type MetStep, type SeenRun, type SessionEvent, type SessionSummary } from "./session-log.js";
+import { ENVIRONMENTS, mergeAccepted, mergeAnswered, saidByPerson, weaker, type Accepted, type Answered, type Environment, type ItemStatus, type MetStep, type SeenRun, type SessionEvent, type SessionSummary } from "./session-log.js";
 
 /** The light flows, by file name: the bundled `coach/<name>.geml`, or the project's own `.geml/coach/<name>.geml`. */
 export const COACH_FLOWS = ["design", "feature", "bugfix", "optimize", "incident", "review", "research", "refactor", "docs", "analysis"] as const;
@@ -18,7 +18,7 @@ export const COACH_FLOWS = ["design", "feature", "bugfix", "optimize", "incident
  * step the person judges the two words of its buttons (null: 好了 / 没好). `checklist`: the things the step asks to be
  * answered one by one before it is left, each by its own id and title; a work item keeps the answer of each (Answered).
  */
-export interface CoachState { id: string; title: string; need: string; final: boolean; judge: Judge; prevents: string; answers: readonly [string, string] | null; expires?: boolean; background?: boolean; since?: string; checklist?: readonly ChecklistItem[] }
+export interface CoachState { id: string; title: string; need: string; final: boolean; judge: Judge; prevents: string; answers: readonly [string, string] | null; expires?: boolean; background?: boolean; since?: string; checklist?: readonly ChecklistItem[]; environment?: Environment }
 /** One thing a step's checklist asks: its id (what an answer is kept under) and its words. */
 export interface ChecklistItem { id: string; title: string }
 /** A way between states; `back` when it does not go on to the next state in order (a way back, drawn dashed). */
@@ -35,7 +35,7 @@ export interface CoachFlow { name: string; title: string; states: CoachState[]; 
 export type ItemEvent = Extract<SessionEvent, { t: "item" }>;
 
 /** A work item as it stands: the newest event of its id, from whichever session reported it; `met` the steps met, `next` what the model will do next. */
-export interface WorkItem { id: string; flow: string; title: string; state: string; needs: string; goal: string; status: ItemStatus; at: string; session: string; met: MetStep[]; next: string; parent?: string; finding?: string; unreviewed?: true; answered?: Answered[] }
+export interface WorkItem { id: string; flow: string; title: string; state: string; needs: string; goal: string; status: ItemStatus; at: string; session: string; met: MetStep[]; next: string; parent?: string; finding?: string; unreviewed?: true; answered?: Answered[]; accepted?: Accepted[] }
 
 /**
  * Whether the item owes a background step (the critique). A step the flow gained on a day (`since`, YYYY-MM-DD) is owed
@@ -103,7 +103,9 @@ export function readCoachFlow(name: string, text: string, reference?: CoachFlow)
     const since = /^\d{4}-\d{2}-\d{2}$/.test(str(s["since"])) ? str(s["since"]) : s["since"] === undefined ? ref?.since : undefined;
     // A checklist written empty ({}) is the project's own word that the step has none.
     const checklist = s["checklist"] === undefined ? ref?.checklist : listed(s["checklist"]);
-    return [{ id, title: str(s["title"]) || id, need: str(s["description"]), final: s["final"] === true, judge, prevents: str(s["prevents"]) || ref?.prevents || "", answers: pair(s["answers"]) ?? ref?.answers ?? null, ...(expires ? { expires: true } : {}), ...(background ? { background: true } : {}), ...(since !== undefined ? { since } : {}), ...(checklist !== undefined ? { checklist } : {}) }];
+    // The weakest environment an acceptance line may be proved in at this step; one the file misspells is none.
+    const environment = s["environment"] === undefined ? ref?.environment : ENVIRONMENTS.find((e) => e === s["environment"]);
+    return [{ id, title: str(s["title"]) || id, need: str(s["description"]), final: s["final"] === true, judge, prevents: str(s["prevents"]) || ref?.prevents || "", answers: pair(s["answers"]) ?? ref?.answers ?? null, ...(expires ? { expires: true } : {}), ...(background ? { background: true } : {}), ...(since !== undefined ? { since } : {}), ...(checklist !== undefined ? { checklist } : {}), ...(environment !== undefined ? { environment } : {}) }];
   });
   if (states.length === 0) return undefined;
   const at = (id: string): number => states.findIndex((s) => s.id === id);
@@ -163,6 +165,28 @@ export function checklistsOf(item: Pick<WorkItem, "answered">, flow: Pick<CoachF
   }]));
 }
 
+/** The environment an acceptance line is to be proved in when its step names none: the real thing, locally. */
+export const DEFAULT_ENVIRONMENT: Environment = "local";
+/** The checklist item whose answer says how the item is accepted: an item that answered it is expected to report lines. */
+export const ACCEPTANCE_ITEM = "acceptance";
+
+/** The step an item's acceptance lines are proved at: the flow's first step that a fact meets. */
+export const acceptanceStep = (flow: Pick<CoachFlow, "states">): CoachState | undefined => flow.states.find((s) => !s.final && s.judge === "fact" && s.background !== true);
+
+/** An acceptance line as it stands: `none` with no evidence, `weak` proved in an environment below the step's, else `ok`. */
+export interface AcceptanceRow extends Accepted { state: "none" | "weak" | "ok" }
+
+/**
+ * The item's acceptance: the step it is proved at, the weakest environment that step takes, each line with how it
+ * stands, and whether lines are expected of it (it answered how it is accepted).
+ */
+export function acceptanceOf(item: Pick<WorkItem, "accepted" | "answered">, flow: Pick<CoachFlow, "states">): { step: CoachState | undefined; threshold: Environment; rows: AcceptanceRow[]; expected: boolean } {
+  const step = acceptanceStep(flow);
+  const threshold = step?.environment ?? DEFAULT_ENVIRONMENT;
+  const rows = (item.accepted ?? []).map((a): AcceptanceRow => ({ ...a, state: a.evidence === "" ? "none" : a.environment === undefined || weaker(a.environment, threshold) ? "weak" : "ok" }));
+  return { step, threshold, rows, expected: (item.answered ?? []).some((a) => a.item === ACCEPTANCE_ITEM) };
+}
+
 /** The things a step's checklist asks that the item has not answered. */
 export function unanswered(item: Pick<WorkItem, "answered">, step: CoachState): ChecklistItem[] {
   return (step.checklist ?? []).filter((c) => !(item.answered ?? []).some((x) => x.step === step.id && x.item === c.id));
@@ -184,13 +208,15 @@ export function workItemsOf(sessions: readonly SessionSummary[], flows: readonly
         if (was.unreviewed === undefined && e.unreviewed === true) by.set(e.id, { ...(by.get(e.id) as WorkItem), unreviewed: true });
         // And what it answered of the steps' checklists, where the newest event answers none of it anew.
         if (e.answered !== undefined) by.set(e.id, { ...(by.get(e.id) as WorkItem), answered: mergeAnswered(e.answered, (by.get(e.id) as WorkItem).answered) });
+        // And its acceptance lines, the same way.
+        if (e.accepted !== undefined) by.set(e.id, { ...(by.get(e.id) as WorkItem), accepted: mergeAccepted(e.accepted, (by.get(e.id) as WorkItem).accepted) });
         continue;
       }
       const met = metOf(e, flows.find((f) => f.name === e.flow));
       // Made from a finding: an older event of the id says so when the newest does not (the work tool's report).
       const parent = e.parent ?? was?.parent, finding = e.finding ?? was?.finding, unreviewed = e.unreviewed === true || was?.unreviewed === true;
-      const answered = mergeAnswered(was?.answered, e.answered);
-      by.set(e.id, { id: e.id, flow: e.flow, title: e.title, state: e.state, needs: e.needs, goal: e.goal, status: e.status, at: e.at, session: s.id, met, next: e.next ?? "", ...(parent !== undefined ? { parent } : {}), ...(finding !== undefined ? { finding } : {}), ...(unreviewed ? { unreviewed: true as const } : {}), ...(answered.length > 0 ? { answered } : {}) });
+      const answered = mergeAnswered(was?.answered, e.answered), accepted = mergeAccepted(was?.accepted, e.accepted);
+      by.set(e.id, { id: e.id, flow: e.flow, title: e.title, state: e.state, needs: e.needs, goal: e.goal, status: e.status, at: e.at, session: s.id, met, next: e.next ?? "", ...(parent !== undefined ? { parent } : {}), ...(finding !== undefined ? { finding } : {}), ...(unreviewed ? { unreviewed: true as const } : {}), ...(answered.length > 0 ? { answered } : {}), ...(accepted.length > 0 ? { accepted } : {}) });
     }
   }
   return [...by.values()].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
@@ -228,6 +254,20 @@ export const WORK_TOOL = {
                 additionalProperties: false,
               },
             },
+            accepted: {
+              type: "array",
+              description: "The item's acceptance lines, one entry each: what has to hold for the work to be accepted, as settled with the person. Report a line as soon as it is known, with empty evidence until it is checked; a line reported again (the same words) takes the new evidence and environment.",
+              items: {
+                type: "object",
+                properties: {
+                  line: { type: "string", description: "The acceptance line, one short sentence in the person's language; the same words each time it is reported." },
+                  evidence: { type: "string", description: "What proves this line: the check as it ran — the command in backticks and its result — or what was looked at. Empty while it is not checked." },
+                  environment: { type: "string", enum: ["unit", "stub", "local", "production"], description: "Where the check really ran, the weakest that applies: unit (unit tests), stub (against stubs, mocks or fixtures, or read from code without running it), local (the real thing run locally), production (the live system). Needed with evidence." },
+                },
+                required: ["line"],
+                additionalProperties: false,
+              },
+            },
             evidence: { type: "string", description: "What proves a step marked (fact) that met newly names: the check as it ran — the command in backticks and its result (`npm test` exit 0), the CI run, the numbers measured. It goes on the item's sign-off sheet beside the run gemworks saw." },
             next: { type: "string", description: "What you will do next for it: one short sentence in the person's language, as it would follow 「下一步：」 on the board." },
             needs: { type: "string", description: "What it still needs to leave the step it stands at: one short phrase, in the person's language." },
@@ -252,7 +292,7 @@ export function workPrompt(flows: readonly CoachFlow[]): string {
   // A step with a checklist lists it after its judge: the ids an answer is recorded under.
   const asks = (s: CoachState): string => (s.checklist !== undefined ? ` [${s.checklist.map((c) => `${c.id} ${c.title}`).join(", ")}]` : "");
   const listed = flows.map((f) => `${f.name} ${f.title}: ${f.states.filter((s) => !s.final).map((s) => `${s.id} ${s.title} (${s.judge})${asks(s)}`).join(" → ")}`).join("; ");
-  return `Gemworks: before a turn ends, report the work items it was about with the gemworks \`work\` tool: the flow each belongs to, every step whose leave requirement is met now (\`met\`), what it still needs, what you will do next, what it should be at the end; update one on the way by its id. A step marked (you) is the person's to judge: name it in \`met\` only with their own words in \`said\`, else leave it for their press. A step marked (fact) is met with what proves it in \`evidence\`: the command as it ran and its result. A step that lists a checklist in [brackets] asks each of those things to be answered before it is left: ask the person about them one at a time, and record each answer in \`answered\` when it is given, with their words in \`said\`. The flows: ${listed}.`;
+  return `Gemworks: before a turn ends, report the work items it was about with the gemworks \`work\` tool: the flow each belongs to, every step whose leave requirement is met now (\`met\`), what it still needs, what you will do next, what it should be at the end; update one on the way by its id. A step marked (you) is the person's to judge: name it in \`met\` only with their own words in \`said\`, else leave it for their press. A step marked (fact) is met with what proves it in \`evidence\`: the command as it ran and its result. A step that lists a checklist in [brackets] asks each of those things to be answered before it is left: ask the person about them one at a time, and record each answer in \`answered\` when it is given, with their words in \`said\`. What has to hold for an item to be accepted is reported line by line in \`accepted\`, each line with its own evidence and the environment the check really ran in (unit, stub, local, production): say the weaker one when in doubt. The flows: ${listed}.`;
 }
 
 /** The line beside a prompt: the work items on the way, by id, so the model updates them rather than reporting them anew. */
@@ -267,7 +307,15 @@ export function workContext(items: readonly WorkItem[], flows: readonly CoachFlo
     const step = flow?.states.find((s) => s.id === here);
     const open = step !== undefined ? unanswered(i, step) : [];
     const asks = open.length > 0 ? `, checklist unanswered: ${open.map((c) => `${c.id} ${c.title}`).join(", ")}` : "";
-    return `${met}at ${here} ${step?.title ?? ""}`.trimEnd() + asks;
+    // At the step its acceptance is proved at: the lines with no evidence yet, and the ones proved below the step's environment.
+    const acc = flow !== undefined ? acceptanceOf(i, flow) : undefined;
+    const lines = (state: "none" | "weak"): string[] => (acc !== undefined && acc.step?.id === here ? acc.rows.filter((r) => r.state === state).map((r) => r.line) : []);
+    const owed = [
+      ...(lines("none").length > 0 ? [`${lines("none").length} without evidence (${lines("none").join("; ")})`] : []),
+      ...(lines("weak").length > 0 ? [`${lines("weak").length} below ${acc?.threshold} (${lines("weak").join("; ")})`] : []),
+      ...(acc !== undefined && acc.step?.id === here && acc.rows.length === 0 && acc.expected ? ["no lines reported"] : []),
+    ];
+    return `${met}at ${here} ${step?.title ?? ""}`.trimEnd() + asks + (owed.length > 0 ? `, acceptance: ${owed.join(", ")}` : "");
   };
   return [`[gemworks] work items on the way: ${open.map((i) => `#${i.id} «${i.title}» (${i.flow}: ${where(i)}${i.needs !== "" ? `, needs ${i.needs}` : ""})`).join("; ")}`];
 }
@@ -350,13 +398,27 @@ export function workEvents(args: Record<string, unknown>, flows: readonly CoachF
     }
     if (wrong !== "") { errors.push(wrong); return; }
     const answered = mergeAnswered(was?.answered, now);
+    // The acceptance lines reported now: evidence needs the environment it ran in, one of the four.
+    const lines: Accepted[] = [];
+    for (const a of Array.isArray(x["accepted"]) ? x["accepted"] : []) {
+      if (!isObject(a)) continue;
+      const line = str(a["line"]).trim().replace(/\s+/g, " ");
+      if (line === "") continue;
+      const proof = str(a["evidence"]).trim();
+      const environment = ENVIRONMENTS.find((e) => e === a["environment"]);
+      if (proof !== "" && environment === undefined) { wrong = `item ${n + 1}: the evidence of "${line}" needs its environment: ${ENVIRONMENTS.join(", ")}`; break; }
+      const ran = proof !== "" ? seenIn(proof, runs) : undefined;
+      lines.push({ line, evidence: proof, at, turn, ...(proof !== "" && environment !== undefined ? { environment } : {}), ...(ran !== undefined ? { seen: ran } : {}) });
+    }
+    if (wrong !== "") { errors.push(wrong); return; }
+    const accepted = mergeAccepted(was?.accepted, lines);
     const p = itemProgress({ met }, flow);
     const status = p.whose === "done" ? "done" : x["status"] === "done" || x["status"] === "dropped" ? x["status"] : was?.status === "held" ? "held" : "open";
     const next = typeof x["next"] === "string" ? x["next"].trim() : was?.next ?? "";
     events.push({
       t: "item", turn, at, id: was?.id ?? newId(n), flow: flow.name, title, state: p.here ?? finalOf(flow),
       needs: typeof x["needs"] === "string" ? x["needs"].trim() : was?.needs ?? "", goal: typeof x["goal"] === "string" ? x["goal"].trim() : was?.goal ?? "", status,
-      met, ...(next !== "" ? { next } : {}), ...(was?.unreviewed === true && was.flow === flow.name ? { unreviewed: true } : {}), ...(answered.length > 0 ? { answered } : {}),
+      met, ...(next !== "" ? { next } : {}), ...(was?.unreviewed === true && was.flow === flow.name ? { unreviewed: true } : {}), ...(answered.length > 0 ? { answered } : {}), ...(accepted.length > 0 ? { accepted } : {}),
     });
   });
   return { events, errors };

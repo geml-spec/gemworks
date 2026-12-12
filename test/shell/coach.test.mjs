@@ -200,7 +200,7 @@ test("the flow tab counts the items closed short of what their steps' judges ask
 test("the flow tab's manual: each flow with items on the way, the focused first; its steps with who judges and what each prevents, the focused item's step marked, the ways back", () => {
   const items = [item({}), item({ id: "b2", title: "工具页对齐", at: "2026-10-23T09:00:00Z" }), item({ id: "c3", flow: "design", title: "流程改成教练", met: [m("discuss")], at: "2026-10-23T11:00:00Z" })];
   const rows = manualRows(items, flows, [], t, { focus: { flow: "bugfix", id: "b2" }, expanded: null });
-  assert.deepEqual([rows[0].kind, rows[0].lead, rows[0].items.map((x) => [x.judge, x.word, x.means])], ["judges", "判定：", [["fact", "事实", "插件可查验"], ["you", "你", "需你确认"], ["model", "模型", "模型判断"]]]);
+  assert.deepEqual([rows[0].kind, rows[0].lead, rows[0].items.map((x) => [x.judge, x.word, x.means])], ["judges", "判定：", [["fact", "事实", "要有凭据"], ["you", "你", "需你确认"], ["model", "模型", "模型判断"]]]);
   // How the flows run, said once: nobody picks them, and only a rule holds anything up.
   assert.equal(rows[1].text, "这些流程自动套用，不用你选：每轮结束，模型把手上的事归到一条，报它过了哪几步。只提醒、不拦；改成规定的做法（🔒）才拦。");
   assert.equal(rows[2].text, "来自「工具页对齐」· 停在「你确认」");

@@ -34,9 +34,10 @@ export type SessionEvent =
    * the item as it stands. `parent` and `finding`: an item made from a finding of another's critique, the person taking
    * it (core/critique.ts triageEvents) — the item and the finding's id in its critique. `unreviewed`: its critique came
    * due while the background critique was switched off, so it was not critiqued. `answered`: the items of its steps'
-   * checklists answered so far (Answered); an event that names none leaves the earlier ones standing.
+   * checklists answered so far (Answered); an event that names none leaves the earlier ones standing. `accepted`: its
+   * acceptance lines with the evidence of each (Accepted), kept the same way.
    */
-  | { t: "item"; turn: number; at: string; id: string; flow: string; title: string; state: string; needs: string; goal: string; status: ItemStatus; met?: MetStep[]; next?: string; parent?: string; finding?: string; unreviewed?: boolean; answered?: Answered[] }
+  | { t: "item"; turn: number; at: string; id: string; flow: string; title: string; state: string; needs: string; goal: string; status: ItemStatus; met?: MetStep[]; next?: string; parent?: string; finding?: string; unreviewed?: boolean; answered?: Answered[]; accepted?: Accepted[] }
   /**
    * A question the turn ends with, as the model registered it (the ask tool) on a host with no status band: what the
    * GEML board lists under 等你 until the session's next prompt, which answers it or leaves it for the model to ask again.
@@ -115,6 +116,38 @@ const isAnswered = (v: unknown): v is Answered => {
     && (a["said"] === undefined || typeof a["said"] === "string") && (a["heard"] === undefined || typeof a["heard"] === "boolean");
 };
 
+/** Where a check ran, from the weakest to the strongest: unit tests, against stubs, the real thing locally, production. */
+export const ENVIRONMENTS = ["unit", "stub", "local", "production"] as const;
+export type Environment = (typeof ENVIRONMENTS)[number];
+/** The four in the person's words, as keys of the text table. */
+export const ENVIRONMENT_WORDS: Readonly<Record<string, string>> = { unit: "单元测试", stub: "桩", local: "本地真实", production: "线上" };
+/** Whether `a` is weaker than `b`. */
+export const weaker = (a: Environment, b: Environment): boolean => ENVIRONMENTS.indexOf(a) < ENVIRONMENTS.indexOf(b);
+
+/**
+ * One acceptance line of a work item and what proves it: the line in the model's words (what it is kept under), the
+ * evidence as the model gave it ("" while there is none), the environment the model says the check ran in (never
+ * checked: gemworks cannot tell a stub from the real thing), and the run this session saw that the evidence names.
+ */
+export interface Accepted { line: string; evidence: string; at: string; turn: number; environment?: Environment; seen?: SeenRun }
+
+const isAccepted = (v: unknown): v is Accepted => {
+  if (typeof v !== "object" || v === null) return false;
+  const a = v as Record<string, unknown>;
+  return ["line", "evidence", "at"].every((k) => typeof a[k] === "string") && typeof a["turn"] === "number"
+    && (a["environment"] === undefined || ENVIRONMENTS.some((e) => e === a["environment"])) && (a["seen"] === undefined || isSeenRun(a["seen"]));
+};
+
+/** Two lists of acceptance lines as one, in the order first reported: the newest report of each line. */
+export function mergeAccepted(a: readonly Accepted[] | undefined, b: readonly Accepted[] | undefined): Accepted[] {
+  const by = new Map<string, Accepted>();
+  for (const x of [...(a ?? []), ...(b ?? [])]) {
+    const was = by.get(x.line);
+    if (was === undefined || was.at <= x.at) by.set(x.line, x);
+  }
+  return [...by.values()];
+}
+
 /**
  * Two lists of answers as one: the newest answer of each item of each step. An event that names none (a press, a hold,
  * one an earlier version wrote) takes nothing back: what was answered before it still holds.
@@ -186,7 +219,8 @@ function isEvent(v: unknown): v is SessionEvent {
       && (e["met"] === undefined || (Array.isArray(e["met"]) && e["met"].every(isMetStep))) && (e["next"] === undefined || typeof e["next"] === "string")
       && (e["parent"] === undefined || typeof e["parent"] === "string") && (e["finding"] === undefined || typeof e["finding"] === "string")
       && (e["unreviewed"] === undefined || typeof e["unreviewed"] === "boolean")
-      && (e["answered"] === undefined || (Array.isArray(e["answered"]) && e["answered"].every(isAnswered)));
+      && (e["answered"] === undefined || (Array.isArray(e["answered"]) && e["answered"].every(isAnswered)))
+      && (e["accepted"] === undefined || (Array.isArray(e["accepted"]) && e["accepted"].every(isAccepted)));
     case "findings": return typeof e["turn"] === "number" && typeof e["item"] === "string" && Array.isArray(e["findings"]) && e["findings"].every(isFinding)
       && (e["size"] === undefined || e["size"] === "small" || e["size"] === "medium" || e["size"] === "large");
     case "triage": return typeof e["turn"] === "number" && typeof e["item"] === "string" && typeof e["critique"] === "string" && Array.isArray(e["picks"]) && e["picks"].every(isPick);
@@ -334,8 +368,9 @@ export function summarize(events: readonly SessionEvent[]): SessionSummary | und
       case "commit": if (!s.commits.some((c) => c.sha === e.sha)) s.commits.push({ sha: e.sha, subject: e.subject, at: e.at, ...(e.branch !== undefined ? { branch: e.branch } : {}) }); break;
       case "ask": s.asks = [...(s.asks ?? []).filter((q) => q.question !== e.question), e]; break;
       case "item": {
-        const answered = mergeAnswered((s.items ?? []).find((x) => x.id === e.id)?.answered, e.answered);
-        s.items = [...(s.items ?? []).filter((x) => x.id !== e.id), answered.length > 0 ? { ...e, answered } : e];
+        const before = (s.items ?? []).find((x) => x.id === e.id);
+        const answered = mergeAnswered(before?.answered, e.answered), accepted = mergeAccepted(before?.accepted, e.accepted);
+        s.items = [...(s.items ?? []).filter((x) => x.id !== e.id), { ...e, ...(answered.length > 0 ? { answered } : {}), ...(accepted.length > 0 ? { accepted } : {}) }];
         // The turn that moved it: the steps met in that turn, its latest event of the turn standing for it.
         const tn = turn(e.turn, e.at);
         const move: TurnMove = { id: e.id, title: e.title, flow: e.flow, state: e.state, met: (e.met ?? []).filter((m) => m.turn === e.turn), status: e.status, at: e.at };

@@ -37,7 +37,7 @@ plugin hands you its lines beside each prompt; on any other host `status` is
 where you read them, so call it every turn:
 
 - `status` lists the work items on the way by id and the practices of the step your item stands at: follow them.
-- Before a turn ends, report the work items it was about with `work` (update one on the way by its id). A step the person judges is met only with their own words in `said`. A step that lists a checklist is asked one thing at a time; record each answer in `answered`.
+- Before a turn ends, report the work items it was about with `work` (update one on the way by its id). A step the person judges is met only with their own words in `said`. A step that lists a checklist is asked one thing at a time; record each answer in `answered`. What has to hold for the item to be accepted goes line by line in `accepted`, each with its own evidence and the environment the check really ran in (`unit`, `stub`, `local`, `production`): the weaker one when in doubt.
 - When a turn paid a price, or the person said how they want something done, record it with `practice` on the step it belongs to. When the same thing keeps being done at the same place, `propose` a step or a new kind of work; the person answers in the conversation, and you carry out their answer with `answer`, their words in `said`.
 - When the turn ends asking the person to decide, ask it in your reply and register it with `ask`. Record with `artifact` a link or a generated file the work made that is not a file you wrote.
 - Before handing a work item to a new session, take its brief with `brief` and pass it on whole rather than writing one yourself.

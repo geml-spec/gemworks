@@ -619,7 +619,7 @@ script ─→ assets ─→ cut ─→ render ─→ review ─→ publish ─�
 | 文档 `docs` | 定类型 → 写 → 照着做一遍 → 你确认（人） |
 | 数据分析 `analysis` | 问清口径（人）→ 看数据 → 写查询 → 对数 → 你确认（人） |
 
-没标的步由模型判。起步流程也是 `geml-statechart` 文档，每个状态多几个属性：`judge`（`fact`、`you` 或 `model`）、`prevents`（这一步防什么坑）、`answers`（人判的步上两个按钮的字），`expires`（工作一变就要重新满足），`checklist`（这一步要逐项留下答案的清单，没答全只提醒、不拦）。项目可以改：`.geml/coach/<名字>.geml` 是项目自己的版本，仓库的 `.gemworks/flows/<名字>.geml` 是团队的，都没有时用内置的；项目还可以加自己的流程。
+没标的步由模型判。起步流程也是 `geml-statechart` 文档，每个状态多几个属性：`judge`（`fact`、`you` 或 `model`）、`prevents`（这一步防什么坑）、`answers`（人判的步上两个按钮的字），`expires`（工作一变就要重新满足），`checklist`（这一步要逐项留下答案的清单，没答全只提醒、不拦），`environment`（事实步上验收条目至少要在哪种环境里验过：`unit`、`stub`、`local`、`production`，不写是 `local`；低于它只在签收单上标出、不拦）。项目可以改：`.geml/coach/<名字>.geml` 是项目自己的版本，仓库的 `.gemworks/flows/<名字>.geml` 是团队的，都没有时用内置的；项目还可以加自己的流程。
 
 **工作循环。**
 

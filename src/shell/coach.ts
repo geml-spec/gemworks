@@ -9,7 +9,7 @@
 // document; its diagram block's JSON is read here as it stands (the bridge's
 // loader checks it). The work-item model itself is core/work.ts. Pure.
 import type { Cell, Judge, Progress } from "../core/progress.js";
-import type { MetStep, SessionSummary, SessionTurn, TurnMove } from "../core/session-log.js";
+import { ENVIRONMENT_WORDS, type MetStep, type SessionSummary, type SessionTurn, type TurnMove } from "../core/session-log.js";
 import { processGaps } from "../core/audit.js";
 import { recommended, type CritiqueSize, type Finding, type PendingTriage, type Verdict } from "../core/critique.js";
 import { isNew, type Practice } from "../core/practices.js";
@@ -23,7 +23,7 @@ import { cellWidth } from "./band.js";
 import { madePress } from "./made.js";
 import type { MadeAllEntry } from "./protocol.js";
 import type { Proposal, Rule } from "./growth.js";
-import { COACH_FLOWS, readCoachFlow, metOf, itemProgress, checklistsOf, unanswered, workItemsOf, WORK_TOOL, WORK_REMINDER, workPrompt, workContext, workEvents, pressEvent, holdEvent, closeEvent, turnItem, type CoachState, type CoachEdge, type CoachFlow, type ItemEvent, type WorkItem, type CoachFocus } from "../core/work.js";
+import { COACH_FLOWS, readCoachFlow, metOf, itemProgress, acceptanceOf, checklistsOf, unanswered, workItemsOf, WORK_TOOL, WORK_REMINDER, workPrompt, workContext, workEvents, pressEvent, holdEvent, closeEvent, turnItem, type CoachState, type CoachEdge, type CoachFlow, type ItemEvent, type WorkItem, type CoachFocus } from "../core/work.js";
 export { COACH_FLOWS, readCoachFlow, metOf, itemProgress, workItemsOf, WORK_TOOL, WORK_REMINDER, workPrompt, workContext, workEvents, pressEvent, holdEvent, closeEvent, turnItem };
 export type { CoachState, CoachEdge, CoachFlow, ItemEvent, WorkItem, CoachFocus };
 
@@ -254,6 +254,13 @@ function itemRows({ i, flow, p, group }: Placed, flows: readonly CoachFlow[], as
       // The step it stands at asks things one by one: which are still unanswered comes before any other word on it.
       const open = here !== undefined && i.status !== "done" ? unanswered(i, here) : [];
       if (open.length > 0 && here !== undefined) detail = t("还需：{0}还有 {1} 项没答（{2}）", here.title, open.length, open.map((c) => c.title).join(t("、")));
+      // At the step its acceptance is proved at: how many lines have no evidence, or only a weak environment's.
+      const acc = flow !== undefined ? acceptanceOf(i, flow) : undefined;
+      if (open.length === 0 && acc !== undefined && here !== undefined && acc.step?.id === here.id && i.status !== "done") {
+        const none = acc.rows.filter((r) => r.state === "none").length, weak = acc.rows.filter((r) => r.state === "weak").length;
+        const parts = [...(none > 0 ? [t("{0} 条没证据", none)] : []), ...(weak > 0 ? [t("{0} 条只在弱环境过", weak)] : [])];
+        if (parts.length > 0) detail = t("还需：验收 {0} 条里 {1}", acc.rows.length, parts.join(t("，")));
+      }
       const triage = (o.triage ?? []).find((x) => x.item.id === i.id);
       // Closed with findings waiting: what it needed is behind it; the line under it says what waits.
       if (triage !== undefined && i.status === "done") detail = "";
@@ -298,6 +305,14 @@ function itemRows({ i, flow, p, group }: Placed, flows: readonly CoachFlow[], as
         for (const l of flow !== undefined ? checklistsOf(i, flow) : []) {
           rows.push({ kind: "text", text: l.step.title, tone: "dim" });
           for (const r of l.rows) rows.push({ kind: "text", text: `${r.title}  ${r.answered !== undefined ? oneLine(r.answered.answer, ANSWER_SHOWN) : t("未答")}`, tone: "dim" });
+        }
+        // Then its acceptance lines: each with the environment it was proved in, marked when that is below the step's.
+        if (acc !== undefined && acc.rows.length > 0) {
+          rows.push({ kind: "text", text: t("验收条目"), tone: "dim" });
+          for (const r of acc.rows) {
+            const where = r.state === "none" ? t("没有证据") : `${t(ENVIRONMENT_WORDS[r.environment ?? ""] ?? "")}${r.state === "weak" ? t(" · 弱") : ""}`;
+            rows.push({ kind: "text", text: `${r.state === "none" ? "○" : "✓"} ${oneLine(r.line, ANSWER_SHOWN)}  ${where}`, tone: "dim" });
+          }
         }
         const history = itemHistory(i.id, o.sessions ?? [], flows, t);
         const shownNow = history.slice(-HISTORY_SHOWN);
@@ -538,7 +553,7 @@ export function manualRows(items: readonly WorkItem[], flows: readonly CoachFlow
   const shown = [...busy, ...flows.filter((f) => latest(f) === "" && expanded.includes(f.name))];
   const judgeWords: Record<Judge, string> = { fact: t("事实"), you: t("你"), model: t("模型") };
   const rows: BoardRow[] = [
-    { kind: "judges", lead: t("判定："), items: [{ judge: "fact", word: judgeWords.fact, means: t("插件可查验") }, { judge: "you", word: judgeWords.you, means: t("需你确认") }, { judge: "model", word: judgeWords.model, means: t("模型判断") }] },
+    { kind: "judges", lead: t("判定："), items: [{ judge: "fact", word: judgeWords.fact, means: t("要有凭据") }, { judge: "you", word: judgeWords.you, means: t("需你确认") }, { judge: "model", word: judgeWords.model, means: t("模型判断") }] },
     // How the flows run, said once for the page: no one picks them, and they hold nothing up but a rule.
     { kind: "text", text: t("这些流程自动套用，不用你选：每轮结束，模型把手上的事归到一条，报它过了哪几步。只提醒、不拦；改成规定的做法（🔒）才拦。"), tone: "dim" },
     ...ledgerCardRows(o.ledger?.cards ?? [], flows, t),
