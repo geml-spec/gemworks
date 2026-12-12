@@ -24,6 +24,7 @@ import { cellWidth } from "./band.js";
 import { madePress } from "./made.js";
 import type { MadeAllEntry } from "./protocol.js";
 import type { Proposal, Rule } from "./growth.js";
+import { waysBack } from "../core/work.js";
 import { COACH_FLOWS, readCoachFlow, metOf, itemProgress, acceptanceOf, checklistsOf, unanswered, workItemsOf, WORK_TOOL, WORK_REMINDER, workPrompt, workContext, workEvents, pressEvent, holdEvent, closeEvent, turnItem, type CoachState, type CoachEdge, type CoachFlow, type ItemEvent, type WorkItem, type CoachFocus } from "../core/work.js";
 export { COACH_FLOWS, readCoachFlow, metOf, itemProgress, workItemsOf, WORK_TOOL, WORK_REMINDER, workPrompt, workContext, workEvents, pressEvent, holdEvent, closeEvent, turnItem };
 export type { CoachState, CoachEdge, CoachFlow, ItemEvent, WorkItem, CoachFocus };
@@ -269,10 +270,7 @@ function itemRows({ i, flow, p, group }: Placed, flows: readonly CoachFlow[], as
         actions.push({ key: `work-unhold-${i.id}`, label: t("取消暂缓"), action: { op: "work-hold", id: i.id, held: false } });
       } else if (group === "you" && here !== undefined && i.status !== "done") {
         const [yes, no] = here.answers ?? [t("好了"), t("没好")];
-        actions.push(
-          { key: `work-yes-${i.id}`, label: yes, primary: true, action: { op: "work-meet", id: i.id, step: here.id, yes: true, label: yes } },
-          { key: `work-no-${i.id}`, label: no, action: { op: "work-meet", id: i.id, step: here.id, yes: false, label: no } },
-        );
+        actions.push({ key: `work-yes-${i.id}`, label: yes, primary: true, action: { op: "work-meet", id: i.id, step: here.id, yes: true, label: yes } }, ...noButtons(`work-no-${i.id}`, i.id, flow, here.id, no));
       } else if (group === "me") {
         // Another session's item, that session silent for a day: it will not move by itself, which the row says.
         const quiet = elsewhere && o.now !== undefined && (o.sessions ?? []).some((s) => s.id === i.session && Date.parse(o.now as string) - Date.parse(s.last) > QUIET_MS);
@@ -364,6 +362,16 @@ export function turnWords(turn: SessionTurn, flows: readonly CoachFlow[], learne
 
 /** A turn's decision in words, saying whose it is: the person's own, or one only the model recorded. */
 const decidedWords = (turn: SessionTurn, d: string, t: T): string => t(turn.byPerson?.includes(d) === true ? "你定：{0}" : "模型记：{0}", d);
+
+/**
+ * The buttons that say a step is not met: one, taking the item back the step's way; or one for each way back where the
+ * step has several, named as the flow names that way, so the person says how far back it goes.
+ */
+function noButtons(key: string, id: string, flow: CoachFlow | undefined, step: string, no: string): Pressable[] {
+  const ways = flow !== undefined ? waysBack(flow, step) : [];
+  if (ways.length === 0) return [{ key, label: no, action: { op: "work-meet", id, step, yes: false, label: no } }];
+  return ways.map((e) => ({ key: `${key}-${e.to}`, label: e.label, action: { op: "work-meet", id, step, yes: false, label: e.label, to: e.to } }));
+}
 
 /** How much of another session's question a row shows. */
 const ASK_SHOWN = 80;
@@ -748,7 +756,7 @@ export function coachBand(items: readonly WorkItem[], flows: readonly CoachFlow[
     const [yes, no] = here.answers ?? [t("好了"), t("没好")];
     return {
       verb: `${t("待你处理")} · ${tag}`, title: i.title, note: i.needs !== "" ? i.needs : here.need, detail,
-      actions: [{ key: "band-yes", label: yes, primary: true, action: { op: "work-meet", id: i.id, step: here.id, yes: true, label: yes } }, { key: "band-no", label: no, action: { op: "work-meet", id: i.id, step: here.id, yes: false, label: no } }, hold],
+      actions: [{ key: "band-yes", label: yes, primary: true, action: { op: "work-meet", id: i.id, step: here.id, yes: true, label: yes } }, ...noButtons("band-no", i.id, flow, here.id, no), hold],
       more: moreOf([i.id]),
     };
   }

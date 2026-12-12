@@ -208,7 +208,7 @@ export async function act($: EngineInterface, action: BoardAction, surface?: str
       if (item === undefined || (flow === undefined && action.op === 'work-meet')) return
       const at = await nowIso($)
       await appendOwn($, (so) => [
-        action.op === 'work-meet' && flow !== undefined ? pressEvent(item, flow, action.step, action.yes, at, currentTurn(so), action.label)
+        action.op === 'work-meet' && flow !== undefined ? pressEvent(item, flow, action.step, action.yes, at, currentTurn(so), action.label, action.to)
           : action.op === 'work-take' ? closeEvent(item, 'open', at, currentTurn(so))
           : action.op === 'work-close' ? closeEvent(item, action.status, at, currentTurn(so))
           : holdEvent(item, action.op === 'work-hold' ? action.held : false, at, currentTurn(so)),

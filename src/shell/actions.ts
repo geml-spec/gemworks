@@ -99,7 +99,7 @@ export type BoardAction =
   /** `decisions`: what the press decides, recorded in the session record as the person's own (an answer to a registered question). */
   | { op: "say"; text: string; confirm?: Confirm; dismiss?: string; toast?: string; decisions?: string[] }
   /** A step of a work item the person judges, pressed (coach.ts pressEvent): `yes` meets it, no takes the item back; `label` the press's words, said when the item is this session's. */
-  | { op: "work-meet"; id: string; step: string; yes: boolean; label: string }
+  | { op: "work-meet"; id: string; step: string; yes: boolean; label: string; to?: string }
   /**
    * The person's word on findings of a work item's critique (`critique` the findings event's time): each taken, declined
    * or left for later (core/critique.ts triageEvents); 全按推荐 names every finding left, each with its recommended word.
