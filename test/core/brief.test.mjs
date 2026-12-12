@@ -21,6 +21,8 @@ const HOME = mkdtempSync(join(tmpdir(), "gemworks-brief-home-"));
 process.env.HOME = HOME;
 process.env.USERPROFILE = HOME;
 delete process.env.GEMWORKS_STATECHART;
+// The brief speaks the machine's language: these cases read the Chinese one, whatever machine runs them.
+process.env.GEMWORKS_LANG = "zh";
 
 const FEATURE = readCoachFlow("feature", readFileSync(new URL("../../flows/starter/feature.geml", import.meta.url), "utf8"));
 const AT = "2026-12-12T08:00:00.000Z";
