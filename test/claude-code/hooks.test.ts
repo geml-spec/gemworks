@@ -147,7 +147,7 @@ function world(on: On) {
     launched: [] as string[][],
     /** How many times the registry was asked (the default browser, on Windows). */
     regAsked: 0,
-    /** Whether an open of the held bridge (resident.tsx) is answered; refused unless a test holds one. */
+    /** Whether an open of the held bridge (askHeld in register.tsx) is answered; refused unless a test holds one. */
     held: false,
     /** The held bridge's opens asked (refused ones too), by argument vector, and its closes. */
     heldOpens: [] as string[][],
@@ -338,7 +338,7 @@ function world(on: On) {
     }
     return { deny: `unexpected ${e.argv.join(' ')}` }
   })
-  // The held bridge (hooks/resident.tsx): an open answered only when the test holds one, nothing started; a send
+  // The held bridge (askHeld in hooks/register.tsx): an open answered only when the test holds one, nothing started; a send
   // answered at once, its answer line (with the request's seq) the next read, or the child's exit when it ends.
   // Named one by one (the test host's world hears no glob): this file needs an engine with held children, 2.1.341
   // has them; the module itself runs on one without, each request starting its own process there.
