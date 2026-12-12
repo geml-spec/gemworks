@@ -438,13 +438,25 @@ export function seenIn(evidence: string, runs: readonly SeenRun[]): SeenRun | un
 }
 
 /**
+ * The ways back a step offers the person to choose between: its edges to an earlier step, each named and each to a step
+ * of its own. Fewer than two, or one with no name to put on a button, is no choice: none are offered.
+ */
+export function waysBack(flow: Pick<CoachFlow, "states" | "edges">, step: string): CoachEdge[] {
+  const order = flow.states.map((s) => s.id);
+  const at = order.indexOf(step);
+  const ways = flow.edges.filter((e, k, all) => e.from === step && e.back && order.indexOf(e.to) >= 0 && order.indexOf(e.to) < at && all.findIndex((x) => x.from === step && x.to === e.to) === k);
+  return ways.length >= 2 && ways.every((e) => e.label !== "") ? ways : [];
+}
+
+/**
  * A press on a step the person judges: `yes` meets it, with the button's words
  * when given; no takes the item back the way the step's first way back goes
- * (every step from there on unmet), or unmeets the step itself where it has none.
+ * (every step from there on unmet), or the way back to `to` where the person chose one of several (a `to` that is
+ * none of the step's ways back is not followed), or unmeets the step itself where it has none.
  */
-export function pressEvent(item: WorkItem, flow: CoachFlow, step: string, yes: boolean, at: string, turn: number, label?: string): ItemEvent {
+export function pressEvent(item: WorkItem, flow: CoachFlow, step: string, yes: boolean, at: string, turn: number, label?: string, to?: string): ItemEvent {
   const order = flow.states.map((s) => s.id);
-  const back = flow.edges.find((e) => e.from === step && e.back);
+  const back = (to !== undefined ? flow.edges.find((e) => e.from === step && e.back && e.to === to) : undefined) ?? flow.edges.find((e) => e.from === step && e.back);
   const from = order.indexOf(back?.to ?? step);
   const met = yes ? [...item.met.filter((m) => m.step !== step), { step, at, turn, pressed: true, ...(label !== undefined && label !== "" ? { said: label } : {}) }] : item.met.filter((m) => order.indexOf(m.step) < from);
   const p = itemProgress({ met }, flow);
