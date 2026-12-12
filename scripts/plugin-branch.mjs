@@ -10,7 +10,7 @@
 // The bridge still reads package.json for its version and dist/ is ES modules, so package.json stays, cut to the
 // fields the directory allows.
 // Usage: node scripts/plugin-branch.mjs <unpacked package folder> [checkout, default: this one]
-import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -38,8 +38,14 @@ export function plainPackage(pkg) {
   return out;
 }
 
+/** Every source map under `dir`: the coverage run builds dist/ with them, and a pack made then would carry them. */
+function mapsUnder(dir) {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? mapsUnder(join(dir, e.name)) : e.name.endsWith(".map") ? [join(dir, e.name)] : []);
+}
+
 export function pluginBranch(dir, checkout) {
   for (const name of OTHER_HOSTS) rmSync(join(dir, name), { recursive: true, force: true });
+  for (const map of mapsUnder(dir)) rmSync(map);
   const pkgPath = join(dir, "package.json");
   writeFileSync(pkgPath, `${JSON.stringify(plainPackage(JSON.parse(readFileSync(pkgPath, "utf8"))), null, 2)}\n`);
   for (const rel of SOURCES) {
