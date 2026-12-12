@@ -569,7 +569,7 @@ async function askPerson($: EngineInterface, d: Extract<BeforeDecision, { kind: 
   const q = preferQuestion(d.key, d.use, d.preferred)
   let chosen: string | undefined
   try {
-    const answer: unknown = await ($.ui as unknown as { ask(question: string, options: string[]): Promise<unknown> }).ask(q.question, q.options)
+    const answer: unknown = await $.ui.ask(q.question, q.options)
     chosen = typeof answer === 'string' ? answer : undefined
   } catch {
     chosen = undefined
