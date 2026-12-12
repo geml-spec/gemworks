@@ -2512,7 +2512,7 @@ test('the critique sized and paid for: the brief sets how many lenses a size run
   // The tools tab says what the critiques cost today against the limit.
   await $.command.run({ command: 'gemworks', args: 'board tools', origin: COMPOSER, presentation: PRESENTATION })
   const pane = await $.ui.mount({ plugin: 'gemworks', surface: 'desktop', component: 'Pane', requestId: 'gemworks-board', props: PANE })
-  expect(shown((await pane.drawn()) as unknown as Drawn).join(' ')).toMatch(/评论花费.*今天 102 \/ 100 万 token 今天的评论额度用完了，明天继续/)
+  expect(shown((await pane.drawn()) as unknown as Drawn).join(' ')).toMatch(/评论花费.*今天 102 \/ 66 万 token 今天的评论额度用完了，明天继续/)
   await pane.unmount()
 })
 
