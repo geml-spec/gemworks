@@ -73,6 +73,7 @@ import { inboxItems, othersWaiting, pendingList, shortReason } from '../dist/she
 import type { InboxItem } from '../dist/shell/inbox.js'
 import { BRIDGE_TIMEOUT_MS, decodeResponse, encodeRequest, OWN_PROCESS_OPS, SLOW_TIMEOUT_MS, unreadableText } from '../dist/shell/protocol.js'
 import type { BoardData, BridgeOp, BridgeRequest, BridgeResponse, CorrectionsView, ShellStatus, TodoCount } from '../dist/shell/protocol.js'
+import { encodeServed, servedAnswer } from '../dist/shell/protocol.js'
 import { bashExitCode, bridgeInput, contextOf, hasGitOperation, nodeMajor, toolArgs, touchedPath, writtenPath } from '../dist/shell/readers.js'
 import { answerGist, logExport, promptLine, withLogged, withRowIds } from '../dist/shell/sessions.js'
 import type { PromptRecord } from '../dist/shell/sessions.js'
@@ -99,7 +100,6 @@ import { critiqueBand, critiqueContext, critiqueSpawned, critiqueSpent, recordFi
 import { loadOutward, outwardHold, outwardKept } from './outward.tsx'
 import { artifactsOnTurn, noteOnlineDocs, publishedArtifact, recordArtifact, uploadsOnPrompt } from './artifacts.tsx'
 import { drawRows, drawRow } from './rows.tsx'
-import { askHeld, resetHeld } from './resident.tsx'
 
 const shellAtom = atom({ plugin: 'gemworks', key: 'shell' } as const, null as GemworksJson)
 const problemAtom = atom({ plugin: 'gemworks', key: 'problem' } as const, null as string | null)
@@ -396,6 +396,107 @@ const AFTER_WAIT_MS = 2_000
 const LATE = Symbol('late')
 
 /** One request to the CLI. Undefined when the bridge is unavailable; the band then says why. */
+// The bridge held open: one Node for the session (`gemworks hook --serve`), its requests a line each, one at a time.
+// A request it cannot take is 'unsent', and the caller starts a process of its own for it, as every request once did:
+// one made while another is with the child (a tool call's check never waits behind a board that asks gh), or one the
+// engine will not send. One sent and not answered in time is 'lost', and is not sent again (it may have acted). An open or a send
+// the engine refuses or a child lost, three in a row, and this load stops trying: the plugin never stops on its own failure.
+type ResidentChild = Awaited<ReturnType<EngineInterface['process']['open']>>['token']
+
+/** The child held now: what it was started as (the Node, the bundle, the root), its token, and what it wrote past its last answer. */
+let residentHeld: { key: string; token: ResidentChild; pending: string } | undefined
+/** Given up for this load: opens or sends refused, or children ending, GIVE_UP_AFTER times in a row. */
+let residentOff = false
+/** Opens refused, sends refused and children lost, in a row; an answer sets it back. */
+let residentLost = 0
+let residentSeq = 0
+/** A request is with the child: it answers one at a time, and its output is read by that request alone. */
+let residentBusy = false
+
+const RESIDENT_GIVE_UP_AFTER = 3
+const RESIDENT_TIMEOUT = Symbol('timeout')
+
+/**
+ * A fresh load (session.start) starts again: its children are new, and what an earlier one held or gave up on is not
+ * this one's. A token works only in the load that opened it, and that load's children ended with it: none is closed.
+ */
+function resetHeld(): void {
+  residentHeld = undefined
+  residentOff = false
+  residentLost = 0
+  residentBusy = false
+}
+
+/** `request` through the held bridge started as `argv` in `cwd`, answered within `timeoutMs`; 'unsent' when it is busy or given up. */
+async function askHeld($: EngineInterface, argv: readonly string[], cwd: string, request: BridgeRequest, timeoutMs: number): Promise<BridgeResponse | 'unsent' | 'lost'> {
+  if (residentOff || residentBusy) return 'unsent'
+  residentBusy = true
+  try {
+    return await residentOne($, argv, cwd, request, timeoutMs)
+  } finally {
+    residentBusy = false
+  }
+}
+
+async function residentOne($: EngineInterface, argv: readonly string[], cwd: string, request: BridgeRequest, timeoutMs: number): Promise<BridgeResponse | 'unsent' | 'lost'> {
+  const deadline = (await $.clock.now()) + timeoutMs
+  const key = JSON.stringify([...argv, cwd])
+  if (residentHeld !== undefined && residentHeld.key !== key) await residentDrop($)
+  if (residentHeld === undefined) {
+    try {
+      const { token } = await $.process.open({ argv: [...argv], cwd })
+      residentHeld = { key, token, pending: '' }
+    } catch (err) {
+      // An engine from before held children has no such call (a TypeError where it is made): never asked again.
+      // Refused, or a Node that is gone (the start finds another): asked again by the next request, three times at most.
+      if (err instanceof TypeError || (residentLost += 1) >= RESIDENT_GIVE_UP_AFTER) residentOff = true
+      return 'unsent'
+    }
+  }
+  const child = residentHeld
+  const n = (residentSeq += 1)
+  try {
+    await $.process.send({ token: child.token, text: encodeServed(request, n) })
+  } catch {
+    // Not taken: refused, or the child is gone. Nothing was asked of it.
+    await residentDrop($)
+    if ((residentLost += 1) >= RESIDENT_GIVE_UP_AFTER) residentOff = true
+    return 'unsent'
+  }
+  for (;;) {
+    const nl = child.pending.indexOf('\n')
+    if (nl >= 0) {
+      const line = child.pending.slice(0, nl).trim()
+      child.pending = child.pending.slice(nl + 1)
+      const res = servedAnswer(line, n)
+      if (res !== undefined) { residentLost = 0; return res }
+      continue
+    }
+    const left = deadline - (await $.clock.now())
+    let piece: Awaited<ReturnType<EngineInterface['process']['read']>> | typeof RESIDENT_TIMEOUT
+    try {
+      // A read that loses the race ends when the child is let go below; its rejection is the race's, handled.
+      piece = left <= 0 ? RESIDENT_TIMEOUT : await Promise.race([$.process.read({ token: child.token }), $.clock.sleep(left).then((): typeof RESIDENT_TIMEOUT => RESIDENT_TIMEOUT)])
+    } catch {
+      piece = RESIDENT_TIMEOUT
+    }
+    if (piece === RESIDENT_TIMEOUT || 'exit' in piece) {
+      // No answer in time, or the child ended: the read still waiting ends with it, and the next request starts another.
+      await residentDrop($)
+      if ((residentLost += 1) >= RESIDENT_GIVE_UP_AFTER) residentOff = true
+      return 'lost'
+    }
+    if ('text' in piece && piece.stream === 'stdout') child.pending += piece.text
+  }
+}
+
+/** Let the held child go, and its tree with it. */
+async function residentDrop($: EngineInterface): Promise<void> {
+  const was = residentHeld
+  residentHeld = undefined
+  if (was !== undefined) await $.process.close({ token: was.token }).catch(() => undefined)
+}
+
 async function bridge($: EngineInterface, op: BridgeOp, timeoutMs: number = BRIDGE_TIMEOUT_MS, onFile?: string): Promise<BridgeResponse | undefined> {
   const node = await read($, nodeAtom)
   const root = await read($, rootAtom)
@@ -405,11 +506,12 @@ async function bridge($: EngineInterface, op: BridgeOp, timeoutMs: number = BRID
   const gh = (await readShell($))?.status?.gh
   const request = { v: 1, root, ...(lastFile !== null ? { lastFile } : {}), ...(gh ? { gh } : {}), ...op } as BridgeRequest
   const bundle = `${$.plugin.root}/dist/gemworks.mjs`
-  // The session's held Node first (resident.tsx); a request it could not be sent starts a process of its own.
-  const held = OWN_PROCESS_OPS.has(request.op) ? 'unsent' : await askHeld($, [node, bundle, 'hook', '--serve'], root, request, timeoutMs)
-  if (held === 'lost') return missed($, op, `no answer within ${timeoutMs} ms`)
+  // The session's held Node first (askHeld, above); a request it could not be sent starts a process of its own.
+  let served: BridgeResponse | 'unsent' | 'lost' = 'unsent'
+  if (!OWN_PROCESS_OPS.has(request.op)) served = await askHeld($, [node, bundle, 'hook', '--serve'], root, request, timeoutMs)
+  if (served === 'lost') return missed($, op, `no answer within ${timeoutMs} ms`)
   let res: BridgeResponse | undefined
-  if (held !== 'unsent') res = held
+  if (served !== 'unsent') res = served
   else {
     let out: { exitCode: number; stdout: string; stderr: string }
     try {
@@ -3016,14 +3118,14 @@ export const register: Register = (on) => {
       // A typed prompt goes into the person's ledger of corrections, labelled behind it: its words without the host's
       // reminders, the reply it answers, the step its session's work item stood at. Another session's report arrives as
       // a prompt that is one reminder: nothing typed, nothing labelled.
-      const words = typedWords(e.text)
-      if (e.origin.kind !== 'plugin' && words !== undefined) {
+      const typed = typedWords(e.text)
+      if (e.origin.kind !== 'plugin' && typed !== undefined) {
         try {
           const session = await $.session.id().catch(() => '')
           const item = turnItem(await workItems($), session)
           const flow = item !== undefined ? (await coachFlowsKept($)).find((f) => f.name === item.flow) : undefined
           const step = item !== undefined && flow !== undefined ? itemProgress(item, flow).here ?? undefined : undefined
-          const said = { text: words, before: (await readAttention($))?.reply ?? '', at: record.at, session, project: root, ...(flow !== undefined && step !== undefined ? { flow: flow.name, step } : {}) }
+          const said = { text: typed, before: (await readAttention($))?.reply ?? '', at: record.at, session, project: root, ...(flow !== undefined && step !== undefined ? { flow: flow.name, step } : {}) }
           // Learning off (settings): the prompt is not read by the small model.
           if (session !== '' && (await readSettings($)).learn.enabled) $.clock.after(0, () => { void labelPrompt($, said).catch(() => undefined) })
         } catch { /* this prompt stays unlabelled; gemworks corrections pending finds it */ }
