@@ -737,7 +737,7 @@ export const WORDS: Readonly<Record<string, Entry>> = {
   "评论：今天评论额度用完了": { en: "Critique: today's budget spent", ja: "レビュー：今日の枠を使い切った" },
   "后台评论": { en: "Background critique", ja: "バックグラウンドレビュー" },
   "工作项完成后，在后台请多个视角找问题": { en: "Have a few lenses pick at each finished work item in the background", ja: "作業項目が終わったら、いくつかの視点でバックグラウンドで指摘する" },
-  "每个项目每天最多花 100 万 token；关闭后，到达评论这一步的工作项记为未评论。": { en: "Up to 1M tokens a project a day; off, an item reaching its critique step is recorded as not critiqued.", ja: "1 プロジェクト 1 日 100 万トークンまで。オフにすると、レビュー段階に来た項目は未レビューと記録される。" },
+  "每个项目每天最多花 66 万 token；关闭后，到达评论这一步的工作项记为未评论。": { en: "Up to 660k tokens a project a day; off, an item reaching its critique step is recorded as not critiqued.", ja: "1 プロジェクト 1 日 66 万トークンまで。オフにすると、レビュー段階に来た項目は未レビューと記録される。" },
   "评论花费": { en: "Critique spend", ja: "レビューの消費" },
   "今天 {0} / {1} 万 token": { en: "Today {0} / {1} ×10k tokens", ja: "今日 {0} / {1} 万トークン" },
   "{0}：{1} 万 token · {2} 项": { en: "{0}: {1} ×10k tokens · {2} items", ja: "{0}：{1} 万トークン · {2} 件" },

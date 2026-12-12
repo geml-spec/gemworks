@@ -2414,7 +2414,7 @@ async function dialogRows($: EngineInterface, t: T, dialog: Dialog, columns: num
     }, text(t('状态带、看板、提醒的文字跟着换；流程自己的标题和说明保持作者写的语言。'), 'dim'))
     rows.push(label('judge', t('状态带')), check('judge.enabled', s.judge.enabled, t('可直接输入回答状态带上的问题'), t('用小模型把你输入的文字匹配到待你决定的问题；有把握直接选，否则先问。')))
     rows.push(label('learn', t('学习')), check('learn.enabled', s.learn.enabled, t('从你的纠正里提议做法和流程步骤'), t('每条提示词交给小模型归类，攒成纠正账本、提议流程步骤；关掉后不再读你的提示词。')))
-    rows.push(label('critique', t('后台评论')), check('critique.enabled', s.critique.enabled, t('工作项完成后，在后台请多个视角找问题'), t('每个项目每天最多花 100 万 token；关闭后，到达评论这一步的工作项记为未评论。')))
+    rows.push(label('critique', t('后台评论')), check('critique.enabled', s.critique.enabled, t('工作项完成后，在后台请多个视角找问题'), t('每个项目每天最多花 66 万 token；关闭后，到达评论这一步的工作项记为未评论。')))
     if (terminal) {
       rows.push(label('notify', t('桌面提醒')),
         check('notify.inbox', s.notify.inbox, t('待你决定的问题')),
