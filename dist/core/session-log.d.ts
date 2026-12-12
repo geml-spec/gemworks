@@ -31,7 +31,8 @@ export type SessionEvent =
 /**
  * A decision, and whose it is (`by`, DecidedBy): the person's words for it (`said`), or their press (`pressed`). An
  * event written before `by` was reads as the person's press when its text is one of the session's prompts — a press
- * says its words as the prompt and records them as the decision — and as the model's otherwise.
+ * says its words as the prompt and records them as the decision — and as the model's otherwise. `item`: the work
+ * item it was made on, where the note said (core/brief.ts gathers an item's decisions by it).
  */
  | {
     t: "decision";
@@ -41,6 +42,7 @@ export type SessionEvent =
     by?: DecidedBy;
     said?: string;
     pressed?: boolean;
+    item?: string;
 } | {
     t: "file";
     turn: number;
@@ -61,7 +63,9 @@ export type SessionEvent =
  * what it still needs, what comes next and what it should be at the end. The newest event of an id, in any session, is
  * the item as it stands. `parent` and `finding`: an item made from a finding of another's critique, the person taking
  * it (core/critique.ts triageEvents) — the item and the finding's id in its critique. `unreviewed`: its critique came
- * due while the background critique was switched off, so it was not critiqued.
+ * due while the background critique was switched off, so it was not critiqued. `answered`: the items of its steps'
+ * checklists answered so far (Answered); an event that names none leaves the earlier ones standing. `accepted`: its
+ * acceptance lines with the evidence of each (Accepted), kept the same way.
  */
  | {
     t: "item";
@@ -79,6 +83,8 @@ export type SessionEvent =
     parent?: string;
     finding?: string;
     unreviewed?: boolean;
+    answered?: Answered[];
+    accepted?: Accepted[];
 }
 /**
  * A question the turn ends with, as the model registered it (the ask tool) on a host with no status band: what the
@@ -173,6 +179,48 @@ export interface MetStep {
     evidence?: string;
     seen?: SeenRun;
 }
+/**
+ * One item of a step's checklist answered on a work item (core/work.ts CoachState.checklist): which step's, which item
+ * of it, the answer, and the person's own words for it (`said`) with whether they were found in their prompts
+ * (`heard`; left out where they were never checked). Kept on the item itself, not on the step met: a way back takes
+ * the step met away and leaves what was answered.
+ */
+export interface Answered {
+    step: string;
+    item: string;
+    answer: string;
+    at: string;
+    turn: number;
+    said?: string;
+    heard?: boolean;
+}
+/** Where a check ran, from the weakest to the strongest: unit tests, against stubs, the real thing locally, production. */
+export declare const ENVIRONMENTS: readonly ["unit", "stub", "local", "production"];
+export type Environment = (typeof ENVIRONMENTS)[number];
+/** The four in the person's words, as keys of the text table. */
+export declare const ENVIRONMENT_WORDS: Readonly<Record<string, string>>;
+/** Whether `a` is weaker than `b`. */
+export declare const weaker: (a: Environment, b: Environment) => boolean;
+/**
+ * One acceptance line of a work item and what proves it: the line in the model's words (what it is kept under), the
+ * evidence as the model gave it ("" while there is none), the environment the model says the check ran in (never
+ * checked: gemworks cannot tell a stub from the real thing), and the run this session saw that the evidence names.
+ */
+export interface Accepted {
+    line: string;
+    evidence: string;
+    at: string;
+    turn: number;
+    environment?: Environment;
+    seen?: SeenRun;
+}
+/** Two lists of acceptance lines as one, in the order first reported: the newest report of each line. */
+export declare function mergeAccepted(a: readonly Accepted[] | undefined, b: readonly Accepted[] | undefined): Accepted[];
+/**
+ * Two lists of answers as one: the newest answer of each item of each step. An event that names none (a press, a hold,
+ * one an earlier version wrote) takes nothing back: what was answered before it still holds.
+ */
+export declare function mergeAnswered(a: readonly Answered[] | undefined, b: readonly Answered[] | undefined): Answered[];
 /** A command this session ran and how it ended: what a fact step's evidence is checked against. */
 export interface SeenRun {
     command: string;
@@ -234,6 +282,7 @@ export interface Decision {
     by: DecidedBy;
     said?: string;
     pressed?: boolean;
+    item?: string;
 }
 /** One session as the record holds it: who, where, when, and what it asked, decided and made. */
 export interface SessionSummary {
@@ -295,7 +344,10 @@ export interface NoteRead {
     }[];
     status: string[];
     unfound: string[];
+    item?: string;
 }
+/** A note's decisions as this session's events, under the turn under way; each on the work item the note named, if it named one. */
+export declare function noteEvents(note: NoteRead, turn: number, at: string): SessionEvent[];
 /**
  * The note tool's arguments read against the person's prompts in this session: `decisions` are the model's, `theirs`
  * the person's when their words (`said`) are found in one of those prompts, the model's otherwise. A line that records
@@ -365,6 +417,10 @@ export declare const NOTE_TOOL: {
                     readonly additionalProperties: false;
                 };
                 readonly description: "The choices the person made, each with their own words.";
+            };
+            readonly item: {
+                readonly type: "string";
+                readonly description: "The work item these decisions were made on, by its id (listed beside the person's prompt); leave it out when they are about none. An item's brief is put together from the decisions that name it.";
             };
         };
         readonly additionalProperties: false;

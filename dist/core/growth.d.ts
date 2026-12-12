@@ -1,4 +1,4 @@
-import type { CoachFlow, WorkItem } from "./work.js";
+import { type CoachFlow, type WorkItem } from "./work.js";
 import type { Judge } from "./progress.js";
 /** A step as a proposal names it. */
 export interface ProposedStep {
@@ -39,7 +39,8 @@ export declare function newProposals(given: readonly unknown[], flows: readonly 
 };
 /**
  * The steps gemworks would take out: in a flow's last `window` finished work items, a step skipped (left unmet) in at
- * least `least` of them. One declined before is not proposed again.
+ * least `least` of them. One declined before is not proposed again. An item that was past a step's place before the
+ * flow gained it (stepOwed) did not skip it.
  */
 export declare function skippedSteps(items: readonly WorkItem[], flows: readonly CoachFlow[], kept: readonly Proposal[], window?: number, least?: number): {
     flow: string;

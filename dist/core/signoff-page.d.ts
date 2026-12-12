@@ -1,6 +1,6 @@
 import type { ArtifactRow } from "./artifacts.js";
 import { type Say } from "./board-page.js";
-import type { CritiqueSize, FindingRecord, TriagePick } from "./session-log.js";
+import { type CritiqueSize, type FindingRecord, type TriagePick } from "./session-log.js";
 import { type CoachFlow, type WorkItem } from "./work.js";
 /** A commit made in the turns that worked on the item. */
 export interface SignoffCommit {

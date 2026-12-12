@@ -1,7 +1,8 @@
 import { artifactsOfItem } from "./artifacts.js";
 import { literal, SAY_ZH } from "./board-page.js";
 import { processGaps } from "./audit.js";
-import { backgroundOwed, itemProgress } from "./work.js";
+import { ENVIRONMENT_WORDS } from "./session-log.js";
+import { acceptanceOf, checklistsOf, itemProgress, stepOwed } from "./work.js";
 const SIZE_WORDS = { small: "小档", medium: "中档", large: "大档" };
 const SEVERITY_WORDS = { must: "必须改", should: "建议改", taste: "品味之争" };
 /** The person's word on a finding, as the sheet says it: taken or left for later with the item made of it, declined as theirs. */
@@ -34,8 +35,12 @@ function grounds(m, judge, t, clock) {
     return t("模型在第 {0} 轮报告做完", m.turn);
 }
 /** How a step falls short, in the person's words (audit.ts). */
-function gapWords(kind, m, t) {
-    switch (kind) {
+function gapWords(g, m, t) {
+    switch (g.kind) {
+        case "unproven": return t("验收 {0} 条没有证据（{1}）", (g.items ?? []).length, (g.items ?? []).map(literal).join(t("、")));
+        case "weak": return t("验收 {0} 条只在弱环境里过（{1}）", (g.items ?? []).length, (g.items ?? []).map(literal).join(t("、")));
+        case "unreported": return t("没有报验收条目");
+        case "unanswered": return t("清单有 {0} 项没答（{1}）", (g.items ?? []).length, (g.items ?? []).map(literal).join(t("、")));
         case "no-evidence": return t("事实步没有凭据，只有模型的报告");
         case "unseen": return t("凭据中的命令未在本会话运行");
         case "failed": return t("凭据里的命令退出码是 {0}", m?.seen?.exit ?? "");
@@ -71,8 +76,10 @@ export function signoffPage(i) {
     const gaps = processGaps(item, flow);
     const passed = steps.filter((s) => item.met.some((m) => m.step === s.id)).length;
     // A critique switched off is not a step owed: the sheet says it was not run, and counts the rest.
-    const unmet = (s) => s.background === true && !item.met.some((m) => m.step === s.id);
-    const off = (s) => unmet(s) && (item.unreviewed === true || !backgroundOwed(item, flow, s));
+    // Nor is a step the flow gained after the item was past its place: its row says so.
+    const unmet = (s) => !item.met.some((m) => m.step === s.id);
+    const closedOff = (s) => s.background === true && item.unreviewed === true;
+    const off = (s) => unmet(s) && (closedOff(s) || !stepOwed(item, flow, s));
     const counted = steps.filter((s) => !off(s)).length;
     const verdict = done
         ? gaps.length === 0 && passed === counted ? t("已完成：{0} 步都过了。", passed) : t("已完成：{0} 步里过了 {1} 步，有 {2} 处差距，见下。", counted, passed, gaps.length)
@@ -86,7 +93,7 @@ export function signoffPage(i) {
         out.push("", `# ${t("差距")} {#gaps}`, "");
         for (const g of gaps) {
             const s = steps.find((x) => x.id === g.step);
-            out.push(`- ${t("「{0}」：{1}", literal(s?.title ?? g.step), gapWords(g.kind, item.met.find((m) => m.step === g.step), t))}`);
+            out.push(`- ${t("「{0}」：{1}", literal(s?.title ?? g.step), gapWords(g, item.met.find((m) => m.step === g.step), t))}`);
         }
     }
     // The critique handed back: each finding, and the person's word on it — 待你挑 until they gave it.
@@ -112,10 +119,43 @@ export function signoffPage(i) {
     for (const s of steps) {
         const m = item.met.find((x) => x.step === s.id);
         const cell = p.cells.find((c) => c.id === s.id)?.cell;
-        const why = m !== undefined ? grounds(m, s.judge, t, i.clock) : off(s) ? (item.unreviewed === true ? t("评论已关闭，未评论") : t("此步加入流程前已通过")) : cell === "skipped" ? t("已跳过") : t("未通过");
+        const why = m !== undefined ? grounds(m, s.judge, t, i.clock) : off(s) ? (closedOff(s) ? t("评论已关闭，未评论") : t("此步加入流程前已通过")) : cell === "skipped" ? t("已跳过") : t("未通过");
         out.push(`| ${literal(s.title)} | ${t(JUDGE_WORDS[s.judge])} | ${why} | ${m !== undefined ? i.clock(m.at) : ""} |`);
     }
-    out.push("===", "", `# ${t("产物")} {#made}`, "");
+    out.push("===");
+    // Each step's checklist: what the item answered of it, on whose words, and what it left unanswered.
+    const lists = checklistsOf(item, flow);
+    if (lists.length > 0) {
+        out.push("", `# ${t("清单")} {#checklist}`);
+        lists.forEach((l, n) => {
+            out.push("", `## ${literal(l.step.title)}`, "", `=== table {#checklist-${n + 1}}`, `| ${t("项")} | ${t("答案")} | ${t("依据")} | ${t("时间")} |`, "|---|---|---|---|");
+            for (const r of l.rows) {
+                const a = r.answered;
+                const on = a === undefined ? "" : a.said === undefined || a.said === "" ? t("模型记的，没有你的原话")
+                    : a.heard === false ? t("模型说你说过「{0}」，在你的提示里没找到", literal(a.said))
+                        : a.heard === true ? t("你的原话：「{0}」", literal(a.said)) : t("模型说是你的原话：「{0}」，未核对", literal(a.said));
+                out.push(`| ${literal(r.title)} | ${a !== undefined ? literal(a.answer) : t("未答")} | ${on} | ${a !== undefined ? i.clock(a.at) : ""} |`);
+            }
+            out.push("===");
+        });
+    }
+    // The acceptance lines: the evidence of each, the environment the model says it ran in, and what this session saw.
+    const acceptance = acceptanceOf(item, flow);
+    if (acceptance.rows.length > 0) {
+        const env = (e) => t(ENVIRONMENT_WORDS[e] ?? e);
+        out.push("", `# ${t("验收条目")} {#acceptance}`, "", t("门槛：{0}", env(acceptance.threshold)), "", "=== table {#acceptance-lines}", `| ${t("验收条目")} | ${t("证据")} | ${t("模型说的环境")} | ${t("插件看到的")} | ${t("时间")} |`, "|---|---|---|---|---|");
+        for (const r of acceptance.rows) {
+            if (r.state === "none") {
+                out.push(`| ${literal(r.line)} | ${t("没有证据")} |  |  |  |`);
+                continue;
+            }
+            const where = r.environment === undefined ? "" : r.state === "weak" ? t("{0}（低于门槛）", env(r.environment)) : env(r.environment);
+            const seen = r.seen !== undefined ? t("看到 {0} 退出码 {1}", `\`${r.seen.command.replace(/`/g, "'")}\``, r.seen.exit) : t("没看到命令");
+            out.push(`| ${literal(r.line)} | ${literal(r.evidence)} | ${where} | ${seen} | ${i.clock(r.at)} |`);
+        }
+        out.push("===");
+    }
+    out.push("", `# ${t("产物")} {#made}`, "");
     const made = [
         ...i.commits.map((c) => ({ at: c.at, row: `| ${literal(`${c.sha.slice(0, 7)} ${c.subject}`)} | ${t("提交")} | ${i.clock(c.at)} |` })),
         ...artifactsOfItem(i.artifacts, item.id).filter((a) => a.name !== i.self).map((a) => {

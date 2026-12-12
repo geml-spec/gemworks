@@ -61,7 +61,7 @@ export function lensesForSize(size, total) {
     return { least: Math.min(2, total), most: Math.min(3, total) };
 }
 /** A project's critiques stop for the day once their subagents have cost this many tokens (weighed: spendOf). */
-export const CRITIQUE_DAILY = 1_000_000;
+export const CRITIQUE_DAILY = 660_000;
 /** A run's tokens weighed by what they cost: input, cache writes and output in full, cache reads a tenth. */
 export function spendOf(usage) {
     if (usage == null)

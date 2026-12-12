@@ -55,6 +55,8 @@ export declare function recordAsk(root: string, host: string, session: string, a
  * project runs a workflow, else this session's work item on the way.
  */
 export declare function recordArtifact(root: string, session: string, args: Record<string, unknown>): Promise<LoopResult>;
+/** The brief tool: the item's brief from the record as it stands, in the board's language. */
+export declare function briefAt(root: string, args: Record<string, unknown>): LoopResult;
 /** One of the loop's tools, called: its answer, or undefined for a name that is none of them. */
 export declare function callLoopTool(root: string, host: string, session: string, name: string, args: Record<string, unknown>, now?: string): Promise<LoopResult | undefined>;
 /** What the model is told once, at a session's start, about the loop's tools: with the flows' steps, when there are flows. */

@@ -1,3 +1,12 @@
+// How the flows grow and shrink, and the rules that block. Proposals change a
+// flow's steps only once the person nods: a step to add or a new kind of work
+// (the model proposes, with the propose tool), a step to take out (gemworks
+// sees it skipped in most of a flow's recent work items). A rule is a practice
+// the person turned into one: a tool call matching its key is refused while
+// the step it requires is unmet on this session's work item; only what the
+// plugin can check, and checked at once. A flow changed or added is written
+// back as a geml-statechart/v1 document, the project's own. Pure.
+import { stepOwed } from "./work.js";
 import { keyMatches } from "./dictionary.js";
 // ---- the files: one record a line, in a GEML data block -------------------------------------------
 function parseLines(text, block, is) {
@@ -108,7 +117,8 @@ export function newProposals(given, flows, kept, at, newId) {
 }
 /**
  * The steps gemworks would take out: in a flow's last `window` finished work items, a step skipped (left unmet) in at
- * least `least` of them. One declined before is not proposed again.
+ * least `least` of them. One declined before is not proposed again. An item that was past a step's place before the
+ * flow gained it (stepOwed) did not skip it.
  */
 export function skippedSteps(items, flows, kept, window = 5, least = 4) {
     const out = [];
@@ -117,7 +127,7 @@ export function skippedSteps(items, flows, kept, window = 5, least = 4) {
         if (done.length < window)
             continue;
         for (const s of f.states.filter((x) => !x.final)) {
-            const skipped = done.filter((i) => !i.met.some((m) => m.step === s.id)).length;
+            const skipped = done.filter((i) => !i.met.some((m) => m.step === s.id) && stepOwed(i, f, s)).length;
             if (skipped >= least && !kept.some((p) => p.kind === "remove-step" && p.flow === f.name && p.remove === s.id))
                 out.push({ flow: f.name, step: s.id, skipped });
         }
@@ -157,7 +167,7 @@ export function newFlow(p) {
 export function flowText(flow) {
     const states = Object.fromEntries(flow.states.map((s) => [s.id, s.final
             ? { title: s.title, final: true }
-            : { title: s.title, description: s.need, judge: s.judge, ...(s.prevents !== "" ? { prevents: s.prevents } : {}), ...(s.answers !== null ? { answers: s.answers } : {}), ...(s.expires === true ? { expires: true } : {}), ...(s.background === true ? { background: true } : {}), ...(s.since !== undefined ? { since: s.since } : {}) }]));
+            : { title: s.title, description: s.need, judge: s.judge, ...(s.prevents !== "" ? { prevents: s.prevents } : {}), ...(s.answers !== null ? { answers: s.answers } : {}), ...(s.expires === true ? { expires: true } : {}), ...(s.checklist !== undefined ? { checklist: Object.fromEntries(s.checklist.map((c) => [c.id, c.title])) } : {}), ...(s.environment !== undefined ? { environment: s.environment } : {}), ...(s.background === true ? { background: true } : {}), ...(s.since !== undefined ? { since: s.since } : {}) }]));
     const transitions = flow.edges.map((e) => ({ from: e.from, to: e.to, ...(e.label !== "" ? { guard: e.label } : {}) }));
     const initial = flow.states.find((s) => !s.final)?.id ?? flow.states[0]?.id ?? "done";
     const json = JSON.stringify({ initial, states, transitions }, null, 2);

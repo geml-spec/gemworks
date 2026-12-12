@@ -7,7 +7,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { GEML_DIR } from "../core/layout.js";
-import { appendEvents, currentTurn, decisionsSince, isLogName, legacyLogName, logName, nextTurn, parseLog, personPrompts, readNote, SESSIONS_DIR, SESSIONS_GITIGNORE, summarize } from "../core/session-log.js";
+import { appendEvents, currentTurn, decisionsSince, isLogName, legacyLogName, logName, nextTurn, noteEvents, parseLog, personPrompts, readNote, SESSIONS_DIR, SESSIONS_GITIGNORE, summarize } from "../core/session-log.js";
 import { commitsOf, journalBaseOf, repoFacts } from "../host-git.js";
 /** The directory of a project's session logs, for any of its checkouts. */
 export function sessionsDirOf(root) {
@@ -123,7 +123,7 @@ export function recordNote(root, host, id, args, now = new Date().toISOString())
         return note;
     appendSession(root, host, id, (events) => {
         note = readNote(args, personPrompts(events));
-        return note.decided.map((d) => ({ t: "decision", turn: currentTurn(events), at: now, text: d.text, by: d.by, ...(d.said !== undefined ? { said: d.said } : {}) }));
+        return noteEvents(note, currentTurn(events), now);
     }, now);
     return note;
 }

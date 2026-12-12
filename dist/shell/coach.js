@@ -1,10 +1,13 @@
+import { askedElsewhere, shortSession } from "../core/bind.js";
+import { ENVIRONMENT_WORDS } from "../core/session-log.js";
 import { processGaps } from "../core/audit.js";
 import { recommended } from "../core/critique.js";
 import { isNew } from "../core/practices.js";
 import { hhmm } from "./time.js";
 import { cellWidth } from "./band.js";
 import { madePress } from "./made.js";
-import { COACH_FLOWS, readCoachFlow, metOf, itemProgress, workItemsOf, WORK_TOOL, WORK_REMINDER, workPrompt, workContext, workEvents, pressEvent, holdEvent, closeEvent, turnItem } from "../core/work.js";
+import { waysBack } from "../core/work.js";
+import { COACH_FLOWS, readCoachFlow, metOf, itemProgress, acceptanceOf, checklistsOf, unanswered, workItemsOf, WORK_TOOL, WORK_REMINDER, workPrompt, workContext, workEvents, pressEvent, holdEvent, closeEvent, turnItem } from "../core/work.js";
 export { COACH_FLOWS, readCoachFlow, metOf, itemProgress, workItemsOf, WORK_TOOL, WORK_REMINDER, workPrompt, workContext, workEvents, pressEvent, holdEvent, closeEvent, turnItem };
 /**
  * The flows as the person reads them: each title, need, pitfall and answer
@@ -17,7 +20,7 @@ export function flowsIn(flows, t) {
     return flows.map((f) => ({
         ...f,
         title: say(f.title),
-        states: f.states.map((s) => ({ ...s, title: say(s.title), need: say(s.need), prevents: say(s.prevents), answers: s.answers === null ? null : [say(s.answers[0]), say(s.answers[1])] })),
+        states: f.states.map((s) => ({ ...s, title: say(s.title), need: say(s.need), prevents: say(s.prevents), answers: s.answers === null ? null : [say(s.answers[0]), say(s.answers[1])], ...(s.checklist !== undefined ? { checklist: s.checklist.map((c) => ({ id: c.id, title: say(c.title) })) } : {}) })),
         // A way back's words (你要改) are the person's too: the flow tab shows them before the step they go back to.
         edges: f.edges.map((e) => ({ ...e, label: say(e.label) })),
         // What the project changed from the shipped flow, in the same words as its steps.
@@ -173,6 +176,18 @@ function itemRows({ i, flow, p, group }, flows, asks, t, o, tag = true) {
             const elsewhere = o.own !== undefined && i.session !== o.own;
             const actions = [];
             let detail = i.needs !== "" ? t("还需：{0}", i.needs) : here !== undefined && here.need !== "" ? t("还需：{0}", here.need) : "";
+            // The step it stands at asks things one by one: which are still unanswered comes before any other word on it.
+            const open = here !== undefined && i.status !== "done" ? unanswered(i, here) : [];
+            if (open.length > 0 && here !== undefined)
+                detail = t("还需：{0}还有 {1} 项没答（{2}）", here.title, open.length, open.map((c) => c.title).join(t("、")));
+            // At the step its acceptance is proved at: how many lines have no evidence, or only a weak environment's.
+            const acc = flow !== undefined ? acceptanceOf(i, flow) : undefined;
+            if (open.length === 0 && acc !== undefined && here !== undefined && acc.step?.id === here.id && i.status !== "done") {
+                const none = acc.rows.filter((r) => r.state === "none").length, weak = acc.rows.filter((r) => r.state === "weak").length;
+                const parts = [...(none > 0 ? [t("{0} 条没证据", none)] : []), ...(weak > 0 ? [t("{0} 条只在弱环境过", weak)] : [])];
+                if (parts.length > 0)
+                    detail = t("还需：验收 {0} 条里 {1}", acc.rows.length, parts.join(t("，")));
+            }
             const triage = (o.triage ?? []).find((x) => x.item.id === i.id);
             // Closed with findings waiting: what it needed is behind it; the line under it says what waits.
             if (triage !== undefined && i.status === "done")
@@ -182,7 +197,7 @@ function itemRows({ i, flow, p, group }, flows, asks, t, o, tag = true) {
             }
             else if (group === "you" && here !== undefined && i.status !== "done") {
                 const [yes, no] = here.answers ?? [t("好了"), t("没好")];
-                actions.push({ key: `work-yes-${i.id}`, label: yes, primary: true, action: { op: "work-meet", id: i.id, step: here.id, yes: true, label: yes } }, { key: `work-no-${i.id}`, label: no, action: { op: "work-meet", id: i.id, step: here.id, yes: false, label: no } });
+                actions.push({ key: `work-yes-${i.id}`, label: yes, primary: true, action: { op: "work-meet", id: i.id, step: here.id, yes: true, label: yes } }, ...noButtons(`work-no-${i.id}`, i.id, flow, here.id, no));
             }
             else if (group === "me") {
                 // Another session's item, that session silent for a day: it will not move by itself, which the row says.
@@ -213,8 +228,28 @@ function itemRows({ i, flow, p, group }, flows, asks, t, o, tag = true) {
                 open: { key: `work-open-${i.id}`, label: i.title, action: { op: "work-unfold", id: unfolded ? null : i.id } },
                 ...(made !== undefined ? { made } : {}),
             }, ...asks.filter((q) => q.item === i.id).map((q) => askCard(q, asks.indexOf(q), t)), ...(triage !== undefined ? triageRows(triage, t, o.triageView) : []));
+            // A question another session asked about it: said here, answered there (a press here could not reach that session).
+            const theirs = askedElsewhere(o.sessions ?? [], o.own).filter((q) => q.item === i.id && !asks.some((a) => a.question === q.question));
+            for (const q of theirs)
+                rows.push({ kind: "text", text: t("会话 {0} 在问：{1}", shortSession(q.session), oneLine(q.question, ASK_SHOWN)), tone: "dim" });
+            if (theirs.length > 0)
+                rows.push({ kind: "text", text: t("去那个会话里回答"), tone: "dim" });
             // Unfolded: how it came here — each turn that moved it, what it decided — then its prompts and its flow.
             if (unfolded) {
+                // Its steps' checklists first: each thing asked and the item's answer, or that it has none.
+                for (const l of flow !== undefined ? checklistsOf(i, flow) : []) {
+                    rows.push({ kind: "text", text: l.step.title, tone: "dim" });
+                    for (const r of l.rows)
+                        rows.push({ kind: "text", text: `${r.title}  ${r.answered !== undefined ? oneLine(r.answered.answer, ANSWER_SHOWN) : t("未答")}`, tone: "dim" });
+                }
+                // Then its acceptance lines: each with the environment it was proved in, marked when that is below the step's.
+                if (acc !== undefined && acc.rows.length > 0) {
+                    rows.push({ kind: "text", text: t("验收条目"), tone: "dim" });
+                    for (const r of acc.rows) {
+                        const where = r.state === "none" ? t("没有证据") : `${t(ENVIRONMENT_WORDS[r.environment ?? ""] ?? "")}${r.state === "weak" ? t(" · 弱") : ""}`;
+                        rows.push({ kind: "text", text: `${r.state === "none" ? "○" : "✓"} ${oneLine(r.line, ANSWER_SHOWN)}  ${where}`, tone: "dim" });
+                    }
+                }
                 const history = itemHistory(i.id, o.sessions ?? [], flows, t);
                 const shownNow = history.slice(-HISTORY_SHOWN);
                 if (history.length > shownNow.length)
@@ -228,6 +263,7 @@ function itemRows({ i, flow, p, group }, flows, asks, t, o, tag = true) {
                 // 放下 under the unfolded row, not on the folded one: given up, it is counted under 放下.
                 rows.push({ kind: "buttons", items: [
                         { key: `work-prompts-${i.id}`, label: t("查看此项提示词"), action: { op: "session-item", id: i.id } }, go,
+                        { key: `work-brief-${i.id}`, label: t("生成简报"), action: { op: "work-brief", id: i.id } },
                         ...(group !== "held" ? [{ key: `work-drop-${i.id}`, label: t("放弃"), action: { op: "work-close", id: i.id, status: "dropped" } }] : []),
                     ] });
             }
@@ -261,6 +297,21 @@ export function turnWords(turn, flows, learned, t) {
 }
 /** A turn's decision in words, saying whose it is: the person's own, or one only the model recorded. */
 const decidedWords = (turn, d, t) => t(turn.byPerson?.includes(d) === true ? "你定：{0}" : "模型记：{0}", d);
+/**
+ * The buttons that say a step is not met: one, taking the item back the step's way; or one for each way back where the
+ * step has several, named as the flow names that way, so the person says how far back it goes.
+ */
+function noButtons(key, id, flow, step, no) {
+    const ways = flow !== undefined ? waysBack(flow, step) : [];
+    if (ways.length === 0)
+        return [{ key, label: no, action: { op: "work-meet", id, step, yes: false, label: no } }];
+    return ways.map((e) => ({ key: `${key}-${e.to}`, label: e.label, action: { op: "work-meet", id, step, yes: false, label: e.label, to: e.to } }));
+}
+/** How much of another session's question a row shows. */
+const ASK_SHOWN = 80;
+/** How much of a checklist answer an unfolded row shows; the whole of it is on the item's sign-off sheet. */
+export const ANSWER_SHOWN = 48;
+const oneLine = (s, max) => { const flat = s.replace(/\s+/g, " ").trim(); return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat; };
 /** A work item's history, oldest first, across every session: each turn that moved it — how, and what that turn decided. */
 export function itemHistory(id, sessions, flows, t) {
     flows = flowsIn(flows, t);
@@ -441,7 +492,7 @@ export function manualRows(items, flows, practices, t, o) {
     const shown = [...busy, ...flows.filter((f) => latest(f) === "" && expanded.includes(f.name))];
     const judgeWords = { fact: t("事实"), you: t("你"), model: t("模型") };
     const rows = [
-        { kind: "judges", lead: t("判定："), items: [{ judge: "fact", word: judgeWords.fact, means: t("插件可查验") }, { judge: "you", word: judgeWords.you, means: t("需你确认") }, { judge: "model", word: judgeWords.model, means: t("模型判断") }] },
+        { kind: "judges", lead: t("判定："), items: [{ judge: "fact", word: judgeWords.fact, means: t("要有凭据") }, { judge: "you", word: judgeWords.you, means: t("需你确认") }, { judge: "model", word: judgeWords.model, means: t("模型判断") }] },
         // How the flows run, said once for the page: no one picks them, and they hold nothing up but a rule.
         { kind: "text", text: t("这些流程自动套用，不用你选：每轮结束，模型把手上的事归到一条，报它过了哪几步。只提醒、不拦；改成规定的做法（🔒）才拦。"), tone: "dim" },
         ...ledgerCardRows(o.ledger?.cards ?? [], flows, t),
@@ -637,7 +688,7 @@ export function coachBand(items, flows, session, t, since, gone, doing) {
         const [yes, no] = here.answers ?? [t("好了"), t("没好")];
         return {
             verb: `${t("待你处理")} · ${tag}`, title: i.title, note: i.needs !== "" ? i.needs : here.need, detail,
-            actions: [{ key: "band-yes", label: yes, primary: true, action: { op: "work-meet", id: i.id, step: here.id, yes: true, label: yes } }, { key: "band-no", label: no, action: { op: "work-meet", id: i.id, step: here.id, yes: false, label: no } }, hold],
+            actions: [{ key: "band-yes", label: yes, primary: true, action: { op: "work-meet", id: i.id, step: here.id, yes: true, label: yes } }, ...noButtons("band-no", i.id, flow, here.id, no), hold],
             more: moreOf([i.id]),
         };
     }

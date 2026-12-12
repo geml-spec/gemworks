@@ -23,6 +23,50 @@ const isFinding = (v) => {
     return typeof f["id"] === "string" && (f["severity"] === "must" || f["severity"] === "should" || f["severity"] === "taste") && typeof f["title"] === "string" && typeof f["why"] === "string"
         && (f["where"] === undefined || typeof f["where"] === "string") && (f["fix"] === undefined || typeof f["fix"] === "string") && Array.isArray(f["lenses"]) && f["lenses"].every((l) => typeof l === "string");
 };
+const isAnswered = (v) => {
+    if (typeof v !== "object" || v === null)
+        return false;
+    const a = v;
+    return ["step", "item", "answer", "at"].every((k) => typeof a[k] === "string") && typeof a["turn"] === "number"
+        && (a["said"] === undefined || typeof a["said"] === "string") && (a["heard"] === undefined || typeof a["heard"] === "boolean");
+};
+/** Where a check ran, from the weakest to the strongest: unit tests, against stubs, the real thing locally, production. */
+export const ENVIRONMENTS = ["unit", "stub", "local", "production"];
+/** The four in the person's words, as keys of the text table. */
+export const ENVIRONMENT_WORDS = { unit: "单元测试", stub: "桩", local: "本地真实", production: "线上" };
+/** Whether `a` is weaker than `b`. */
+export const weaker = (a, b) => ENVIRONMENTS.indexOf(a) < ENVIRONMENTS.indexOf(b);
+const isAccepted = (v) => {
+    if (typeof v !== "object" || v === null)
+        return false;
+    const a = v;
+    return ["line", "evidence", "at"].every((k) => typeof a[k] === "string") && typeof a["turn"] === "number"
+        && (a["environment"] === undefined || ENVIRONMENTS.some((e) => e === a["environment"])) && (a["seen"] === undefined || isSeenRun(a["seen"]));
+};
+/** Two lists of acceptance lines as one, in the order first reported: the newest report of each line. */
+export function mergeAccepted(a, b) {
+    const by = new Map();
+    for (const x of [...(a ?? []), ...(b ?? [])]) {
+        const was = by.get(x.line);
+        if (was === undefined || was.at <= x.at)
+            by.set(x.line, x);
+    }
+    return [...by.values()];
+}
+/**
+ * Two lists of answers as one: the newest answer of each item of each step. An event that names none (a press, a hold,
+ * one an earlier version wrote) takes nothing back: what was answered before it still holds.
+ */
+export function mergeAnswered(a, b) {
+    const by = new Map();
+    for (const x of [...(a ?? []), ...(b ?? [])]) {
+        const key = `${x.step}\n${x.item}`;
+        const was = by.get(key);
+        if (was === undefined || was.at <= x.at)
+            by.set(key, x);
+    }
+    return [...by.values()];
+}
 const isSeenRun = (v) => {
     if (typeof v !== "object" || v === null)
         return false;
@@ -66,7 +110,7 @@ function isEvent(v) {
         case "answer": return typeof e["turn"] === "number" && typeof e["text"] === "string";
         case "decision": return typeof e["turn"] === "number" && typeof e["text"] === "string"
             && (e["by"] === undefined || e["by"] === "person" || e["by"] === "model") && (e["said"] === undefined || typeof e["said"] === "string")
-            && (e["pressed"] === undefined || typeof e["pressed"] === "boolean");
+            && (e["pressed"] === undefined || typeof e["pressed"] === "boolean") && (e["item"] === undefined || typeof e["item"] === "string");
         case "file": return typeof e["turn"] === "number" && typeof e["path"] === "string";
         case "commit": return typeof e["turn"] === "number" && typeof e["sha"] === "string" && typeof e["subject"] === "string";
         case "ask": return typeof e["turn"] === "number" && typeof e["question"] === "string" && Array.isArray(e["options"]) && e["options"].every((o) => typeof o === "string")
@@ -75,7 +119,9 @@ function isEvent(v) {
             && (e["status"] === "open" || e["status"] === "held" || e["status"] === "done" || e["status"] === "dropped")
             && (e["met"] === undefined || (Array.isArray(e["met"]) && e["met"].every(isMetStep))) && (e["next"] === undefined || typeof e["next"] === "string")
             && (e["parent"] === undefined || typeof e["parent"] === "string") && (e["finding"] === undefined || typeof e["finding"] === "string")
-            && (e["unreviewed"] === undefined || typeof e["unreviewed"] === "boolean");
+            && (e["unreviewed"] === undefined || typeof e["unreviewed"] === "boolean")
+            && (e["answered"] === undefined || (Array.isArray(e["answered"]) && e["answered"].every(isAnswered)))
+            && (e["accepted"] === undefined || (Array.isArray(e["accepted"]) && e["accepted"].every(isAccepted)));
         case "findings": return typeof e["turn"] === "number" && typeof e["item"] === "string" && Array.isArray(e["findings"]) && e["findings"].every(isFinding)
             && (e["size"] === undefined || e["size"] === "small" || e["size"] === "medium" || e["size"] === "large");
         case "triage": return typeof e["turn"] === "number" && typeof e["item"] === "string" && typeof e["critique"] === "string" && Array.isArray(e["picks"]) && e["picks"].every(isPick);
@@ -186,7 +232,7 @@ export function summarize(events) {
             case "decision": {
                 turn(e.turn, e.at).decisions.push(e.text);
                 // Whose it is when the event does not say: settled below, once every prompt of the session is read.
-                s.decisions.push({ turn: e.turn, at: e.at, text: e.text, by: e.by ?? "model", ...(e.said !== undefined ? { said: e.said } : {}), ...(e.pressed === true ? { pressed: true } : {}) });
+                s.decisions.push({ turn: e.turn, at: e.at, text: e.text, by: e.by ?? "model", ...(e.said !== undefined ? { said: e.said } : {}), ...(e.pressed === true ? { pressed: true } : {}), ...(e.item !== undefined ? { item: e.item } : {}) });
                 if (e.by === undefined)
                     unsaid.add(s.decisions.length - 1);
                 break;
@@ -203,7 +249,9 @@ export function summarize(events) {
                 s.asks = [...(s.asks ?? []).filter((q) => q.question !== e.question), e];
                 break;
             case "item": {
-                s.items = [...(s.items ?? []).filter((x) => x.id !== e.id), e];
+                const before = (s.items ?? []).find((x) => x.id === e.id);
+                const answered = mergeAnswered(before?.answered, e.answered), accepted = mergeAccepted(before?.accepted, e.accepted);
+                s.items = [...(s.items ?? []).filter((x) => x.id !== e.id), { ...e, ...(answered.length > 0 ? { answered } : {}), ...(accepted.length > 0 ? { accepted } : {}) }];
                 // The turn that moved it: the steps met in that turn, its latest event of the turn standing for it.
                 const tn = turn(e.turn, e.at);
                 const move = { id: e.id, title: e.title, flow: e.flow, state: e.state, met: (e.met ?? []).filter((m) => m.turn === e.turn), status: e.status, at: e.at };
@@ -252,6 +300,10 @@ export function saidByPerson(said, prompts) {
     const words = loose(said);
     return words !== "" && prompts.some((p) => loose(p).includes(words));
 }
+/** A note's decisions as this session's events, under the turn under way; each on the work item the note named, if it named one. */
+export function noteEvents(note, turn, at) {
+    return note.decided.map((d) => ({ t: "decision", turn, at, text: d.text, by: d.by, ...(d.said !== undefined ? { said: d.said } : {}), ...(note.item !== undefined ? { item: note.item } : {}) }));
+}
 /**
  * The note tool's arguments read against the person's prompts in this session: `decisions` are the model's, `theirs`
  * the person's when their words (`said`) are found in one of those prompts, the model's otherwise. A line that records
@@ -259,7 +311,8 @@ export function saidByPerson(said, prompts) {
  */
 export function readNote(args, prompts) {
     const a = typeof args === "object" && args !== null && !Array.isArray(args) ? args : {};
-    const out = { decided: [], status: [], unfound: [] };
+    const item = typeof a["item"] === "string" ? a["item"].trim().replace(/^#/, "") : "";
+    const out = { decided: [], status: [], unfound: [], ...(item !== "" ? { item } : {}) };
     const take = (text, by, said) => {
         if (isStatusLine(text)) {
             out.status.push(text);
@@ -380,6 +433,7 @@ export const NOTE_TOOL = {
                 },
                 description: "The choices the person made, each with their own words.",
             },
+            item: { type: "string", description: "The work item these decisions were made on, by its id (listed beside the person's prompt); leave it out when they are about none. An item's brief is put together from the decisions that name it." },
         },
         additionalProperties: false,
     },

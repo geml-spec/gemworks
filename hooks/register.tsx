@@ -40,16 +40,18 @@ import type { AttentionFacts, AttentionMemory } from '../dist/shell/attention.js
 import { envParts, remoteInPlay } from '../dist/shell/env.js'
 import { engineGapText, engineVersionOf, failureText, goneCallOf, isNeeded } from '../dist/hosts/claude-code/engine.js'
 import { captureHint, offersCapture } from '../dist/hosts/claude-code/screenshot.js'
-import { appendEvents, currentTurn, decisionsContext, decisionsSince, formatLog, isLogName, legacyLogName, logName, nextTurn, NOTE_TOOL, noteReply, parseLog, personPrompts, pressedPrompt, readNote, SAME_PROMPT_MS, SESSIONS_GITIGNORE, SESSIONS_PROMPT, summarize, withEarlierTurns } from '../dist/core/session-log.js'
+import { appendEvents, currentTurn, decisionsContext, decisionsSince, formatLog, isLogName, legacyLogName, logName, nextTurn, NOTE_TOOL, noteEvents, noteReply, parseLog, personPrompts, pressedPrompt, readNote, SAME_PROMPT_MS, SESSIONS_GITIGNORE, SESSIONS_PROMPT, summarize, withEarlierTurns } from '../dist/core/session-log.js'
 import type { NoteRead, SeenRun, SessionEvent, SessionSummary } from '../dist/core/session-log.js'
 import { checkRequest, flowRequest, labelRequest, linkKey, promptId, readChecks, readFlowDraft, readLabels, readThemes, themeRequest, typedWords } from '../dist/core/corrections.js'
 import type { LabelledPrompt } from '../dist/core/corrections.js'
 import { ARTIFACT_TOOL, isMadeForPeople } from '../dist/core/artifact-tool.js'
 import { ASK_PROMPT, ASK_TOOL, askedOf } from '../dist/core/ask-tool.js'
+import { BRIEF_TOOL, briefText, decisionsOfItem, NO_BRIEF } from '../dist/core/brief.js'
+import { askedElsewhere, askedElsewhereContext, readMark, sessionsDirIn } from '../dist/core/bind.js'
 import { processGaps } from '../dist/core/audit.js'
 import { FINDINGS_TOOL } from '../dist/core/critique.js'
 import type { PendingTriage, Verdict } from '../dist/core/critique.js'
-import { COACH_FLOWS, coachBand, goneOnAfterTurn, itemProgress, readCoachFlow, turnItem, turnWords, WORK_REMINDER, WORK_TOOL, workContext, workEvents, workItemsOf, workPrompt } from '../dist/shell/coach.js'
+import { COACH_FLOWS, coachBand, flowsIn, goneOnAfterTurn, itemProgress, readCoachFlow, turnItem, turnWords, WORK_REMINDER, WORK_TOOL, workContext, workEvents, workItemsOf, workPrompt } from '../dist/shell/coach.js'
 import type { CoachFlow, CoachFocus, Doing, GoneOn, WorkGroup, WorkItem } from '../dist/shell/coach.js'
 import { memoryMoveContext, PRACTICE_PROMPT, PRACTICE_TOOL, practiceAnswer, practiceContext } from '../dist/hosts/claude-code/practice.js'
 import { isNew, newPractices, type Practice } from '../dist/core/practices.js'
@@ -204,6 +206,8 @@ const originAtom = atom({ plugin: 'gemworks', key: 'origin' } as const, null as 
 const queuedAtom = atom({ plugin: 'gemworks', key: 'queued' } as const, [] as GemworksJson)
 /** The project's shared session logs: where they are, what they hold, the other session unfolded, the decisions already passed on, a commit in this turn. */
 const sessionsDirAtom = atom({ plugin: 'gemworks', key: 'sessionsDir' } as const, null as string | null)
+/** The other project's record this session writes to, once a brief tied it to a work item there (core/bind.ts): the bridge's own answer no longer moves it. */
+const boundAtom = atom({ plugin: 'gemworks', key: 'bound' } as const, null as string | null)
 const projectSessionsAtom = atom({ plugin: 'gemworks', key: 'projectSessions' } as const, [] as GemworksJson)
 const openSessionAtom = atom({ plugin: 'gemworks', key: 'openSession' } as const, null as string | null)
 /** The initialization (the host's transcripts read into the record, once): its count while it runs, its outcome until the next prompt. */
@@ -565,7 +569,7 @@ async function askPerson($: EngineInterface, d: Extract<BeforeDecision, { kind: 
   const q = preferQuestion(d.key, d.use, d.preferred)
   let chosen: string | undefined
   try {
-    const answer: unknown = await ($.ui as unknown as { ask(question: string, options: string[]): Promise<unknown> }).ask(q.question, q.options)
+    const answer: unknown = await $.ui.ask(q.question, q.options)
     chosen = typeof answer === 'string' ? answer : undefined
   } catch {
     chosen = undefined
@@ -797,6 +801,35 @@ async function loadProjectSessions($: EngineInterface): Promise<SessionSummary[]
   return sessions
 }
 
+/**
+ * A prompt that carries a brief's mark ties this session to the project the brief came from: its record goes there from
+ * now on. Only where that project already keeps a record that holds the work item; anything else leaves the session
+ * where it was, and says nothing.
+ */
+async function bindFromPrompt($: EngineInterface, text: string): Promise<void> {
+  if ((await read($, boundAtom)) !== null) return
+  const mark = readMark(text)
+  const dir = mark !== undefined ? sessionsDirIn(mark.project) : undefined
+  if (mark === undefined || dir === undefined) return
+  const own = await read($, sessionsDirAtom)
+  if (own !== null && own.replace(/\\/g, '/') === dir.replace(/\\/g, '/')) return
+  let entries: { name: string; kind: string }[]
+  try { entries = [...(await $.fs.list(dir))] } catch { return }
+  const names = entries.map((en) => en.name)
+  let held = false
+  for (const en of entries) {
+    if (en.kind !== 'file' || !isLogName(en.name, names)) continue
+    try { held = parseLog(String(await $.fs.read(`${dir}/${en.name}`))).some((x) => x.t === 'item' && x.id === mark.item) } catch { held = false }
+    if (held) break
+  }
+  if (!held) return
+  await update($, boundAtom, () => dir)
+  await update($, sessionsDirAtom, () => dir)
+  logsRead.clear()
+  await loadProjectSessions($)
+  $.ui.toast((await words($))('这个会话记到 {0} 的 #{1}', mark.project, mark.item))
+}
+
 /** A person's prompt: into this session's log as the next turn; the other sessions' decisions it has not heard come back as the line beside it. */
 async function sessionsOnPrompt($: EngineInterface, text: string): Promise<string[]> {
   const at = await nowIso($)
@@ -833,7 +866,7 @@ async function noteDecisions($: EngineInterface, event: unknown): Promise<ToolCa
   let note: NoteRead = { decided: [], status: [], unfound: [] }
   const events = await appendOwn($, (so) => {
     note = readNote(args, personPrompts(so))
-    return note.decided.map((d): SessionEvent => ({ t: 'decision', turn: currentTurn(so), at, text: d.text, by: d.by, ...(d.said !== undefined ? { said: d.said } : {}) }))
+    return noteEvents(note, currentTurn(so), at)
   })
   if (events.length === 0) return { result: 'Nothing recorded: the session record could not be written.' }
   await loadProjectSessions($)
@@ -971,6 +1004,23 @@ async function movedOf($: EngineInterface, t: T): Promise<(p: PromptRecord) => T
     const one = moved.length === 1 ? moved[0] : undefined
     return { words: turnWords(turn, flows, learned.filter((x) => x.turn === turn.turn), t), ...(one !== undefined ? { item: { id: one.id, title: one.title } } : {}) }
   }
+}
+
+/** A work item's brief from the record as this session holds it, in the person's language; undefined for an id not on record. */
+async function briefFor($: EngineInterface, id: string): Promise<string | undefined> {
+  const t = await words($)
+  const item = (await workItems($)).find((i) => i.id === id)
+  const flow = flowsIn(await coachFlowsKept($), t).find((f) => f.name === item?.flow)
+  if (item === undefined || flow === undefined) return undefined
+  const geml = await gemlDir($)
+  return briefText(item, flow, decisionsOfItem(id, ((await read($, projectSessionsAtom)) as unknown as SessionSummary[] | null) ?? []), t, geml !== null ? geml.replace(/[\\/]\.geml[\\/]?$/, '') : undefined)
+}
+
+/** The brief tool: the item's brief as the tool's answer, for the model to hand on whole. */
+async function serveBrief($: EngineInterface, event: unknown): Promise<ToolCallResult> {
+  const id = String(toolArgs(event as Record<string, unknown>)['item'] ?? '').trim().replace(/^#/, '')
+  await loadProjectSessions($)
+  return { result: (await briefFor($, id)) ?? NO_BRIEF }
 }
 
 /** The project's .geml/ directory: where its sessions are kept; null until the bridge said. */
@@ -1300,7 +1350,7 @@ async function recordWork($: EngineInterface, event: unknown): Promise<ToolCallR
   // The process audit, told back: an item closed short of what its steps' judges ask for is recorded all the same.
   const short = made.flatMap((e) => {
     const flow = e.t === 'item' && e.status === 'done' ? flows.find((f) => f.name === e.flow) : undefined
-    const gaps = e.t === 'item' && flow !== undefined ? processGaps({ met: e.met ?? [], status: e.status, ...(e.unreviewed === true ? { unreviewed: true as const } : {}) }, flow) : []
+    const gaps = e.t === 'item' && flow !== undefined ? processGaps({ met: e.met ?? [], status: e.status, ...(e.unreviewed === true ? { unreviewed: true as const } : {}), ...(e.answered !== undefined ? { answered: e.answered } : {}), ...(e.accepted !== undefined ? { accepted: e.accepted } : {}) }, flow) : []
     return gaps.length > 0 && e.t === 'item' ? [`#${e.id} closed with gaps (${gaps.map((g) => `${g.step} ${g.kind}`).join(', ')}): its sign-off sheet lists them`] : []
   })
   return { result: `Recorded ${said}.${short.length > 0 ? ` ${short.join('; ')}.` : ''}${errors.length > 0 ? ` Left out: ${errors.join('; ')}.` : ''}` }
@@ -1348,6 +1398,8 @@ async function registerAsk($: EngineInterface, event: unknown): Promise<ToolCall
   if ('error' in asked) return { result: `Not registered: ${asked.error}.` }
   const stamped = { ...asked, at: await nowIso($) }
   await update($, askedAtom, (was) => [...(was ?? []).filter((q) => q.question !== asked.question), stamped])
+  // Into the project's record too, so its other sessions know it is asked here; this session's next prompt takes it away.
+  try { await appendOwn($, (so) => [{ t: 'ask', turn: currentTurn(so), at: stamped.at, question: asked.question, options: asked.options, ...(asked.recommended !== undefined ? { recommended: asked.recommended } : {}), ...(asked.item !== undefined ? { item: asked.item } : {}) }]) } catch { /* the band asks it all the same */ }
   return { result: 'Registered: the status band asks it with these answers once this turn ends.' }
 }
 
@@ -1410,7 +1462,7 @@ async function loadFacts($: EngineInterface): Promise<void> {
   }
   if (res.attention === undefined) return
   const dir = res.sessions
-  if (dir !== undefined && dir !== (await read($, sessionsDirAtom))) {
+  if (dir !== undefined && dir !== (await read($, sessionsDirAtom)) && (await read($, boundAtom)) === null) {
     await update($, sessionsDirAtom, () => dir)
     await loadProjectSessions($)
   }
@@ -1473,7 +1525,7 @@ async function startBridge($: EngineInterface): Promise<void> {
   startTries = 0
   startRetrying = false
   const dir = res.ok ? res.sessions : undefined
-  if (dir !== undefined && dir !== (await read($, sessionsDirAtom))) await update($, sessionsDirAtom, () => dir)
+  if (dir !== undefined && dir !== (await read($, sessionsDirAtom)) && (await read($, boundAtom)) === null) await update($, sessionsDirAtom, () => dir)
   if (res.ok && res.practices !== undefined) await update($, practicesAtom, () => res.practices as unknown as GemworksJson)
   // The coach's flows, read once the project's home is known (its own flows sit beside its sessions).
   $.clock.after(0, () => { void coachFlows($).catch(() => undefined); void loadGrowth($).catch(() => undefined); void restoreFromLog($) })
@@ -2362,7 +2414,7 @@ async function dialogRows($: EngineInterface, t: T, dialog: Dialog, columns: num
     }, text(t('状态带、看板、提醒的文字跟着换；流程自己的标题和说明保持作者写的语言。'), 'dim'))
     rows.push(label('judge', t('状态带')), check('judge.enabled', s.judge.enabled, t('可直接输入回答状态带上的问题'), t('用小模型把你输入的文字匹配到待你决定的问题；有把握直接选，否则先问。')))
     rows.push(label('learn', t('学习')), check('learn.enabled', s.learn.enabled, t('从你的纠正里提议做法和流程步骤'), t('每条提示词交给小模型归类，攒成纠正账本、提议流程步骤；关掉后不再读你的提示词。')))
-    rows.push(label('critique', t('后台评论')), check('critique.enabled', s.critique.enabled, t('工作项完成后，在后台请多个视角找问题'), t('每个项目每天最多花 100 万 token；关闭后，到达评论这一步的工作项记为未评论。')))
+    rows.push(label('critique', t('后台评论')), check('critique.enabled', s.critique.enabled, t('工作项完成后，在后台请多个视角找问题'), t('每个项目每天最多花 66 万 token；关闭后，到达评论这一步的工作项记为未评论。')))
     if (terminal) {
       rows.push(label('notify', t('桌面提醒')),
         check('notify.inbox', s.notify.inbox, t('待你决定的问题')),
@@ -2602,6 +2654,7 @@ export const register: Register = (on) => {
     await registerOne($, ARTIFACT_TOOL.name, () => $.tool.register({ name: ARTIFACT_TOOL.name, description: ARTIFACT_TOOL.description, inputSchema: ARTIFACT_TOOL.inputSchema as unknown as Record<string, unknown>, isDeferred: false }))
     await registerOne($, ASK_TOOL.name, () => $.tool.register({ name: ASK_TOOL.name, description: ASK_TOOL.description, inputSchema: ASK_TOOL.inputSchema as unknown as Record<string, unknown>, isDeferred: false }))
     await registerOne($, WORK_TOOL.name, () => $.tool.register({ name: WORK_TOOL.name, description: WORK_TOOL.description, inputSchema: WORK_TOOL.inputSchema as unknown as Record<string, unknown>, isDeferred: false }))
+    await registerOne($, BRIEF_TOOL.name, () => $.tool.register({ name: BRIEF_TOOL.name, description: BRIEF_TOOL.description, inputSchema: BRIEF_TOOL.inputSchema as unknown as Record<string, unknown>, isDeferred: false }))
     await registerOne($, FINDINGS_TOOL.name, () => $.tool.register({ name: FINDINGS_TOOL.name, description: FINDINGS_TOOL.description, inputSchema: FINDINGS_TOOL.inputSchema as unknown as Record<string, unknown>, isDeferred: false }))
     await registerOne($, PRACTICE_TOOL.name, () => $.tool.register({ name: PRACTICE_TOOL.name, description: PRACTICE_TOOL.description, inputSchema: PRACTICE_TOOL.inputSchema as unknown as Record<string, unknown>, isDeferred: false }))
     await registerOne($, PROPOSE_TOOL.name, () => $.tool.register({ name: PROPOSE_TOOL.name, description: PROPOSE_TOOL.description, inputSchema: PROPOSE_TOOL.inputSchema as unknown as Record<string, unknown>, isDeferred: false }))
@@ -2690,7 +2743,7 @@ export const register: Register = (on) => {
     if (e.agentId === undefined && (CLAUDE_CODE_TOOLS.write.includes(tool) || CLAUDE_CODE_TOOLS.run.includes(tool) || tool === 'Artifact' || tool === `mcp__gemworks__${ASK_TOOL.name}`)) turnActed = true
     // How often each tool is used: every call is noted under its day as it starts, by the key the dictionary would give it, gemworks's own too.
     await noteUsage($, tool, toolArgs(e as unknown as Record<string, unknown>))
-    if (isOwnTool(tool) || tool === `mcp__gemworks__${NOTE_TOOL.name}` || tool === `mcp__gemworks__${ARTIFACT_TOOL.name}` || tool === `mcp__gemworks__${ASK_TOOL.name}` || tool === `mcp__gemworks__${WORK_TOOL.name}` || tool === `mcp__gemworks__${FINDINGS_TOOL.name}` || tool === `mcp__gemworks__${PRACTICE_TOOL.name}` || tool === `mcp__gemworks__${PROPOSE_TOOL.name}` || tool === `mcp__gemworks__${RULE_TOOL.name}`) return next(e)
+    if (isOwnTool(tool) || tool === `mcp__gemworks__${NOTE_TOOL.name}` || tool === `mcp__gemworks__${ARTIFACT_TOOL.name}` || tool === `mcp__gemworks__${ASK_TOOL.name}` || tool === `mcp__gemworks__${WORK_TOOL.name}` || tool === `mcp__gemworks__${BRIEF_TOOL.name}` || tool === `mcp__gemworks__${FINDINGS_TOOL.name}` || tool === `mcp__gemworks__${PRACTICE_TOOL.name}` || tool === `mcp__gemworks__${PROPOSE_TOOL.name}` || tool === `mcp__gemworks__${RULE_TOOL.name}`) return next(e)
     // A rule the person made holds a call while the step it requires is unmet; an outward action not let through is asked
     // about (outward.tsx); a check that fails lets the call through.
     try {
@@ -2821,6 +2874,7 @@ export const register: Register = (on) => {
   on('tool.call', { tool: 'mcp__gemworks__artifact' }, ($, e) => recordArtifact($, e)).catch(() => ({ result: 'gemworks could not record that' }))
   on('tool.call', { tool: 'mcp__gemworks__ask' }, ($, e) => registerAsk($, e)).catch(() => ({ result: 'gemworks could not register that' }))
   on('tool.call', { tool: 'mcp__gemworks__work' }, ($, e) => recordWork($, e)).catch(() => ({ result: 'gemworks could not record that' }))
+  on('tool.call', { tool: 'mcp__gemworks__brief' }, ($, e) => serveBrief($, e)).catch(() => ({ result: 'gemworks could not put that brief together' }))
   on('tool.call', { tool: 'mcp__gemworks__findings' }, ($, e) => recordFindings($, e)).catch(() => ({ result: 'gemworks could not record that' }))
   on('tool.call', { tool: 'mcp__gemworks__practice' }, ($, e) => recordPractices($, e)).catch(() => ({ result: 'gemworks could not record that' }))
   on('tool.call', { tool: 'mcp__gemworks__propose' }, ($, e) => recordProposals($, e)).catch(() => ({ result: 'gemworks could not record that' }))
@@ -2896,6 +2950,8 @@ export const register: Register = (on) => {
   on('prompt.submit', async ($, e, next) => {
     // Where it came from: this machine's prompt box, or Remote Control (a plugin's own prompt keeps the last).
     const person = fromPerson(e.origin as { kind: string; asUser?: boolean })
+    // A brief's mark in the prompt, whoever sent it (the person, or the session that started this one): the record follows the work item.
+    if (e.origin.kind !== 'plugin' || person) { try { await bindFromPrompt($, e.text) } catch { /* the session stays where it was */ } }
     turnBusy = true
     turnActed = false
     turnReported = false
@@ -2914,6 +2970,11 @@ export const register: Register = (on) => {
     const news = [...(await prefaceFor($)), ...(person ? [...(await attentionOnPrompt($, e.text)), ...(await sessionsOnPrompt($, heard).catch(() => [] as string[]))] : [])]
     // The work items on the way, by id, so the turn's report updates them rather than reporting them anew.
     try { news.push(...workContext(await workItems($), await coachFlows($))) } catch { /* the model reports them anew */ }
+    // A question another session has open on one of them: not asked again here.
+    try {
+      const sessions = ((await read($, projectSessionsAtom)) as unknown as SessionSummary[] | null) ?? []
+      news.push(...askedElsewhereContext(askedElsewhere(sessions, await $.session.id().catch(() => '')), (await workItems($)).filter((i) => i.status === 'open').map((i) => i.id)))
+    } catch { /* it may be asked twice */ }
     // A work item whose critique is due: the model is told once to run its lenses in the background.
     try { news.push(...(await critiqueContext($))) } catch { /* the critique waits for the next prompt */ }
     // The practices of the step this session's work item stands at; on a project's first start, the ask to move its memory onto the steps.
@@ -3387,7 +3448,7 @@ export const register: Register = (on) => {
 // What act.tsx, manual.tsx, outward.tsx and artifacts.tsx, split from this module, use of it.
 export {
   CELL_MARK, CELL_TONE, HEADING, QUEUED_MATCH_MS, RULE, SELECTED, SHADE, STORE_SETTINGS, TURNS_SHOWN, answerOf,
-  appendOwn, artifactItem, attentionOnPrompt, bridge, checkLatest, coachFlows, coachFlowsKept, correctionsKept, dismissedOf,
+  appendOwn, artifactItem, attentionOnPrompt, bridge, briefFor, checkLatest, coachFlows, coachFlowsKept, correctionsKept, dismissedOf,
   drawGlyph, drawIcon, drawLink, exportText, gemlDir, hairline, iconButton, loadBoard, loadCorrections, loadGrowth,
   loadMade, loadMemory, loadPractices, loadProjectSessions, loadWorkflows, nowIso, openBoard, openDialog, openFile,
   outwardChanged, practicesKept, press, proposalsKept, readAttention, readBoard, readPrompts,

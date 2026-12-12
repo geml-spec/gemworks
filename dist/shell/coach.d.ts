@@ -1,5 +1,5 @@
 import type { Cell } from "../core/progress.js";
-import type { SessionSummary, SessionTurn } from "../core/session-log.js";
+import { type SessionSummary, type SessionTurn } from "../core/session-log.js";
 import { type Finding, type PendingTriage, type Verdict } from "../core/critique.js";
 import { type Practice } from "../core/practices.js";
 import type { LedgerCard, PracticeCount } from "../core/corrections.js";
@@ -114,6 +114,8 @@ export declare function doingNote(i: WorkItem, doing: Doing | null | undefined, 
 export declare function workRows(items: readonly WorkItem[], flows: readonly CoachFlow[], t: T, o?: WorkRowsOptions): BoardRow[];
 /** What a turn did, in words for the sessions tab: each work item it moved and how, each decision, each practice it learned. */
 export declare function turnWords(turn: SessionTurn, flows: readonly CoachFlow[], learned: readonly Practice[], t: T): string[];
+/** How much of a checklist answer an unfolded row shows; the whole of it is on the item's sign-off sheet. */
+export declare const ANSWER_SHOWN = 48;
 /** A work item's history, oldest first, across every session: each turn that moved it — how, and what that turn decided. */
 export declare function itemHistory(id: string, sessions: readonly SessionSummary[], flows: readonly CoachFlow[], t: T): {
     at: string;

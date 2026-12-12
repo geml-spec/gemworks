@@ -235,6 +235,7 @@ export type BoardAction =
     step: string;
     yes: boolean;
     label: string;
+    to?: string;
 }
 /**
  * The person's word on findings of a work item's critique (`critique` the findings event's time): each taken, declined
@@ -280,6 +281,11 @@ export type BoardAction =
 /** 转到本会话: another session's work item taken over by this one, which then offers its 好，做吧. */
  | {
     op: "work-take";
+    id: string;
+}
+/** 生成简报: the item's brief written under the project's .geml/briefs/ and named in the prompt box, to send on or hand to another session. */
+ | {
+    op: "work-brief";
     id: string;
 }
 /** 标为完成, 放下: a work item closed by the person's word, any session's. */

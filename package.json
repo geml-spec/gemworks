@@ -1,27 +1,7 @@
 {
   "name": "@geml/gemworks",
-  "version": "0.4.23",
+  "version": "0.4.29",
   "description": "A workbench right beside your agent chat: it keeps your artifacts in order, sums up what you've learned, remembers what you've decided, and lets your workflow grow on its own. A Claude Code plugin, adapters for Codex, Antigravity, DeepSeek Harness and Pi, an MCP server for other hosts, and a CLI.",
-  "license": "AGPL-3.0-only",
-  "type": "module",
-  "main": "dist/index.js",
-  "types": "dist/index.d.ts",
-  "bin": {
-    "gemworks": "dist/cli.js",
-    "gwx": "dist/cli.js"
-  },
-  "engines": {
-    "node": ">=22"
-  },
-  "homepage": "https://github.com/geml-spec/gemworks",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/geml-spec/gemworks.git"
-  },
-  "bugs": "https://github.com/geml-spec/gemworks/issues",
-  "publishConfig": {
-    "access": "public"
-  },
   "keywords": [
     "dsh-plugin",
     "dsh",
@@ -35,117 +15,15 @@
     "journal",
     "mcp"
   ],
-  "files": ["dist", "skills", "flows", "host-skills", "THIRD_PARTY_NOTICES.md", "CHANGELOG.md", ".claude-plugin/plugin.json", "hooks", "cordis.patch.yml", "LICENSE", ".codex-plugin/plugin.json", "codex", ".codexignore", "client.js", ".antigravity-plugin/plugin.json", "hooks.json", "mcp_config.json", "assets"],
-  "scripts": {
-    "build": "tsc && node scripts/bundle.mjs",
-    "test": "npm run build && node test/all.mjs",
-    "test:claude": "npm run build && claude plugin validate . && claude plugin test .",
-    "coverage": "node scripts/coverage.mjs",
-    "release": "node scripts/publish.mjs",
-    "walkthrough": "node scripts/walkthrough/walkthrough.mjs"
+  "homepage": "https://github.com/geml-spec/gemworks",
+  "bugs": "https://github.com/geml-spec/gemworks/issues",
+  "license": "AGPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/geml-spec/gemworks.git"
   },
-  "dsh": {
-    "bundle": {
-      "patch": "./cordis.patch.yml"
-    },
-    "client": {
-      "platform": "web",
-      "inject": ["@deepseek-ai/dsh-client-ui-sidebar-right"]
-    }
-  },
-  "dependencies": {
-    "@geml/geml": "^1.13.1"
-  },
-  "devDependencies": {
-    "@deepseek-ai/cordis": "^4.0.5",
-    "@deepseek-ai/dsh-agent": "^0.2.0-rc.2",
-    "@deepseek-ai/dsh-agent-loop": "^0.2.0-rc.2",
-    "@deepseek-ai/dsh-agent-loop-testkit": "^0.2.0-rc.2",
-    "@deepseek-ai/dsh-brand": "^0.2.0-rc.2",
-    "@deepseek-ai/dsh-invariants": "^0.2.0-rc.2",
-    "@deepseek-ai/dsh-llm": "^0.2.0-rc.2",
-    "@deepseek-ai/dsh-scope": "^0.2.0-rc.2",
-    "@deepseek-ai/dsh-session": "^0.2.0-rc.2",
-    "@deepseek-ai/dsh-session-persistence": "^0.2.0-rc.2",
-    "@deepseek-ai/dsh-session-projection": "^0.2.0-rc.2",
-    "@deepseek-ai/dsh-settings": "^0.2.0-rc.2",
-    "@deepseek-ai/dsh-system-prompt": "^0.2.0-rc.2",
-    "@deepseek-ai/dsh-tools": "^0.2.0-rc.2",
-    "@deepseek-ai/dsh-user-approval": "^0.2.0-rc.2",
-    "@deepseek-ai/schemastery": "^3.18.2",
-    "@earendil-works/pi-coding-agent": "^1.4.0",
-    "@types/node": "^26.5.0",
-    "c8": "^12.0.0",
-    "esbuild": "0.28.2",
-    "typebox": "^1.3.7",
-    "typescript": "^7.0.2"
-  },
-  "peerDependencies": {
-    "@deepseek-ai/cordis": "^4.0.5",
-    "@deepseek-ai/dsh-agent": "^0.2.0-rc.2",
-    "@deepseek-ai/dsh-llm": "^0.2.0-rc.2",
-    "@deepseek-ai/dsh-session": "^0.2.0-rc.2",
-    "@deepseek-ai/dsh-system-prompt": "^0.2.0-rc.2",
-    "@deepseek-ai/dsh-tools": "^0.2.0-rc.2",
-    "@deepseek-ai/dsh-user-approval": "^0.2.0-rc.2",
-    "@deepseek-ai/schemastery": "^3.18.2",
-    "@earendil-works/pi-coding-agent": "*",
-    "typebox": "*"
-  },
-  "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "default": "./dist/index.js"
-    },
-    "./dsh": {
-      "types": "./dist/hosts/dsh/plugin.d.ts",
-      "default": "./dist/hosts/dsh/plugin.js"
-    },
-    "./pi": {
-      "types": "./dist/hosts/pi/extension.d.ts",
-      "default": "./dist/hosts/pi/extension.js"
-    },
-    "./client": "./client.js",
-    "./package.json": "./package.json"
-  },
-  "pi": {
-    "extensions": [
-      "./dist/hosts/pi/extension.js"
-    ],
-    "skills": [
-      "./host-skills"
-    ]
-  },
-  "peerDependenciesMeta": {
-    "@deepseek-ai/cordis": {
-      "optional": true
-    },
-    "@deepseek-ai/dsh-agent": {
-      "optional": true
-    },
-    "@deepseek-ai/dsh-llm": {
-      "optional": true
-    },
-    "@deepseek-ai/dsh-session": {
-      "optional": true
-    },
-    "@deepseek-ai/dsh-system-prompt": {
-      "optional": true
-    },
-    "@deepseek-ai/dsh-tools": {
-      "optional": true
-    },
-    "@deepseek-ai/dsh-user-approval": {
-      "optional": true
-    },
-    "@deepseek-ai/schemastery": {
-      "optional": true
-    },
-    "@earendil-works/pi-coding-agent": {
-      "optional": true
-    },
-    "typebox": {
-      "optional": true
-    }
+  "type": "module",
+  "engines": {
+    "node": ">=22"
   }
 }

@@ -22,6 +22,8 @@ export interface Progress {
 /**
  * Where an item stands: `met` the steps whose requirement is met, `running`
  * the fact steps a check is under way for. A final step is met once every
- * other step is; until then it is ahead.
+ * other step is; until then it is ahead. `exempt` the unmet steps the item
+ * does not owe: the item never stands at one, and behind a later step met
+ * they are ahead, not skipped.
  */
-export declare function progressOf(steps: readonly ProgressStep[], met: ReadonlySet<string>, running?: ReadonlySet<string>): Progress;
+export declare function progressOf(steps: readonly ProgressStep[], met: ReadonlySet<string>, running?: ReadonlySet<string>, exempt?: ReadonlySet<string>): Progress;
