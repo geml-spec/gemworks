@@ -247,7 +247,7 @@ test("what a critique costs: tokens weighed by price, cache reads a tenth; summe
   assert.equal(spendOf({ input_tokens: 1000, output_tokens: 2000, cache_read_input_tokens: 50_000, cache_creation_input_tokens: 3000 }), 11_000);
   assert.equal(spendOf(null), 0);
   assert.equal(spendOf({ input_tokens: 10, output_tokens: null }), 10);
-  assert.equal(CRITIQUE_DAILY, 1_000_000);
+  assert.equal(CRITIQUE_DAILY, 660_000);
   const head = (id) => ({ t: "session", at: AT, id, host: "claude-code" });
   const spend = (at, tokens, item = "d1", agent = "a1") => ({ t: "spend", turn: 2, at, item, agent, tokens });
   const log = formatLog([head("s1"), spend("2026-11-27T10:00:00.000Z", 400_000), spend("2026-11-28T10:00:00.000Z", 300_000)]);
@@ -261,10 +261,10 @@ test("what a critique costs: tokens weighed by price, cache reads a tenth; summe
   const zh = wordsFor("zh");
   const rows = spendRows([s1, s2], zh, 80, "2026-11-28T12:00:00.000Z");
   // The days are the person's local ones; the tools tab lists today against the limit, then each earlier day.
-  assert.deepEqual(rows.map((r) => r.text), ["评论花费", "今天 55 / 100 万 token", `${localDay("2026-11-27T10:00:00.000Z")}：40 万 token · 1 项`]);
+  assert.deepEqual(rows.map((r) => r.text), ["评论花费", "今天 55 / 66 万 token", `${localDay("2026-11-27T10:00:00.000Z")}：40 万 token · 1 项`]);
   assert.equal(rows[1].tone, "normal");
   const past = spendRows([summarize([head("s3"), spend("2026-11-28T11:00:00.000Z", 1_200_000)])], zh, 80, "2026-11-28T12:00:00.000Z");
-  assert.deepEqual(past.slice(1).map((r) => [r.text, r.tone]), [["今天 120 / 100 万 token", "warning"], ["今天的评论额度用完了，明天继续", "warning"]], "past the limit");
+  assert.deepEqual(past.slice(1).map((r) => [r.text, r.tone]), [["今天 120 / 66 万 token", "warning"], ["今天的评论额度用完了，明天继续", "warning"]], "past the limit");
   assert.deepEqual(spendRows([s2].map(() => summarize([head("s4")])), zh, 80, AT), [], "none spent: nothing shown");
 });
 
