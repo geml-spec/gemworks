@@ -843,6 +843,10 @@ export const WORDS: Readonly<Record<string, Entry>> = {
   "验收 {0} 条没有证据（{1}）": { en: "{0} acceptance lines without evidence ({1})", ja: "受け入れ {0} 件に証拠なし（{1}）" },
   "验收 {0} 条只在弱环境里过（{1}）": { en: "{0} acceptance lines proved only in a weak environment ({1})", ja: "受け入れ {0} 件は弱い環境でのみ確認（{1}）" },
   "没有报验收条目": { en: "no acceptance lines reported", ja: "受け入れ項目の報告なし" },
+  // A session bound to another project's work item, and a question asked in another session (core/bind.ts).
+  "这个会话记到 {0} 的 #{1}": { en: "This session records to #{1} of {0}", ja: "このセッションは {0} の #{1} に記録します" },
+  "会话 {0} 在问：{1}": { en: "Session {0} asks: {1}", ja: "セッション {0} が質問中：{1}" },
+  "去那个会话里回答": { en: "Answer it in that session", ja: "そのセッションで回答してください" },
   // A work item's brief (core/brief.ts): the board's button and the text itself.
   "生成简报": { en: "Make brief", ja: "ブリーフ作成" },
   "简报没有生成": { en: "The brief was not made", ja: "ブリーフを作成できませんでした" },

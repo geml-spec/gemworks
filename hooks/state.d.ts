@@ -154,6 +154,8 @@ declare module 'claude-code' {
       queued: GemworksJson
       /** The directory of the project's shared session logs (the main working tree's .geml/sessions/), as the bridge said. */
       sessionsDir: string | null
+      /** The other project's record a brief tied this session to; null while it records to its own repository's. */
+      bound: string | null
       /** The project's sessions as their logs hold them (SessionSummary[], answers left out). */
       projectSessions: GemworksJson
       /** The other session unfolded on the session tab (its id). */

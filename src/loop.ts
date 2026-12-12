@@ -249,7 +249,7 @@ export function briefAt(root: string, args: Record<string, unknown>): LoopResult
   const item = workItemsAt(root, flows).find((i) => i.id === id);
   const flow = flowsIn(flows, t).find((f) => f.name === item?.flow);
   if (item === undefined || flow === undefined) return { ok: false, text: NO_BRIEF };
-  return { ok: true, text: briefText(item, flow, decisionsOfItem(id, readSessions(root)), t) };
+  return { ok: true, text: briefText(item, flow, decisionsOfItem(id, readSessions(root)), t, dirname(gemlHome(root))) };
 }
 
 /** One of the loop's tools, called: its answer, or undefined for a name that is none of them. */

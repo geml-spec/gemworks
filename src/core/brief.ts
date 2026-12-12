@@ -6,6 +6,7 @@
 // own words, a model's is marked as one the person did not say. Pure: the
 // caller reads the record and hands the text on (the brief tool, the board's
 // button).
+import { briefMark } from "./bind.js";
 import type { DecidedBy, SessionSummary } from "./session-log.js";
 import { checklistsOf, itemProgress, type CoachFlow, type WorkItem } from "./work.js";
 
@@ -44,7 +45,7 @@ export function decisionsOfItem(id: string, sessions: readonly SessionSummary[])
 const flat = (s: string): string => s.replace(/\s+/g, " ").trim();
 
 /** The brief of an item on its flow (the flow in the person's words), with the decisions on it. */
-export function briefText(item: WorkItem, flow: CoachFlow, decisions: readonly BriefDecision[], t: BriefSay = SAY_ZH): string {
+export function briefText(item: WorkItem, flow: CoachFlow, decisions: readonly BriefDecision[], t: BriefSay = SAY_ZH, project?: string): string {
   const out: string[] = [
     `# ${t("简报：{0}（#{1}）", flat(item.title), item.id)}`,
     "",
@@ -73,6 +74,8 @@ export function briefText(item: WorkItem, flow: CoachFlow, decisions: readonly B
   out.push("", `## ${t("现在在哪")}`, "", t("{0} · {1}（已过：{2}）", flat(flow.title), flat(here?.title ?? t("完成")), met.length > 0 ? met.map(flat).join(t("、")) : t("无")));
   if (item.needs !== "") out.push(t("还需：{0}", flat(item.needs)));
   if (item.next !== "") out.push(t("下一步：{0}", flat(item.next)));
+  // The line a session handed this brief is tied to the item by (core/bind.ts): the project's main checkout.
+  if (project !== undefined && project !== "") out.push("", briefMark(item.id, project));
   return `${out.join("\n")}\n`;
 }
 

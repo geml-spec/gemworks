@@ -47,6 +47,7 @@ import type { LabelledPrompt } from '../dist/core/corrections.js'
 import { ARTIFACT_TOOL, isMadeForPeople } from '../dist/core/artifact-tool.js'
 import { ASK_PROMPT, ASK_TOOL, askedOf } from '../dist/core/ask-tool.js'
 import { BRIEF_TOOL, briefText, decisionsOfItem, NO_BRIEF } from '../dist/core/brief.js'
+import { askedElsewhere, askedElsewhereContext, readMark, sessionsDirIn } from '../dist/core/bind.js'
 import { processGaps } from '../dist/core/audit.js'
 import { FINDINGS_TOOL } from '../dist/core/critique.js'
 import type { PendingTriage, Verdict } from '../dist/core/critique.js'
@@ -205,6 +206,8 @@ const originAtom = atom({ plugin: 'gemworks', key: 'origin' } as const, null as 
 const queuedAtom = atom({ plugin: 'gemworks', key: 'queued' } as const, [] as GemworksJson)
 /** The project's shared session logs: where they are, what they hold, the other session unfolded, the decisions already passed on, a commit in this turn. */
 const sessionsDirAtom = atom({ plugin: 'gemworks', key: 'sessionsDir' } as const, null as string | null)
+/** The other project's record this session writes to, once a brief tied it to a work item there (core/bind.ts): the bridge's own answer no longer moves it. */
+const boundAtom = atom({ plugin: 'gemworks', key: 'bound' } as const, null as string | null)
 const projectSessionsAtom = atom({ plugin: 'gemworks', key: 'projectSessions' } as const, [] as GemworksJson)
 const openSessionAtom = atom({ plugin: 'gemworks', key: 'openSession' } as const, null as string | null)
 /** The initialization (the host's transcripts read into the record, once): its count while it runs, its outcome until the next prompt. */
@@ -798,6 +801,35 @@ async function loadProjectSessions($: EngineInterface): Promise<SessionSummary[]
   return sessions
 }
 
+/**
+ * A prompt that carries a brief's mark ties this session to the project the brief came from: its record goes there from
+ * now on. Only where that project already keeps a record that holds the work item; anything else leaves the session
+ * where it was, and says nothing.
+ */
+async function bindFromPrompt($: EngineInterface, text: string): Promise<void> {
+  if ((await read($, boundAtom)) !== null) return
+  const mark = readMark(text)
+  const dir = mark !== undefined ? sessionsDirIn(mark.project) : undefined
+  if (mark === undefined || dir === undefined) return
+  const own = await read($, sessionsDirAtom)
+  if (own !== null && own.replace(/\\/g, '/') === dir.replace(/\\/g, '/')) return
+  let entries: { name: string; kind: string }[]
+  try { entries = [...(await $.fs.list(dir))] } catch { return }
+  const names = entries.map((en) => en.name)
+  let held = false
+  for (const en of entries) {
+    if (en.kind !== 'file' || !isLogName(en.name, names)) continue
+    try { held = parseLog(String(await $.fs.read(`${dir}/${en.name}`))).some((x) => x.t === 'item' && x.id === mark.item) } catch { held = false }
+    if (held) break
+  }
+  if (!held) return
+  await update($, boundAtom, () => dir)
+  await update($, sessionsDirAtom, () => dir)
+  logsRead.clear()
+  await loadProjectSessions($)
+  $.ui.toast((await words($))('这个会话记到 {0} 的 #{1}', mark.project, mark.item))
+}
+
 /** A person's prompt: into this session's log as the next turn; the other sessions' decisions it has not heard come back as the line beside it. */
 async function sessionsOnPrompt($: EngineInterface, text: string): Promise<string[]> {
   const at = await nowIso($)
@@ -980,7 +1012,8 @@ async function briefFor($: EngineInterface, id: string): Promise<string | undefi
   const item = (await workItems($)).find((i) => i.id === id)
   const flow = flowsIn(await coachFlowsKept($), t).find((f) => f.name === item?.flow)
   if (item === undefined || flow === undefined) return undefined
-  return briefText(item, flow, decisionsOfItem(id, ((await read($, projectSessionsAtom)) as unknown as SessionSummary[] | null) ?? []), t)
+  const geml = await gemlDir($)
+  return briefText(item, flow, decisionsOfItem(id, ((await read($, projectSessionsAtom)) as unknown as SessionSummary[] | null) ?? []), t, geml !== null ? geml.replace(/[\\/]\.geml[\\/]?$/, '') : undefined)
 }
 
 /** The brief tool: the item's brief as the tool's answer, for the model to hand on whole. */
@@ -1365,6 +1398,8 @@ async function registerAsk($: EngineInterface, event: unknown): Promise<ToolCall
   if ('error' in asked) return { result: `Not registered: ${asked.error}.` }
   const stamped = { ...asked, at: await nowIso($) }
   await update($, askedAtom, (was) => [...(was ?? []).filter((q) => q.question !== asked.question), stamped])
+  // Into the project's record too, so its other sessions know it is asked here; this session's next prompt takes it away.
+  try { await appendOwn($, (so) => [{ t: 'ask', turn: currentTurn(so), at: stamped.at, question: asked.question, options: asked.options, ...(asked.recommended !== undefined ? { recommended: asked.recommended } : {}), ...(asked.item !== undefined ? { item: asked.item } : {}) }]) } catch { /* the band asks it all the same */ }
   return { result: 'Registered: the status band asks it with these answers once this turn ends.' }
 }
 
@@ -1427,7 +1462,7 @@ async function loadFacts($: EngineInterface): Promise<void> {
   }
   if (res.attention === undefined) return
   const dir = res.sessions
-  if (dir !== undefined && dir !== (await read($, sessionsDirAtom))) {
+  if (dir !== undefined && dir !== (await read($, sessionsDirAtom)) && (await read($, boundAtom)) === null) {
     await update($, sessionsDirAtom, () => dir)
     await loadProjectSessions($)
   }
@@ -1490,7 +1525,7 @@ async function startBridge($: EngineInterface): Promise<void> {
   startTries = 0
   startRetrying = false
   const dir = res.ok ? res.sessions : undefined
-  if (dir !== undefined && dir !== (await read($, sessionsDirAtom))) await update($, sessionsDirAtom, () => dir)
+  if (dir !== undefined && dir !== (await read($, sessionsDirAtom)) && (await read($, boundAtom)) === null) await update($, sessionsDirAtom, () => dir)
   if (res.ok && res.practices !== undefined) await update($, practicesAtom, () => res.practices as unknown as GemworksJson)
   // The coach's flows, read once the project's home is known (its own flows sit beside its sessions).
   $.clock.after(0, () => { void coachFlows($).catch(() => undefined); void loadGrowth($).catch(() => undefined); void restoreFromLog($) })
@@ -2915,6 +2950,8 @@ export const register: Register = (on) => {
   on('prompt.submit', async ($, e, next) => {
     // Where it came from: this machine's prompt box, or Remote Control (a plugin's own prompt keeps the last).
     const person = fromPerson(e.origin as { kind: string; asUser?: boolean })
+    // A brief's mark in the prompt, whoever sent it (the person, or the session that started this one): the record follows the work item.
+    if (e.origin.kind !== 'plugin' || person) { try { await bindFromPrompt($, e.text) } catch { /* the session stays where it was */ } }
     turnBusy = true
     turnActed = false
     turnReported = false
@@ -2933,6 +2970,11 @@ export const register: Register = (on) => {
     const news = [...(await prefaceFor($)), ...(person ? [...(await attentionOnPrompt($, e.text)), ...(await sessionsOnPrompt($, heard).catch(() => [] as string[]))] : [])]
     // The work items on the way, by id, so the turn's report updates them rather than reporting them anew.
     try { news.push(...workContext(await workItems($), await coachFlows($))) } catch { /* the model reports them anew */ }
+    // A question another session has open on one of them: not asked again here.
+    try {
+      const sessions = ((await read($, projectSessionsAtom)) as unknown as SessionSummary[] | null) ?? []
+      news.push(...askedElsewhereContext(askedElsewhere(sessions, await $.session.id().catch(() => '')), (await workItems($)).filter((i) => i.status === 'open').map((i) => i.id)))
+    } catch { /* it may be asked twice */ }
     // A work item whose critique is due: the model is told once to run its lenses in the background.
     try { news.push(...(await critiqueContext($))) } catch { /* the critique waits for the next prompt */ }
     // The practices of the step this session's work item stands at; on a project's first start, the ask to move its memory onto the steps.

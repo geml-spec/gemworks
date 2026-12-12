@@ -9,6 +9,7 @@
 // document; its diagram block's JSON is read here as it stands (the bridge's
 // loader checks it). The work-item model itself is core/work.ts. Pure.
 import type { Cell, Judge, Progress } from "../core/progress.js";
+import { askedElsewhere, shortSession } from "../core/bind.js";
 import { ENVIRONMENT_WORDS, type MetStep, type SessionSummary, type SessionTurn, type TurnMove } from "../core/session-log.js";
 import { processGaps } from "../core/audit.js";
 import { recommended, type CritiqueSize, type Finding, type PendingTriage, type Verdict } from "../core/critique.js";
@@ -299,6 +300,10 @@ function itemRows({ i, flow, p, group }: Placed, flows: readonly CoachFlow[], as
         open: { key: `work-open-${i.id}`, label: i.title, action: { op: "work-unfold", id: unfolded ? null : i.id } },
         ...(made !== undefined ? { made } : {}),
       }, ...asks.filter((q) => q.item === i.id).map((q) => askCard(q, asks.indexOf(q), t)), ...(triage !== undefined ? triageRows(triage, t, o.triageView) : []));
+      // A question another session asked about it: said here, answered there (a press here could not reach that session).
+      const theirs = askedElsewhere(o.sessions ?? [], o.own).filter((q) => q.item === i.id && !asks.some((a) => a.question === q.question));
+      for (const q of theirs) rows.push({ kind: "text", text: t("会话 {0} 在问：{1}", shortSession(q.session), oneLine(q.question, ASK_SHOWN)), tone: "dim" });
+      if (theirs.length > 0) rows.push({ kind: "text", text: t("去那个会话里回答"), tone: "dim" });
       // Unfolded: how it came here — each turn that moved it, what it decided — then its prompts and its flow.
       if (unfolded) {
         // Its steps' checklists first: each thing asked and the item's answer, or that it has none.
@@ -360,6 +365,8 @@ export function turnWords(turn: SessionTurn, flows: readonly CoachFlow[], learne
 /** A turn's decision in words, saying whose it is: the person's own, or one only the model recorded. */
 const decidedWords = (turn: SessionTurn, d: string, t: T): string => t(turn.byPerson?.includes(d) === true ? "你定：{0}" : "模型记：{0}", d);
 
+/** How much of another session's question a row shows. */
+const ASK_SHOWN = 80;
 /** How much of a checklist answer an unfolded row shows; the whole of it is on the item's sign-off sheet. */
 export const ANSWER_SHOWN = 48;
 const oneLine = (s: string, max: number): string => { const flat = s.replace(/\s+/g, " ").trim(); return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat; };
