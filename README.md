@@ -114,6 +114,67 @@ as a reference; its steps are proposed to you on the Flow tab.
 - Every tool call you make passes through it, but whenever it fails itself, it lets the call through:
   it never holds you up.
 
+## What the plugin runs, sends and changes
+
+The Claude Code plugin is a hooks module (`hooks/register.tsx` and the files beside it) and the program it runs,
+`dist/gemworks.mjs`, which is this package's own code, built and shipped in the plugin. It downloads nothing and
+installs nothing.
+
+**Programs it runs.** Each is started from a list of arguments with a time limit, not through a shell.
+- `node`, version 22 or later. To find it, the plugin runs `node --version` on the Node binaries in PATH, in nvm's
+  folder and in Program Files. Then it runs `node dist/gemworks.mjs hook`: one process stays open for the session,
+  and some requests start their own. That program reads and writes the project's `.geml/` folder.
+- `git`, to read the project: `rev-parse`, `status`, `symbolic-ref`, `for-each-ref`, `merge-base`, `show`,
+  `worktree list`. It uses them to tell which checkout and work item a call belongs to, and which commits a work item
+  made. To fingerprint the working tree, it runs `git add -A` and `git write-tree` against a temporary copy of the
+  index. That adds objects to `.git/objects`. It never changes your index, branches or files.
+- `gh`, when it is installed and signed in, to read GitHub: `gh pr list` and `gh run list` for the board's pull
+  requests and checks. `gh pr comment --body <text>` runs only when you choose to send an export to the branch's pull
+  request and confirm a dialog that says the comment will be public.
+- To open a file, a folder or a page you asked for: `open` on macOS, `xdg-open` on Linux, and on Windows PowerShell's
+  `Start-Process` with the path in an environment variable. On Windows, `reg query` also reads which browser is the
+  default.
+- The screenshot button: `screencapture -i -c` on macOS, `explorer.exe ms-screenclip:` on Windows, and on Linux the
+  first of `flameshot`, `gnome-screenshot` and `spectacle` that is installed.
+
+**What it sends, and where.** Gemworks has no server of its own.
+- `https://registry.npmjs.org/@geml/gemworks/latest`, a GET with nothing in it, to see whether a newer version is out.
+- Model calls on your own Claude Code account. They label a prompt, judge whether a turn left a question open, read
+  your prompts for corrections and propose practices and flow steps from them, and name the flows. Each call carries
+  the prompt or the answer text it is about. Reading your corrections is on by default; to turn it off, see "Where
+  your data stays". The background critique runs as subagents of the session, at most 660k tokens a project a day,
+  and can be switched off in the board's settings.
+- GitHub, through `gh`, as above.
+- A visual page you open in a browser loads its icon font from `cdn.jsdelivr.net`.
+
+**What it puts in prompts.**
+- Sections at the end of the system prompt: how to report work items and artifacts, how to ask you something, and
+  the steps of the project's flows.
+- Reminders before your prompt: the work items on the way, the current step and its practices, a critique that is
+  due, a question that was left open, and once per project an offer to move Claude Code's memory onto the steps.
+- A board button you press can fill the prompt box or send a prompt in your name, such as "continue from session
+  …" or the text of a step. It shows in the transcript as yours.
+- At the end of a turn that changed files and reported no work item, it asks the model once to report one.
+
+**What it changes.**
+- Tool calls: it rewrites no tool's input. It refuses a call in two cases only: a rule you made holds it until the
+  step that rule needs is met, or the call does something outward (`git push`, `gh`, `npm publish`, a deploy) that you
+  have not let through, and it asks you first. When its own check fails, it lets the call through.
+- Files: the project's `.geml/` folder (record, practices, artifacts, proposals, rules, exports, the board page,
+  visual pages); `.gemworks/` in the repository only when you promote a flow or a rule to the team, and committing it
+  is up to you; `~/.gemworks/exports` when you export a session there; Claude Code's memory files for this project,
+  only when you edit or delete a memory on the board (the old copy goes to gemworks's trash first); the session's
+  transcript file, only when you run the split-session skill on it.
+- Hooks: `tool.call` notes which tools are used and holds a call as above; gemworks's own tools answer there.
+  `prompt.compose` and `prompt.submit` add the text above. `classic.Stop` asks once for a missing report.
+  `agent.spawn` and `turn.complete` count the critique's subagents and their cost, and pass the event on unchanged.
+  `session.append` notes the id of your prompt's row. A hook after a `Bash` call reads the command to notice a
+  commit or a reload of this plugin. `ui.render` draws the line above the prompt and the board, and leaves
+  AskUserQuestion alone. `command.run` answers `/gemworks`. `session.start`, `.end` and `.compact` load and
+  save the session's state.
+- Environment variables it reads: `HOME`, `USERPROFILE`, `LOCALAPPDATA`, `ProgramFiles` and `NVM_SYMLINK` to find
+  Node and the home folder, and `LANG` for the language. It reads no keys or tokens.
+
 ## Other hosts
 
 You don't need Claude Code to use it. What each host gets differs:
