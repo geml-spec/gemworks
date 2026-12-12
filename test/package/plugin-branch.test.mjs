@@ -42,6 +42,7 @@ test("the plugin branch is the packed plugin without the other hosts' files, wit
     }
     const files = filesOf(dir);
     assert.deepEqual(files.filter((f) => /\.test\.[cm]?[jt]sx?$/.test(f)), [], "no test file comes in with src/");
+    assert.deepEqual(files.filter((f) => f.endsWith(".map")), [], "no source map, even from a dist/ the coverage run built");
     // The directory holds a plugin for a reviewer past 512 files, or with a file not an image or font of 256 KiB or more.
     assert.ok(files.length <= 512, `${files.length} files`);
     const big = files.filter((f) => !/\.(png|jpe?g|gif|webp|svg|woff2?|ttf|otf)$/i.test(f) && statSync(join(dir, f)).size >= 256 * 1024);
