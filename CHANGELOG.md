@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.4.28] — 2026-12-12
+
+- **A step before the mockup: 定稿 (settle).** The feature and design flows
+  start with a step that settles five things, each with its own answer: what
+  the work is measured against, where its definition is kept, how things stand
+  now, what it will not do, and how it is accepted. A step can list such a
+  checklist in its flow file; the board shows what is still unanswered, and
+  the sign-off sheet lists each answer with the words it came from. Nothing is
+  held: an unanswered item is a reminder.
+
+- **A brief for a new session.** 生成简报 on a work item, or the `brief`
+  tool, puts together the item's goal, its checklist answers and what was
+  decided on it (your own words quoted, a model's notes marked as such), and
+  opens with one fixed line: check this against the code first, and stop and
+  ask where it does not match.
+
+- **Acceptance, line by line, with the environment it ran in.** A work item's
+  acceptance lines each carry their own evidence and one of four environments:
+  unit tests, stubs, real and local, production. A flow's verify step names
+  the least it accepts (real and local unless it says otherwise); a line
+  proved only in a weaker one is marked on the board and listed as a gap on
+  the sign-off sheet. The environment is what the model says: the sheet shows
+  it beside the command the plugin saw, and the plugin runs nothing itself.
+
+- **A session handed a brief follows its work item.** In Claude Code, a
+  session whose prompt carries a brief records to the project the brief came
+  from, so its reports update the same work item from another repository. A
+  question it asks stands under that item on the other sessions' boards as
+  text, to be answered in the session that asked it, and their models are told
+  not to ask it again. A session started without a brief is not recognized:
+  the host tells a session nothing about the one that started it.
+
 ## [0.4.23] — 2026-12-11
 
 - **Sessions start faster.** Each session keeps one Node running for the
