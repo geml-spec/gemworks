@@ -293,7 +293,6 @@ const PROMPTS_KEPT = 300
 const STORE_SETTINGS = 'settings'
 /** The Node an earlier start found (findNode), tried first: finding one runs a shell and each candidate. */
 const STORE_NODE = 'node'
-const REGISTRY = 'https://registry.npmjs.org/@geml/gemworks/latest'
 /** This project's repository and license, as package.json names them (the smoke test holds them to it). */
 const REPO = 'https://github.com/geml-spec/gemworks'
 const LICENSE = 'AGPL-3.0-only'
@@ -2165,7 +2164,8 @@ async function adoptPanes($: EngineInterface): Promise<void> {
 async function checkLatest($: EngineInterface): Promise<void> {
   if ((await read($, latestAtom)) !== null) return
   try {
-    const r = await $.http.fetch(REGISTRY)
+    // The address stays written out at the call: the plugin directory checks where a fetch goes from its text there.
+    const r = await $.http.fetch('https://registry.npmjs.org/@geml/gemworks/latest')
     const version = r.ok ? (JSON.parse(r.text) as { version?: unknown }).version : undefined
     await update($, latestAtom, () => (typeof version === 'string' ? { version } : { error: `HTTP ${r.status}` }) as unknown as GemworksJson)
   } catch (err) {
@@ -2496,7 +2496,7 @@ async function dialogRows($: EngineInterface, t: T, dialog: Dialog, columns: num
   const terminal = surface === 'terminal'
   const text = (s: string, tone: Tone = 'normal'): BoardRow => ({ kind: 'text', text: truncate(s, columns), tone })
   const label = (key: string, s: string): BoardRow => ({ kind: 'label', key, text: s })
-  const check = (key: string, on: boolean, words: string, note?: string): BoardRow => ({ kind: 'check', key: `set-${key}`, label: words, ...(note !== undefined ? { note } : {}), on, action: { op: 'setting', key, value: !on } })
+  const check = (key: string, checked: boolean, said: string, note?: string): BoardRow => ({ kind: 'check', key: `set-${key}`, label: said, ...(note !== undefined ? { note } : {}), on: checked, action: { op: 'setting', key, value: !checked } })
   const rows: BoardRow[] = []
   const [shell, stored, s, locale, known, picked, shown, status] = await Promise.all([
     readShell($), read($, versionAtom), readSettings($), read($, localeAtom), read($, latestAtom), read($, shareAtom), read($, sharedTextAtom),
@@ -2579,11 +2579,11 @@ async function dialogRows($: EngineInterface, t: T, dialog: Dialog, columns: num
     ]
     const choice = whats.some(([w]) => w === kept.what) ? kept : { ...kept, what: 'status' as ShareWhat }
     rows.push(label('what', t('分享内容')))
-    for (const [what, words, note] of whats) {
-      rows.push({ kind: 'radio', key: `what-${what}`, label: words, note, on: choice.what === what, action: { op: 'share-pick', what } })
+    for (const [what, said, note] of whats) {
+      rows.push({ kind: 'radio', key: `what-${what}`, label: said, note, on: choice.what === what, action: { op: 'share-pick', what } })
       if (what === 'flow' && choice.what === 'flow' && flowChoices.length > 1) rows.push({ kind: 'buttons', items: flowChoices.map((f): Pressable => ({ key: `flow-${f.name}`, label: f.title, ...(f.name === flowName ? { primary: true } : {}), action: { op: 'share-pick', flow: f.name } })) })
     }
-    rows.push(label('how', t('分享方式')), { kind: 'buttons', items: ([['copy', terminal ? t('复制文字') : t('显示文字')], ['file', t('存成文件')], ['pr', t('PR 评论')]] as const).map(([how, words]): Pressable => ({ key: `how-${how}`, label: words, ...(choice.how === how ? { primary: true } : {}), action: { op: 'share-pick', how } })) })
+    rows.push(label('how', t('分享方式')), { kind: 'buttons', items: ([['copy', terminal ? t('复制文字') : t('显示文字')], ['file', t('存成文件')], ['pr', t('PR 评论')]] as const).map(([how, said]): Pressable => ({ key: `how-${how}`, label: said, ...(choice.how === how ? { primary: true } : {}), action: { op: 'share-pick', how } })) })
     if (choice.what === 'status') rows.push({ kind: 'panel', key: 'preview', lines: status.split('\n').filter((line) => line !== '').map((line) => ({ text: line, tone: 'normal' as Tone })) })
     rows.push({ kind: 'check', key: 'strip', label: t('去掉命令行里的绝对路径'), on: choice.strip, action: { op: 'share-pick', strip: !choice.strip } })
     rows.push({ kind: 'buttons', end: true, items: [
@@ -2616,9 +2616,8 @@ const BOARD_READ_MS = 4_000
  * answers first; where the engine gives no timer here, the work alone.
  */
 async function within<V>($: EngineInterface, ms: number, work: Promise<V>): Promise<V | undefined> {
-  const Ctl = (globalThis as { AbortController?: typeof AbortController }).AbortController
-  if (Ctl === undefined) return work
-  const ctl = new Ctl()
+  if (typeof AbortController === 'undefined') return work
+  const ctl = new AbortController()
   let timer: Promise<typeof LATE>
   try {
     timer = $.clock.sleep(ms, { signal: ctl.signal }).then(() => LATE, () => new Promise<typeof LATE>(() => undefined))
