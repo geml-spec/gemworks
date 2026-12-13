@@ -59,7 +59,6 @@ export type BoardAction =
   /** List a group's tools that did not run, or fold them. */
   | { op: "tool-fold"; group: string; open: boolean }
   /** Ask for the newest version again. */
-  | { op: "check-update" }
   /** Make a new work item's file (a matter) and put away the suggestion it answers. */
   | { op: "new-item"; path: string; title: string; text: string; dismiss?: string }
   /** The turn's judgement: take what it picked, drop it, or take back what it took. */

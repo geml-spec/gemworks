@@ -120,9 +120,6 @@ export type BoardAction =
     open: boolean;
 }
 /** Ask for the newest version again. */
- | {
-    op: "check-update";
-}
 /** Make a new work item's file (a matter) and put away the suggestion it answers. */
  | {
     op: "new-item";

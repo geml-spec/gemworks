@@ -5,7 +5,7 @@ import {
   fill,
   langOf,
   wordsFor
-} from "./gemworks-chunk-WHOSLERJ.mjs";
+} from "./gemworks-chunk-7XKMM667.mjs";
 export {
   LANGS,
   WORDS,

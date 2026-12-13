@@ -11,7 +11,6 @@ export interface Settings {
         confirm: boolean;
         refusal: boolean;
         stage: boolean;
-        update: boolean;
     };
     /** Typed answers: whether a small model reads a typed prompt as the answer to a question the band asks. */
     judge: {
@@ -32,7 +31,7 @@ export interface Settings {
 }
 export declare const DEFAULT_SETTINGS: Settings;
 /** The settings keys a `setting` action names, `group.field`. */
-export declare const SETTING_KEYS: readonly ["language", "notify.inbox", "notify.confirm", "notify.refusal", "notify.stage", "notify.update", "judge.enabled", "learn.enabled", "critique.enabled", "trace.enabled"];
+export declare const SETTING_KEYS: readonly ["language", "notify.inbox", "notify.confirm", "notify.refusal", "notify.stage", "judge.enabled", "learn.enabled", "critique.enabled", "trace.enabled"];
 export type SettingKey = (typeof SETTING_KEYS)[number];
 /** A stored value read as settings: every field as stored when it is of the right type, else its default. */
 export declare function settingsFrom(stored: unknown): Settings;

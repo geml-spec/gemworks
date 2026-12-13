@@ -42,7 +42,7 @@ export declare function personOnlyReason(verb: string): string;
  * The line without the bodies of the here-documents it writes as text: a body
  * fed to a command that runs no code from it (`cat <<EOF > notes.md`, `tee`)
  * is data. One fed to a shell, a launcher, an interpreter or ssh, or whose
- * command pipes on (`cat <<EOF | bash`), runs, and stays. Quotes and
+ * command's output goes down a pipe to another command, runs, and stays. Quotes and
  * backslashes as the other scanners read them. Null when the line cannot be
  * read this way — a quote that does not close, `<<` after an arithmetic
  * context, a word that hides its command — and the caller reads it whole.

@@ -17,7 +17,7 @@
 //
 // Both are fail-safe searches, not a parse: they may turn away a command that
 // only mentions the text, and they see only the text of the line (a variable,
-// an `Invoke-Expression` or a script the model wrote gets past them).
+// a string evaluated as a command, or a script the model wrote gets past them).
 import { personOnlyReason } from "../../core/command-line.js";
 /** The dsh tools whose command line is PowerShell. */
 export const POWERSHELL_TOOLS = new Set(["pwsh"]);

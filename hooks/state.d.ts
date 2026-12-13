@@ -114,8 +114,6 @@ declare module 'claude-code' {
       dialog: string | null
       /** The settings as stored (Settings). */
       settings: GemworksJson
-      /** The newest published version ({ version } or { error }), once asked. */
-      latest: GemworksJson
       /** Reasons notified recently (reason → ISO). */
       notified: GemworksJson
       /** The inbox keys already notified (string[]). */

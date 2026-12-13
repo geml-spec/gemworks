@@ -104,8 +104,10 @@ with this project, and "Share with the team" writes one into the repository's `.
 get it once you commit it. Another project's `.gemworks/`, or a flow file exported from one, can be imported
 as a reference; its steps are proposed to you on the Flow tab.
 
-## Where your data stays
+## Privacy and where your data stays
 
+- Gemworks collects nothing for itself: no telemetry, no account, no server of its own. What leaves your machine, and
+  where it goes, is listed under "What it sends, and where" below.
 - The record, the practices and the artifacts live in the `.geml/` folder of the project's main checkout,
   on your own machine.
 - To learn from your corrections, a small model reads each of your prompts. It runs on your own
@@ -116,7 +118,7 @@ as a reference; its steps are proposed to you on the Flow tab.
 
 ## What the plugin runs, sends and changes
 
-The Claude Code plugin is a hooks module (`hooks/register.tsx` and the files beside it) and the program it runs,
+The Claude Code plugin is a hooks module (`hooks/register.tsx`) and the program it runs,
 `dist/gemworks.mjs`, which is this package's own code, built and shipped in the plugin. It downloads nothing and
 installs nothing.
 
@@ -138,11 +140,10 @@ installs nothing.
   first of `flameshot`, `gnome-screenshot` and `spectacle` that is installed.
 
 **What it sends, and where.** Gemworks has no server of its own.
-- `https://registry.npmjs.org/@geml/gemworks/latest`, a GET with nothing in it, to see whether a newer version is out.
 - Model calls on your own Claude Code account. They label a prompt, judge whether a turn left a question open, read
   your prompts for corrections and propose practices and flow steps from them, and name the flows. Each call carries
-  the prompt or the answer text it is about. Reading your corrections is on by default; to turn it off, see "Where
-  your data stays". The background critique runs as subagents of the session, at most 660k tokens a project a day,
+  the prompt or the answer text it is about. Reading your corrections is on by default; to turn it off, see "Privacy and
+  where your data stays". The background critique runs as subagents of the session, at most 660k tokens a project a day,
   and can be switched off in the board's settings.
 - GitHub, through `gh`, as above.
 - A visual page you open in a browser loads its icon font from `cdn.jsdelivr.net`.
