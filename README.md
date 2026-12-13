@@ -160,7 +160,9 @@ installs nothing.
 - At the end of a turn that changed files and reported no work item, it asks the model once to report one.
 
 **What it changes.**
-- Tool calls: it rewrites no tool's input. It refuses a call in two cases only: a rule you made holds it until the
+- Tool calls: it changes a tool's input in one case only. When the project's tool dictionary (`.geml/tools.geml`)
+  gives a default for a parameter of that tool and the model left it out, the default is filled in. It refuses a call
+  in two cases only: a rule you made holds it until the
   step that rule needs is met, or the call does something outward (`git push`, `gh`, `npm publish`, a deploy) that you
   have not let through, and it asks you first. When its own check fails, it lets the call through.
 - Files: the project's `.geml/` folder (record, practices, artifacts, proposals, rules, exports, work items' briefs, the board page,
@@ -175,6 +177,9 @@ installs nothing.
   commit or a reload of this plugin. `ui.render` draws the line above the prompt and the board, and leaves
   AskUserQuestion alone. `command.run` answers `/gemworks`. `session.start`, `.end` and `.compact` load and
   save the session's state.
+- `.geml/sessions/.gitignore`, holding `*`, when that folder has none: the session logs stay out of git on every
+  branch. Apart from the memory files above, it writes no build, start-up, settings or instructions file (no
+  CLAUDE.md, no settings.json).
 - Environment variables it reads: `HOME`, `USERPROFILE`, `LOCALAPPDATA`, `ProgramFiles` and `NVM_SYMLINK` to find
   Node and the home folder, and `LANG` for the language. It reads no keys or tokens.
 

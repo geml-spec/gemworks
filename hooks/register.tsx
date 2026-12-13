@@ -293,7 +293,6 @@ const PROMPTS_KEPT = 300
 const STORE_SETTINGS = 'settings'
 /** The Node an earlier start found (findNode), tried first: finding one runs a shell and each candidate. */
 const STORE_NODE = 'node'
-const REGISTRY = 'https://registry.npmjs.org/@geml/gemworks/latest'
 /** This project's repository and license, as package.json names them (the smoke test holds them to it). */
 const REPO = 'https://github.com/geml-spec/gemworks'
 const LICENSE = 'AGPL-3.0-only'
@@ -2165,7 +2164,8 @@ async function adoptPanes($: EngineInterface): Promise<void> {
 async function checkLatest($: EngineInterface): Promise<void> {
   if ((await read($, latestAtom)) !== null) return
   try {
-    const r = await $.http.fetch(REGISTRY)
+    // The address stays written out at the call: the plugin directory checks where a fetch goes from its text there.
+    const r = await $.http.fetch('https://registry.npmjs.org/@geml/gemworks/latest')
     const version = r.ok ? (JSON.parse(r.text) as { version?: unknown }).version : undefined
     await update($, latestAtom, () => (typeof version === 'string' ? { version } : { error: `HTTP ${r.status}` }) as unknown as GemworksJson)
   } catch (err) {
@@ -2616,9 +2616,8 @@ const BOARD_READ_MS = 4_000
  * answers first; where the engine gives no timer here, the work alone.
  */
 async function within<V>($: EngineInterface, ms: number, work: Promise<V>): Promise<V | undefined> {
-  const Ctl = (globalThis as { AbortController?: typeof AbortController }).AbortController
-  if (Ctl === undefined) return work
-  const ctl = new Ctl()
+  if (typeof AbortController === 'undefined') return work
+  const ctl = new AbortController()
   let timer: Promise<typeof LATE>
   try {
     timer = $.clock.sleep(ms, { signal: ctl.signal }).then(() => LATE, () => new Promise<typeof LATE>(() => undefined))

@@ -208,7 +208,8 @@ Claude Code 插件由两部分组成：一个 hooks 模块（`hooks/register.tsx
 - 一轮里改了文件却没有报告工作项时，它会在这轮结束时请模型补报一次。
 
 **改动什么。**
-- 工具调用：不改写任何工具的输入。只在两种情况下拒绝一次调用：一是你定的规则要求的步骤还没完成；二是这次调用要做
+- 工具调用：只在一种情况下改动工具的输入：项目的工具词典（`.geml/tools.geml`）给某个工具的参数定了默认值，而模型
+  没有填这个参数，这时把默认值填进去。只在两种情况下拒绝一次调用：一是你定的规则要求的步骤还没完成；二是这次调用要做
   对外的事（`git push`、`gh`、`npm publish`、部署），而你还没放行，这时它会先问你。它自己的检查出错时，调用照常放行。
 - 文件：项目的 `.geml/` 文件夹（记录、实践、产物、提议、规则、导出、工作项简报、看板页面、可视化页面）。仓库里的 `.gemworks/`
   只在你把流程或规则升级给团队用时才写，提交由你决定。`~/.gemworks/exports` 只在你把会话导出到那里时才写。这个项目
@@ -219,6 +220,8 @@ Claude Code 插件由两部分组成：一个 hooks 模块（`hooks/register.tsx
   统计评论子代理的数量和花费，事件原样传下去。`session.append` 记下你那条提示在记录里的编号。`Bash` 调用之后的钩子
   读一下命令，看有没有提交、有没有重新加载本插件。`ui.render` 画输入框上方那一行和看板，不碰 AskUserQuestion。
   `command.run` 应答 `/gemworks`。`session.start`、`.end`、`.compact` 载入和保存会话状态。
+- `.geml/sessions/.gitignore`：这个文件夹没有时写一份，内容是 `*`，让会话日志在任何分支上都不进 git。除了上面说的记忆文件，它不写构建、启动、
+  设置或说明文件（不写 CLAUDE.md，不写 settings.json）。
 - 读取的环境变量：`HOME`、`USERPROFILE`、`LOCALAPPDATA`、`ProgramFiles`、`NVM_SYMLINK`，用来找 Node 和主目录；
   `LANG`，用来定显示语言。不读任何密钥或令牌。
 
