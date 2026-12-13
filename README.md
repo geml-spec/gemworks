@@ -154,13 +154,16 @@ installs nothing.
   due, a question that was left open, and once per project an offer to move Claude Code's memory onto the steps.
 - A board button you press can fill the prompt box or send a prompt in your name, such as "continue from session
   …" or the text of a step. It shows in the transcript as yours.
+- One slash command, `/reload-plugins`, and only when you press the band's or the board's reload button after the
+  plugin was updated. It runs once the session is idle; where Claude Code will not run it, it waits in the prompt
+  box for you to press Enter.
 - At the end of a turn that changed files and reported no work item, it asks the model once to report one.
 
 **What it changes.**
 - Tool calls: it rewrites no tool's input. It refuses a call in two cases only: a rule you made holds it until the
   step that rule needs is met, or the call does something outward (`git push`, `gh`, `npm publish`, a deploy) that you
   have not let through, and it asks you first. When its own check fails, it lets the call through.
-- Files: the project's `.geml/` folder (record, practices, artifacts, proposals, rules, exports, the board page,
+- Files: the project's `.geml/` folder (record, practices, artifacts, proposals, rules, exports, work items' briefs, the board page,
   visual pages); `.gemworks/` in the repository only when you promote a flow or a rule to the team, and committing it
   is up to you; `~/.gemworks/exports` when you export a session there; Claude Code's memory files for this project,
   only when you edit or delete a memory on the board (the old copy goes to gemworks's trash first); the session's
