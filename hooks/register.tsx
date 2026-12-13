@@ -822,8 +822,8 @@ async function judgeOpenAsks($: EngineInterface, open: Asked[], said: string): P
 
 /** Where the session runs and who drives it (env.ts): the parts of one line, and whether a person may be away from the machine. */
 async function envNow($: EngineInterface, t: T, surface?: string): Promise<{ parts: string[]; host: HostInfo | null; remote: boolean }> {
-  const [h, c, o, root] = await Promise.all([read($, hostAtom), read($, clientsAtom), read($, originAtom), read($, rootAtom)])
-  const host = h as unknown as HostInfo | null
+  const [hostSeen, c, o, root] = await Promise.all([read($, hostAtom), read($, clientsAtom), read($, originAtom), read($, rootAtom)])
+  const host = hostSeen as unknown as HostInfo | null
   const clients = (c as unknown as AttachedClient[] | null) ?? []
   const origin = o ?? undefined
   const remote = remoteInPlay({ ...(surface !== undefined ? { surface } : {}), clients, ...(origin !== undefined ? { origin } : {}) })
@@ -2324,8 +2324,8 @@ async function openFile($: EngineInterface, path: string, reveal: boolean, surfa
   const t = await words($)
   const name = baseName(path)
   if (!(await $.fs.exists(path).catch(() => false))) { $.ui.toast(t('找不到：{0}', name)); return }
-  const [h, o] = await Promise.all([read($, hostAtom), read($, originAtom)])
-  const platform = (h as unknown as HostInfo | null)?.platform
+  const [hostSeen, o] = await Promise.all([read($, hostAtom), read($, originAtom)])
+  const platform = (hostSeen as unknown as HostInfo | null)?.platform
   const away = remoteInPlay({ ...(surface !== undefined ? { surface } : {}), clients: [], ...(o !== null ? { origin: o } : {}) })
   const done = away ? (reveal ? '已在本机的文件夹里显示：{0}' : '已在本机打开：{0}') : undefined
   const browser = platform === 'win32' && !reveal && opensInBrowser(path) ? await browserOf($) : undefined
