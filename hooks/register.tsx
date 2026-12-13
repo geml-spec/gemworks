@@ -135,7 +135,7 @@ function fullPath(typed: string, home: string | undefined, root: string | null):
  * Other, quoted or not, is taken when it is one (pathTyped), as the export's dialog takes a place; whatever file it
  * names, the import reads it.
  */
-async function pickSessionExport($: EngineInterface, t: Awaited<ReturnType<typeof words>>, home: string | undefined, root: string | null): Promise<string | undefined> {
+async function pickSessionExport($: EngineInterface, t: T, home: string | undefined, root: string | null): Promise<string | undefined> {
   let own = ''
   try { own = await $.session.id() } catch { /* headless */ }
   const geml = await gemlDir($)
@@ -176,7 +176,7 @@ async function pickSessionExport($: EngineInterface, t: Awaited<ReturnType<typeo
  * A session's export carried on from in this session: its file named in the prompt box as an @-mention, so the prompt
  * the person sends brings its turns to the model, with what to do next in their own words. The press sends nothing.
  */
-async function carryOn($: EngineInterface, t: Awaited<ReturnType<typeof words>>, path: string, of: { session: string }): Promise<void> {
+async function carryOn($: EngineInterface, t: T, path: string, of: { session: string }): Promise<void> {
   let own = ''
   try { own = await $.session.id() } catch { /* headless */ }
   if (of.session === own) { $.ui.toast(t('这是本会话自己的导出')); return }
@@ -203,7 +203,7 @@ async function capture($: EngineInterface, platform: string): Promise<void> {
       if (/still running|timed out/i.test(why)) return
     }
   }
-  $.ui.toast(captureFailed(platform, why, await words($)))
+  $.ui.toast(captureFailed(platform, why, await wordsNow($)))
 }
 
 /** A press on the band or the board: what it does. */
@@ -320,7 +320,7 @@ async function act($: EngineInterface, action: BoardAction, surface?: string): P
     case 'triage-detail': await update($, triageDetailsAtom, (was) => [...((was ?? []) as string[]).filter((k) => k !== `${action.item}:${action.finding}`), ...(action.open ? [`${action.item}:${action.finding}`] : [])]); return
     // A work item's brief: written beside the project's record and named in the prompt box; the press sends nothing.
     case 'work-brief': {
-      const t = await words($)
+      const t = await wordsNow($)
       const text = await briefFor($, action.id)
       const geml = await gemlDir($)
       if (text === undefined || geml === null) { $.ui.toast(t('简报没有生成')); return }
@@ -375,7 +375,7 @@ async function act($: EngineInterface, action: BoardAction, surface?: string): P
       const geml = await gemlDir($)
       const flow = (await coachFlowsKept($)).find((f) => f.name === action.flow)
       if (repo === null || geml === null || flow === undefined) return
-      const t = await words($)
+      const t = await wordsNow($)
       if (flow.diff !== undefined) await $.fs.write(`${repo}/.gemworks/flows/${flow.name}.geml`, flowText(flow))
       const rules = await rulesKept($)
       const mine = rules.filter((r) => r.flow === flow.name && r.layer === 'project')
@@ -399,19 +399,19 @@ async function act($: EngineInterface, action: BoardAction, surface?: string): P
       if (geml === null || flow === undefined) return
       const file = `${geml}/exports/flow-${flow.name}.geml`
       await $.fs.write(file, flowExport(flow, (await practicesKept($))?.list ?? [], await rulesKept($)))
-      $.ui.toast((await words($))('已导出 {0}', file))
+      $.ui.toast((await wordsNow($))('已导出 {0}', file))
       return
     }
     case 'practice-share': {
       const res = await bridge($, { op: 'practice-share', ids: [action.id] }).catch(() => undefined)
       if (res !== undefined && res.ok && res.practices !== undefined) await update($, practicesAtom, () => res.practices as unknown as GemworksJson)
-      $.ui.toast((await words($))('已写进 .gemworks/，提交由你'))
+      $.ui.toast((await wordsNow($))('已写进 .gemworks/，提交由你'))
       return
     }
     case 'practice-claude-md': {
       const practice = ((await practicesKept($))?.list ?? []).find((x) => x.id === action.id)
       if (practice === undefined) return
-      await act($, { op: 'say', text: (await words($))('把做法「{0}」写进 CLAUDE.md：它每轮都要用。先把改动给我看，我批了再写；写好后用 practice 工具记一条 ref 指向那一段。', practice.text) }, surface)
+      await act($, { op: 'say', text: (await wordsNow($))('把做法「{0}」写进 CLAUDE.md：它每轮都要用。先把改动给我看，我批了再写；写好后用 practice 工具记一条 ref 指向那一段。', practice.text) }, surface)
       return
     }
     // A file imported, whichever gemworks export it is: one reader for every press that imports (the flow tab's field,
@@ -419,7 +419,7 @@ async function act($: EngineInterface, action: BoardAction, surface?: string): P
     // flow's, or every flow in another project's .gemworks/flows, is a reference whose steps the project lacks are
     // offered back.
     case 'import-file': {
-      const t = await words($)
+      const t = await wordsNow($)
       const home = (await $.env.get('HOME').catch(() => undefined)) ?? (await $.env.get('USERPROFILE').catch(() => undefined))
       const repo = await read($, rootAtom)
       const path = action.path !== undefined ? fullPath(action.path, home, repo) : await pickSessionExport($, t, home, repo)
@@ -462,7 +462,7 @@ async function act($: EngineInterface, action: BoardAction, surface?: string): P
       return
     case 'tab': {
       await update($, tabAtom, () => action.tab)
-      trace($, `tab is now ${action.tab}`)
+      traceLine($, `tab is now ${action.tab}`)
       const filter = action.filter
       if (filter !== undefined) await update($, filterAtom, () => filter)
       // The outward actions let through, read when the tab that lists them is chosen: no session start pays for them.
@@ -566,7 +566,7 @@ async function act($: EngineInterface, action: BoardAction, surface?: string): P
     }
     default: break
   }
-  const t = await words($)
+  const t = await wordsNow($)
   // A press that cannot be taken back asks first, with its own words.
   const confirm = 'confirm' in action ? action.confirm : undefined
   if (confirm !== undefined) {
@@ -681,7 +681,7 @@ async function act($: EngineInterface, action: BoardAction, surface?: string): P
     case 'export': {
       // A session's record as GEML, where the person says: asked in the engine's own dialog, a folder or a file typed under
       // Other as a path. Nothing to export says so before asking; a dismissed dialog does nothing. The file is linked under the session.
-      const t = await words($)
+      const t = await wordsNow($)
       const which = action.session
       // A press takes the last export's line away: what stands under a session after it is what this press wrote, if anything.
       await update($, exportedAtom, () => null)
@@ -708,7 +708,7 @@ async function act($: EngineInterface, action: BoardAction, surface?: string): P
       const to = places.find(([label]) => label === answer)?.[1] ?? pathTyped(answer)
       if (to === undefined) return
       await update($, exportedForAtom, () => which)
-      await exportText($, 'text', 'geml', { name: s.name, text: s.text, to })
+      await exportSession($, 'text', 'geml', { name: s.name, text: s.text, to })
       return
     }
     case 'dialog': await openDialog($, action.dialog); return
@@ -1093,14 +1093,14 @@ function drawFinding($: EngineInterface, els: Els, f: FindingLine, pictures: boo
   return (
     <Box key={f.key} gap={2} alignItems="flex-start" {...(pictures ? { marginTop: 'xs' } : {})}>
       <Box flexGrow={1} flexShrink={1} minWidth={0} flexDirection="column">
-        <Button key={f.toggle.key} plain label={f.toggle.label} onPress={press($, f.toggle.action)}><Text wrap="wrap">{`${f.detail !== undefined ? '▾' : '▸'} ${f.title}`}</Text></Button>
+        <Button key={f.toggle.key} plain label={f.toggle.label} onPress={pressFor($, f.toggle.action)}><Text wrap="wrap">{`${f.detail !== undefined ? '▾' : '▸'} ${f.title}`}</Text></Button>
         {(f.detail ?? []).map((line, n) => <Text key={`${f.key}-detail-${n}`} dimColor wrap="wrap">{`  ${line}`}</Text>)}
       </Box>
       <Box width={f.lensWidth} flexShrink={0} overflow="hidden"><Text dimColor wrap="truncate-end">{f.lenses}</Text></Box>
       <Box flexShrink={0}>
         {f.options.map((o) => (
           <Box key={`${o.press.key}-cell`} width={o.width} flexShrink={0} justifyContent="center">
-            <Button key={o.press.key} plain label={o.press.label} onPress={press($, o.press.action)}>
+            <Button key={o.press.key} plain label={o.press.label} onPress={pressFor($, o.press.action)}>
               {o.on
                 ? <Text weight="semibold" color="inverseText" backgroundColor="text">{` ${o.press.label} `}</Text>
                 : <Text dimColor>{` ${o.press.label} `}</Text>}
@@ -1134,18 +1134,18 @@ function drawCritique($: EngineInterface, els: Els, row: Row<'critique'>): unkno
         </Box>
         <Box flexGrow={1} />
         <Box flexShrink={0} gap={1}>
-          {row.actions.map((b) => <Button key={b.key} label={b.label} {...(b.primary ? { variant: 'primary' } : {})} onPress={press($, b.action)} />)}
+          {row.actions.map((b) => <Button key={b.key} label={b.label} {...(b.primary ? { variant: 'primary' } : {})} onPress={pressFor($, b.action)} />)}
         </Box>
       </Box>
       {row.groups.map((g) => (
         <Box key={g.key} flexDirection="column" marginTop={1}>
-          <Button key={g.fold.key} plain label={g.text} onPress={press($, g.fold.action)}><Text {...toneProps(g.tone)}>{`${g.fold.label} ${g.text}`}</Text></Button>
+          <Button key={g.fold.key} plain label={g.text} onPress={pressFor($, g.fold.action)}><Text {...toneProps(g.tone)}>{`${g.fold.label} ${g.text}`}</Text></Button>
           {g.findings.map((f) => drawFinding($, els, f, pictures))}
         </Box>
       ))}
       {row.confirm !== undefined && (
         <Box key={`${row.key}-confirm-row`} marginTop={1} justifyContent="flex-end">
-          <Button key={row.confirm.key} label={row.confirm.label} variant="primary" onPress={press($, row.confirm.action)} />
+          <Button key={row.confirm.key} label={row.confirm.label} variant="primary" onPress={pressFor($, row.confirm.action)} />
         </Box>
       )}
     </Box>
@@ -1210,7 +1210,7 @@ async function outwardHold($: EngineInterface, tool: string, input: Record<strin
   } catch {
     return undefined
   }
-  const t = await words($)
+  const t = await wordsNow($)
   const shown = typeof input['command'] === 'string' ? input['command'] : tool.split('__').slice(1).join(' · ')
   const q = outwardQuestion(found, shown, t)
   let answer: string | undefined
@@ -1364,7 +1364,7 @@ function drawPresses($: EngineInterface, els: Els, row: Row<'presses'>): unknown
   return (
     <Box key={row.key} gap={1} flexWrap="wrap" alignItems="center">
       {row.lead !== '' && <Text dimColor>{row.lead}</Text>}
-      {row.items.map((b) => <Button key={b.key} plain dimColor label={b.label} onPress={press($, b.action)} />)}
+      {row.items.map((b) => <Button key={b.key} plain dimColor label={b.label} onPress={pressFor($, b.action)} />)}
       {row.icon !== undefined && iconButton($, els, row.icon.press, row.icon.glyph, { tone: row.icon.on ? 'active' : 'dim', from: 'left', size: 17 })}
     </Box>
   )
@@ -1382,7 +1382,7 @@ function drawHeading($: EngineInterface, els: Els, row: Row<'section'>, i: numbe
         <Text wrap="wrap"><Text weight="semibold" size="body">{row.text}</Text>{row.note !== undefined && row.note !== '' && <Text dimColor>{`  ${row.note}`}</Text>}</Text>
       </Box>
       {row.fold !== undefined && iconButton($, els, row.fold, row.open === true ? 'gather' : 'spread', { from: 'right', size: 18 })}
-      {(row.actions ?? []).map((b) => <Button key={b.key} label={b.label} onPress={press($, b.action)} />)}
+      {(row.actions ?? []).map((b) => <Button key={b.key} label={b.label} onPress={pressFor($, b.action)} />)}
     </Box>
   )
 }
@@ -1400,7 +1400,7 @@ function drawPractice($: EngineInterface, els: Els, row: Row<'practice'>, pad: n
         </Text>
       </Box>
       {row.count !== undefined && <Box flexShrink={0}><Text {...toneProps(row.count.held ? 'success' : 'warning')}>{row.count.text}</Text></Box>}
-      {row.actions.map((b) => <Button key={b.key} label={b.label} onPress={press($, b.action)} />)}
+      {row.actions.map((b) => <Button key={b.key} label={b.label} onPress={pressFor($, b.action)} />)}
     </Box>
   )
 }
@@ -1445,7 +1445,7 @@ function drawStep($: EngineInterface, els: Els, row: Row<'step'>, inner: readonl
         <Box flexShrink={1} minWidth={0}><Text dimColor strikethrough wrap="truncate-end">{row.need !== '' ? `${row.title} · ${row.need}` : row.title}</Text></Box>
         <Box flexGrow={1} />
         {row.judge !== '' && <Box flexShrink={0}><Text dimColor>{row.judge}</Text></Box>}
-        <Button key={row.missing.key} plain dimColor label={row.missing.label} onPress={press($, row.missing.action)} />
+        <Button key={row.missing.key} plain dimColor label={row.missing.label} onPress={pressFor($, row.missing.action)} />
       </Box>
     </Box>
   )
@@ -1468,7 +1468,7 @@ function drawStep($: EngineInterface, els: Els, row: Row<'step'>, inner: readonl
       {row.on !== undefined && <Text color="#2a6fdb" wrap="truncate-end">{row.on}</Text>}
       {(row.rules ?? []).map((r, n) => <Text key={`rule${n}`} {...toneProps('warning')} wrap="truncate-end">{`🔒 ${r}`}</Text>)}
       {inner.map((x, n) => (x.kind === 'practice' ? drawPractice($, els, x, 0) : draw(x, n)))}
-      {row.more !== undefined && <Box><Button key={row.more.key} plain dimColor label={row.more.label} onPress={press($, row.more.action)} /></Box>}
+      {row.more !== undefined && <Box><Button key={row.more.key} plain dimColor label={row.more.label} onPress={pressFor($, row.more.action)} /></Box>}
     </Box>
   )
 }
@@ -1554,7 +1554,7 @@ function drawTool($: EngineInterface, els: Els, row: Extract<BoardRow, { kind: '
     <Box key={row.key} gap={2} paddingX={1} hover={{ backgroundColor: SHADE }}>
       <Box width={width} flexShrink={0} overflow="hidden">
         {row.action !== undefined
-          ? <Button key={`open-${row.key}`} plain onPress={press($, row.action)}><Text {...toneProps(row.tone)}>{row.name}</Text></Button>
+          ? <Button key={`open-${row.key}`} plain onPress={pressFor($, row.action)}><Text {...toneProps(row.tone)}>{row.name}</Text></Button>
           : <Text {...toneProps(row.tone)} wrap="truncate-end">{row.name}</Text>}
       </Box>
       <Text dimColor wrap="truncate-end">{row.use}</Text>
@@ -1574,8 +1574,8 @@ function drawRow($: EngineInterface, els: Els, row: BoardRow, i: number, toolWid
         {row.count !== undefined && <Text dimColor>{String(row.count)}</Text>}
         {row.note !== undefined && <Text dimColor>{row.note}</Text>}
         {(row.fold !== undefined || row.actions !== undefined) && <Box flexGrow={1} />}
-        {(row.actions ?? []).map((b) => <Button key={b.key} plain label={b.label} onPress={press($, b.action)} />)}
-        {row.fold !== undefined && <Button key={row.fold.key} plain label={row.fold.label} onPress={press($, row.fold.action)} />}
+        {(row.actions ?? []).map((b) => <Button key={b.key} plain label={b.label} onPress={pressFor($, b.action)} />)}
+        {row.fold !== undefined && <Button key={row.fold.key} plain label={row.fold.label} onPress={pressFor($, row.fold.action)} />}
       </Box>
     )
     case 'judges': return drawJudges(els, row, i)
@@ -1594,7 +1594,7 @@ function drawRow($: EngineInterface, els: Els, row: BoardRow, i: number, toolWid
         {row.detail.map((d, n) => <Text key={`d${n}`} dimColor wrap="truncate-end">{d}</Text>)}
         {row.actions.length > 0 && (
           <Box gap={1}>
-            {row.actions.map((b) => <Button key={b.key} label={b.label} {...(b.primary ? { variant: 'primary' } : {})} onPress={press($, b.action)} />)}
+            {row.actions.map((b) => <Button key={b.key} label={b.label} {...(b.primary ? { variant: 'primary' } : {})} onPress={pressFor($, b.action)} />)}
           </Box>
         )}
       </Box>
@@ -1602,12 +1602,12 @@ function drawRow($: EngineInterface, els: Els, row: BoardRow, i: number, toolWid
     case 'entry': return row.detail === undefined ? (
       <Box key={row.key} gap={2} paddingX={els.Svg !== undefined ? 0 : 1}>
         {row.action !== undefined
-          ? <Button key={`go-${row.key}`} plain label={row.title} onPress={press($, row.action)} />
+          ? <Button key={`go-${row.key}`} plain label={row.title} onPress={pressFor($, row.action)} />
           : <Text {...toneProps(row.tone)} wrap="truncate-end">{row.title}</Text>}
         {/* The tag in the box that pushes it right, which never shrinks: a long title once squeezed 11 月 12 日 into a column. */}
         <Box flexGrow={1} flexShrink={0} justifyContent="flex-end">{row.tag !== '' && <Text dimColor>{row.tag}</Text>}</Box>
         {row.link !== undefined && drawLink(els, `open-${row.key}`, row.link.href, row.link.label)}
-        {row.extra !== undefined && <Button key={row.extra.key} plain dimColor label={row.extra.label} onPress={press($, row.extra.action)} />}
+        {row.extra !== undefined && <Button key={row.extra.key} plain dimColor label={row.extra.label} onPress={pressFor($, row.extra.action)} />}
         {row.open !== undefined && (els.Svg !== undefined ? <Box flexShrink={0} alignItems="center">{drawGlyph(els, row.open ? 'unfold' : 'fold', 'dim', 15)}</Box> : <Text dimColor>{row.open ? '▾' : '▸'}</Text>)}
       </Box>
     ) : (
@@ -1615,13 +1615,13 @@ function drawRow($: EngineInterface, els: Els, row: BoardRow, i: number, toolWid
       <Box key={row.key} flexDirection="column" paddingX={1} {...(row.current === true && els.Svg !== undefined ? { backgroundColor: SELECTED } : row.action !== undefined ? { hover: { backgroundColor: SHADE } } : {})}>
         <Box gap={2}>
           {row.action !== undefined
-            ? <Button key={`go-${row.key}`} plain onPress={press($, row.action)}><Text {...toneProps(row.tone)} {...(row.current === true ? { weight: 'semibold' as const } : {})}>{row.title}</Text></Button>
+            ? <Button key={`go-${row.key}`} plain onPress={pressFor($, row.action)}><Text {...toneProps(row.tone)} {...(row.current === true ? { weight: 'semibold' as const } : {})}>{row.title}</Text></Button>
             : <Text {...toneProps(row.tone)} {...(row.current === true ? { weight: 'semibold' as const } : {})} wrap="truncate-end">{row.title}</Text>}
           <Box flexGrow={1} flexShrink={0} justifyContent="flex-end">{row.tag !== '' && <Text dimColor>{row.tag}</Text>}</Box>
           {row.link !== undefined && drawLink(els, `open-${row.key}`, row.link.href, row.link.label)}
         </Box>
         {row.action !== undefined
-          ? <Button key={`go-2-${row.key}`} plain dimColor label={row.detail} onPress={press($, row.action)} />
+          ? <Button key={`go-2-${row.key}`} plain dimColor label={row.detail} onPress={pressFor($, row.action)} />
           : <Text dimColor wrap="truncate-end">{row.detail}</Text>}
       </Box>
     )
@@ -1638,7 +1638,7 @@ function drawRow($: EngineInterface, els: Els, row: BoardRow, i: number, toolWid
         const mark = row.kind === 'check' ? (isOn ? '[x]' : '[ ]') : (isOn ? '(•)' : '( )')
         return (
           <Box key={`${row.key}-row`} flexDirection="column">
-            <Button key={row.key} plain label={`${mark} ${row.label}`} onPress={press($, row.action)} />
+            <Button key={row.key} plain label={`${mark} ${row.label}`} onPress={pressFor($, row.action)} />
             {row.note !== undefined && <Text dimColor>{`    ${row.note}`}</Text>}
           </Box>
         )
@@ -1649,7 +1649,7 @@ function drawRow($: EngineInterface, els: Els, row: BoardRow, i: number, toolWid
         <Box key={`${row.key}-row`} gap={1} alignItems="flex-start" hover={{ backgroundColor: SHADE }}>
           {iconButton($, els, { key: `${row.key}-mark`, label: row.label, action: row.action }, glyph, { tone: isOn ? 'active' : 'dim', from: 'left', size: 16, tip: false })}
           <Box flexDirection="column" flexGrow={1} minWidth={0}>
-            <Button key={row.key} plain label={row.label} onPress={press($, row.action)} />
+            <Button key={row.key} plain label={row.label} onPress={pressFor($, row.action)} />
             {/* The note as words that wrap: a long one in a button might be cut at the pane's edge. */}
             {row.note !== undefined && <Text dimColor size="footnote" wrap="wrap">{row.note}</Text>}
           </Box>
@@ -1681,7 +1681,7 @@ function drawRow($: EngineInterface, els: Els, row: BoardRow, i: number, toolWid
         <Box flexDirection="column" flexGrow={1} minWidth={0}>
           {row.lines.map((l, n) => <Text key={`${row.key}-${n}`} {...toneProps(l.tone)} {...(l.bold === true ? { weight: 'semibold' as const } : {})} wrap="wrap">{l.text}</Text>)}
         </Box>
-        {row.action !== undefined && <Button key={row.action.key} label={row.action.label} onPress={press($, row.action.action)} />}
+        {row.action !== undefined && <Button key={row.action.key} label={row.action.label} onPress={pressFor($, row.action.action)} />}
       </Box>
     )
     case 'linkrow': return (
@@ -1691,18 +1691,18 @@ function drawRow($: EngineInterface, els: Els, row: BoardRow, i: number, toolWid
     )
     case 'rule': return hairline(els, row.key)
     case 'text': return <Text key={`r${i}`} {...toneProps(row.tone)}>{row.text}</Text>
-    case 'button': return <Button key={row.key} plain label={row.label} {...(row.primary ? { variant: 'primary' } : {})} onPress={press($, row.action)} />
+    case 'button': return <Button key={row.key} plain label={row.label} {...(row.primary ? { variant: 'primary' } : {})} onPress={pressFor($, row.action)} />
     case 'buttons': return (
       <Box key={`b${i}`} gap={row.tight === true ? 1 : 2}>
         {row.end === true && <Box flexGrow={1} />}
-        {row.items.map((b) => <Button key={b.key} label={b.label} {...(b.primary ? { variant: 'primary' } : {})} onPress={press($, b.action)} />)}
+        {row.items.map((b) => <Button key={b.key} label={b.label} {...(b.primary ? { variant: 'primary' } : {})} onPress={pressFor($, b.action)} />)}
       </Box>
     )
     case 'link': return Link !== undefined ? <Link key={row.key} href={row.href} label={row.label} /> : <Text key={row.key} dimColor>{row.label}: {row.href}</Text>
     case 'links': {
       const items = row.items.map((x) => x.href !== undefined
         ? drawLink(els, x.key, x.href, x.label)
-        : x.action !== undefined ? <Button key={x.key} plain label={x.label} onPress={press($, x.action)} /> : null)
+        : x.action !== undefined ? <Button key={x.key} plain label={x.label} onPress={pressFor($, x.action)} /> : null)
       return els.Svg !== undefined
         ? <Box key={row.key} flexDirection="column" borderStyle="round" borderColor={RULE} marginLeft={2} paddingX={1}>{items}</Box>
         : <Box key={row.key} gap={2} paddingX={1}>{items}</Box>
@@ -1723,10 +1723,10 @@ function drawRow($: EngineInterface, els: Els, row: BoardRow, i: number, toolWid
       <Box key={row.key} flexDirection="column" paddingX={1} {...(els.Svg !== undefined ? { marginTop: 'xs' } : {})}>
         <Box gap={1}>
           {row.tag !== '' && <Text {...toneProps(row.flow === 'bugfix' ? 'error' : row.flow === 'design' ? 'warning' : 'success')}>{els.Svg !== undefined ? row.tag : `[${row.tag}]`}</Text>}
-          <Box flexShrink={1} minWidth={0}>{row.open !== undefined ? <Button key={row.open.key} plain label={row.title} onPress={press($, row.open.action)} /> : <Text wrap="truncate-end">{row.title}</Text>}</Box>
+          <Box flexShrink={1} minWidth={0}>{row.open !== undefined ? <Button key={row.open.key} plain label={row.title} onPress={pressFor($, row.open.action)} /> : <Text wrap="truncate-end">{row.title}</Text>}</Box>
           <Box flexGrow={1} />
-          {row.made !== undefined && <Button key={row.made.key} plain dimColor label={row.made.label} onPress={press($, row.made.action)} />}
-          {els.Svg !== undefined ? iconButton($, els, row.go, 'go', { from: 'right', size: 15 }) : <Button key={row.go.key} plain label="›" onPress={press($, row.go.action)} />}
+          {row.made !== undefined && <Button key={row.made.key} plain dimColor label={row.made.label} onPress={pressFor($, row.made.action)} />}
+          {els.Svg !== undefined ? iconButton($, els, row.go, 'go', { from: 'right', size: 15 }) : <Button key={row.go.key} plain label="›" onPress={pressFor($, row.go.action)} />}
         </Box>
         {row.cells.length > 0 && (els.Svg !== undefined
           ? <Box gap={1}>{row.cells.map((c, n) => <Text key={`c${n}`} {...CELL_TONE[c.cell]}>{`${CELL_MARK[c.cell]}${c.title}`}</Text>)}</Box>
@@ -1735,7 +1735,7 @@ function drawRow($: EngineInterface, els: Els, row: BoardRow, i: number, toolWid
           <Box gap={1}>
             <Box flexShrink={1} minWidth={0}><Text dimColor wrap="truncate-end">{row.detail}</Text></Box>
             <Box flexGrow={1} />
-            {row.actions.map((b) => <Button key={b.key} label={b.label} {...(b.primary ? { variant: 'primary' } : {})} onPress={press($, b.action)} />)}
+            {row.actions.map((b) => <Button key={b.key} label={b.label} {...(b.primary ? { variant: 'primary' } : {})} onPress={pressFor($, b.action)} />)}
           </Box>
         )}
       </Box>
@@ -1746,7 +1746,7 @@ function drawRow($: EngineInterface, els: Els, row: BoardRow, i: number, toolWid
     case 'tool': return (
       <Box key={row.key} gap={2} paddingX={1}>
         <Box {...(toolWidth !== undefined && toolWidth > 0 ? { width: toolWidth } : {})} flexShrink={0} overflow="hidden">
-          {row.action !== undefined ? <Button key={`open-${row.key}`} plain label={row.name} onPress={press($, row.action)} /> : <Text {...toneProps(row.tone)} wrap="truncate-end">{row.name}</Text>}
+          {row.action !== undefined ? <Button key={`open-${row.key}`} plain label={row.name} onPress={pressFor($, row.action)} /> : <Text {...toneProps(row.tone)} wrap="truncate-end">{row.name}</Text>}
         </Box>
         {row.use !== '' && <Text dimColor>{row.use}</Text>}
         {row.guess !== '' &&<Text {...toneProps('warning')}>{row.guess}</Text>}
@@ -1770,7 +1770,7 @@ function drawRow($: EngineInterface, els: Els, row: BoardRow, i: number, toolWid
         <Text weight="semibold">{row.text}</Text>
         {row.sub !== '' && <Text dimColor>{row.sub}</Text>}
         {row.action !== undefined && <Box flexGrow={1} />}
-        {row.action !== undefined && <Button key={row.action.key} plain label={row.action.label} onPress={press($, row.action.action)} />}
+        {row.action !== undefined && <Button key={row.action.key} plain label={row.action.label} onPress={pressFor($, row.action.action)} />}
       </Box>
     )
     // Something that happened, in one line: its time, its kind, what, why, which turn; its evidence under it when shown.
@@ -1780,7 +1780,7 @@ function drawRow($: EngineInterface, els: Els, row: BoardRow, i: number, toolWid
           {drawGlyph(els, row.glyph, row.tone === 'normal' ? 'dim' : row.tone, 14)}
           <Text dimColor>{row.at}</Text>
           <Text {...toneProps(row.tone === 'normal' ? 'dim' : row.tone)}>{row.label}</Text>
-          <Button key={`open-${row.key}`} plain label={row.text} onPress={press($, row.action)} />
+          <Button key={`open-${row.key}`} plain label={row.text} onPress={pressFor($, row.action)} />
           {row.why !== '' && <Text dimColor wrap="truncate-end">{row.why}</Text>}
           {row.turn !== '' && <Text dimColor wrap="truncate-end">{row.turn}</Text>}
         </Box>
@@ -1804,12 +1804,12 @@ function drawRow($: EngineInterface, els: Els, row: BoardRow, i: number, toolWid
                 : <Box flexShrink={0} alignItems="center" width={2}><Text> </Text></Box>)
               : row.fold === true && <Box flexShrink={0} alignItems="center">{drawGlyph(els, row.open ? 'unfold' : 'fold', 'dim', 15)}</Box>}
             {/* Two cells over its words: a plain button pads its label, and 13:05 cut to 13… at five. */}
-            <Box width={cellWidth(row.at) + 2} flexShrink={0}><Button key={`at-${row.key}`} plain dimColor label={row.at} onPress={press($, row.action)} /></Box>
+            <Box width={cellWidth(row.at) + 2} flexShrink={0}><Button key={`at-${row.key}`} plain dimColor label={row.at} onPress={pressFor($, row.action)} /></Box>
             {/* Its time, its words and what it did take the press, each a button labelled with them: no box laid over the row, which
                 costs the desktop elements it counts against its limit. */}
             <Box flexDirection="column" flexGrow={1} minWidth={0}>
-              <Button key={`open-${row.key}`} plain label={row.text} onPress={press($, row.action)} />
-              {row.did !== '' && <Button key={`open-2-${row.key}`} plain dimColor label={row.did} onPress={press($, row.action)} />}
+              <Button key={`open-${row.key}`} plain label={row.text} onPress={pressFor($, row.action)} />
+              {row.did !== '' && <Button key={`open-2-${row.key}`} plain dimColor label={row.did} onPress={pressFor($, row.action)} />}
             </Box>
           </Box>
           {icons.map((ic) => iconButton($, els, ic.button, ic.glyph, { size: 15 }))}
@@ -1818,10 +1818,10 @@ function drawRow($: EngineInterface, els: Els, row: BoardRow, i: number, toolWid
         <Box key={row.key} flexDirection="column">
           <Box gap={1}>
             {row.check !== undefined && (row.check !== null
-              ? <Button key={`pick-${row.key}`} plain {...(row.check ? {} : { dimColor: true })} label={row.check ? '[x]' : '[ ]'} onPress={press($, row.action)} />
+              ? <Button key={`pick-${row.key}`} plain {...(row.check ? {} : { dimColor: true })} label={row.check ? '[x]' : '[ ]'} onPress={pressFor($, row.action)} />
               : <Text>{'   '}</Text>)}
             <Text dimColor>{row.at}</Text>
-            <Button key={`open-${row.key}`} plain label={row.text} onPress={press($, row.action)} />
+            <Button key={`open-${row.key}`} plain label={row.text} onPress={pressFor($, row.action)} />
             {row.fold === true && row.check === undefined && <Text dimColor>{row.open ? '▾' : '▸'}</Text>}
             {icons.length > 0 && <Box flexGrow={1} />}
             {icons.map((ic) => iconButton($, els, ic.button, ic.glyph))}
@@ -1836,13 +1836,13 @@ function drawRow($: EngineInterface, els: Els, row: BoardRow, i: number, toolWid
       // elements it counts against its limit (budget.ts).
       if (els.Svg !== undefined) return (
         <Box key={row.key} flexDirection="column" paddingX={1} hover={{ backgroundColor: SHADE }}>
-          {row.lines.map((l, n) => <Button key={`go-${row.key}-${n}`} plain label={l} onPress={press($, row.action)} />)}
-          <Box><Box flexGrow={1} /><Button key={`go-${row.key}-${row.lines.length}`} plain dimColor label={row.tag} onPress={press($, row.action)} /></Box>
+          {row.lines.map((l, n) => <Button key={`go-${row.key}-${n}`} plain label={l} onPress={pressFor($, row.action)} />)}
+          <Box><Box flexGrow={1} /><Button key={`go-${row.key}-${row.lines.length}`} plain dimColor label={row.tag} onPress={pressFor($, row.action)} /></Box>
         </Box>
       )
       return (
         <Box key={row.key} flexDirection="column" paddingX={1}>
-          <Button key={`go-${row.key}`} plain label={row.lines[0] ?? ''} onPress={press($, row.action)} />
+          <Button key={`go-${row.key}`} plain label={row.lines[0] ?? ''} onPress={pressFor($, row.action)} />
           {row.lines.slice(1).map((l, n) => <Text key={`l${n}`}>{l}</Text>)}
           <Text dimColor>{`  ${row.tag}`}</Text>
         </Box>
@@ -1856,11 +1856,11 @@ function drawRow($: EngineInterface, els: Els, row: BoardRow, i: number, toolWid
     // A row's menu: a small card under the row, the entry that destroys in the error colour, the one that closes dim.
     case 'menu': return els.Svg !== undefined ? (
       <Box key={row.key} flexDirection="column" borderStyle="round" borderColor={RULE} marginLeft={8} width={20} paddingX={1}>
-        {row.items.map((b) => <Button key={b.key} plain onPress={press($, b.action)}><Text {...(b.tone === 'danger' ? { color: 'error' } : b.tone === 'quiet' ? { dimColor: true } : {})}>{b.label}</Text></Button>)}
+        {row.items.map((b) => <Button key={b.key} plain onPress={pressFor($, b.action)}><Text {...(b.tone === 'danger' ? { color: 'error' } : b.tone === 'quiet' ? { dimColor: true } : {})}>{b.label}</Text></Button>)}
       </Box>
     ) : (
       <Box key={row.key} gap={2}>
-        {row.items.map((b) => <Button key={b.key} label={b.label} onPress={press($, b.action)} />)}
+        {row.items.map((b) => <Button key={b.key} label={b.label} onPress={pressFor($, b.action)} />)}
       </Box>
     )
   }
@@ -1895,7 +1895,7 @@ function drawFlow($: EngineInterface, els: Els, row: Extract<BoardRow, { kind: '
             {rank.flatMap((s) => row.edges.filter((e) => e.from === s.id)).map((e) => {
               const mark = e.holds === true ? ' ✓' : e.holds === false ? ' ✗' : ''
               const label = `${arrow(e)} ${many ? `#${e.from} ` : ''}→ #${e.to}  ${e.text}${mark}`
-              if (e.press !== undefined) return <Button key={`advance-${e.name}`} plain {...(e.press.n <= 9 ? { hotkey: String(e.press.n) } : {})} label={label} onPress={press($, e.press.action)} />
+              if (e.press !== undefined) return <Button key={`advance-${e.name}`} plain {...(e.press.n <= 9 ? { hotkey: String(e.press.n) } : {})} label={label} onPress={pressFor($, e.press.action)} />
               return <Text key={`edge-${e.name}`} {...toneProps(e.taken ? 'success' : e.approval && e.holds !== false ? 'warning' : 'dim')}>{`    ${label}`}</Text>
             })}
           </Box>
@@ -2129,7 +2129,7 @@ async function readPrompts($: EngineInterface): Promise<PromptRecord[]> { return
 async function readSettings($: EngineInterface): Promise<Settings> { return settingsFrom(await read($, settingsAtom)) }
 
 /** The words in the language chosen: the setting, else the CLI's locale, else the host's LANG. */
-async function words($: EngineInterface): Promise<T> {
+async function wordsNow($: EngineInterface): Promise<T> {
   // Read at once: every drawing starts here, and each read is a trip to the host.
   const [s, shell, locale] = await Promise.all([readSettings($), readShell($), read($, localeAtom)])
   return wordsFor(langOf(s.language, shell?.locale ?? locale ?? undefined))
@@ -2175,7 +2175,7 @@ async function findNode($: EngineInterface): Promise<{ node: string } | { proble
     if (m >= 22) return { node: bin }
     seen = seen === undefined ? m : Math.max(seen, m)
   }
-  const t = await words($)
+  const t = await wordsNow($)
   return { problem: seen !== undefined ? t('gemworks：Node {0} 太旧 — 请到 nodejs.org 安装 Node ≥ 22', seen) : t('gemworks：找不到 node — 请到 nodejs.org 安装 Node ≥ 22') }
 }
 
@@ -2505,7 +2505,7 @@ async function loadBoard($: EngineInterface): Promise<string | null> {
   // 全部产物 is read beside the board while the board is up on the work items tab: no workflow has no board, and still made things.
   const shown = ['items', 'made'].includes((await read($, tabAtom)) as string) && (await $.ui.panes().catch(() => [])).some((p) => p.id === BOARD_ID)
   const [res] = await Promise.all([bridge($, { op: 'board' }, SLOW_TIMEOUT_MS), shown ? loadMade($) : Promise.resolve()])
-  const failure = boardFailure(res, await read($, problemAtom), await words($)) ?? null
+  const failure = boardFailure(res, await read($, problemAtom), await wordsNow($)) ?? null
   await update($, boardProblemAtom, () => failure)
   if (res !== undefined && res.ok && res.board !== undefined) {
     const board = res.board
@@ -2557,7 +2557,7 @@ async function attentionNow($: EngineInterface, t: T) {
  */
 async function attentionOnPrompt($: EngineInterface, said: string, typed = true): Promise<string[]> {
   try {
-    const t = await words($)
+    const t = await wordsNow($)
     const now = await attentionNow($, t)
     const a = now.attention
     if (a === null) return []
@@ -2731,7 +2731,7 @@ async function bindFromPrompt($: EngineInterface, text: string): Promise<void> {
   await update($, sessionsDirAtom, () => dir)
   logsRead.clear()
   await loadProjectSessions($)
-  $.ui.toast((await words($))('这个会话记到 {0} 的 #{1}', mark.project, mark.item))
+  $.ui.toast((await wordsNow($))('这个会话记到 {0} 的 #{1}', mark.project, mark.item))
 }
 
 /** A person's prompt: into this session's log as the next turn; the other sessions' decisions it has not heard come back as the line beside it. */
@@ -2877,7 +2877,7 @@ async function continueFrom($: EngineInterface): Promise<void> {
     await $.store.set(`continues:${id}`, line)
     await update($, promptsAtom, () => kept as unknown as GemworksJson)
     $.clock.after(0, () => { void storePrompts($) })
-    trace($, `continue: from ${from}, ${kept.length} prompts`)
+    traceLine($, `continue: from ${from}, ${kept.length} prompts`)
     if ((await $.store.get(`board:${from}`)) === true) await openBoard($)
   } catch { /* taken for a new session, as before */ }
 }
@@ -2912,7 +2912,7 @@ async function movedOf($: EngineInterface, t: T): Promise<(p: PromptRecord) => T
 
 /** A work item's brief from the record as this session holds it, in the person's language; undefined for an id not on record. */
 async function briefFor($: EngineInterface, id: string): Promise<string | undefined> {
-  const t = await words($)
+  const t = await wordsNow($)
   const item = (await workItems($)).find((i) => i.id === id)
   const flow = flowsIn(await coachFlowsKept($), t).find((f) => f.name === item?.flow)
   if (item === undefined || flow === undefined) return undefined
@@ -3040,7 +3040,7 @@ async function ruleHold($: EngineInterface, tool: string, input: Record<string, 
     const gone = expiring(item, flow)
     if (gone.length > 0) {
       const at = await nowIso($)
-      const t = await words($)
+      const t = await wordsNow($)
       await appendOwn($, (so) => [expireEvent(item, gone, t('改过，要重跑'), at, currentTurn(so))])
       await loadProjectSessions($)
     }
@@ -3183,7 +3183,7 @@ async function proposeFlows($: EngineInterface): Promise<void> {
   const view = await correctionsKept($)
   if (view === null || view.flowless.length === 0 || (await gemlDir($)) === null) return
   const flows = await coachFlowsKept($)
-  const t = await words($)
+  const t = await wordsNow($)
   for (const f of view.flowless) {
     const kept = await proposalsKept($)
     if (flows.some((x) => x.name === f.work) || kept.some((p) => p.kind === 'new-flow' && p.flow === f.work)) continue
@@ -3522,7 +3522,7 @@ async function noteEngineGap($: EngineInterface, err: unknown): Promise<void> {
   try {
     const call = goneCallOf(err)
     if (call === null) return
-    trace($, `engine lacks ${call}: ${failureText(err)}`)
+    traceLine($, `engine lacks ${call}: ${failureText(err)}`)
     if (!isNeeded(call)) return
     const gone = (await read($, engineGapAtom)) ?? []
     if (!gone.includes(call)) await update($, engineGapAtom, () => [...gone, call])
@@ -3763,7 +3763,7 @@ async function restoreFromLog($: EngineInterface): Promise<void> {
     if (withLogged(was, log).length === was.length) return
     await update($, promptsAtom, (w) => withLogged(((w as unknown) as PromptRecord[] | null) ?? [], log).slice(-PROMPTS_KEPT) as unknown as GemworksJson)
     $.clock.after(0, () => { void storePrompts($) })
-    trace($, `prompts: back from the record, ${(await readPrompts($)).length - was.length}`)
+    traceLine($, `prompts: back from the record, ${(await readPrompts($)).length - was.length}`)
   } catch { /* the tab shows what it holds */ }
 }
 
@@ -3846,7 +3846,7 @@ async function takeOption($: EngineInterface, option: JudgeOption): Promise<Judg
  * prompt is on its way: the model's turn does not wait for it.
  */
 async function judgeTurn($: EngineInterface, said: string, lastAnswer: string): Promise<void> {
-  const t = await words($)
+  const t = await wordsNow($)
   const options = judgeOptions(await pendingNow($, t))
   if (options.length === 0) { await update($, judgedAtom, () => null); return }
   const ask = judgeRequest(options, lastAnswer, said)
@@ -3862,13 +3862,13 @@ async function judgeTurn($: EngineInterface, said: string, lastAnswer: string): 
 
 /** The inbox as it stands: the shell, the board's timeline, the questions nobody answered, the bridge's problem. */
 async function inboxOf($: EngineInterface, t?: T): Promise<InboxItem[]> {
-  const [board, shell, problem, now, said] = await Promise.all([readBoard($), readShell($), read($, problemAtom), nowIso($), t !== undefined ? Promise.resolve(t) : words($)])
+  const [board, shell, problem, now, said] = await Promise.all([readBoard($), readShell($), read($, problemAtom), nowIso($), t !== undefined ? Promise.resolve(t) : wordsNow($)])
   return inboxItems({ shell, timeline: board?.timeline ?? [], problem, now, t: said })
 }
 
 /** Tell the desktop of inbox items it has not seen, when the settings say so; a bridge problem is not news. */
 async function notifyInbox($: EngineInterface): Promise<void> {
-  const t = await words($)
+  const t = await wordsNow($)
   const items = (await inboxOf($, t)).filter((i) => i.kind !== 'broken')
   const seen = (await read($, seenInboxAtom)) as unknown as string[] | null
   const keys = items.map((i) => i.key)
@@ -3886,7 +3886,7 @@ async function notifyInbox($: EngineInterface): Promise<void> {
 async function notifyWaiting($: EngineInterface, asks: readonly Asked[]): Promise<void> {
   const s = await readSettings($)
   if (!s.notify.inbox && !s.notify.confirm) return
-  const [t, items, flows, session, seen] = await Promise.all([words($), workItems($), coachFlowsKept($), $.session.id().catch(() => ''), read($, notifiedWaitingAtom)])
+  const [t, items, flows, session, seen] = await Promise.all([wordsNow($), workItems($), coachFlowsKept($), $.session.id().catch(() => ''), read($, notifiedWaitingAtom)])
   const w = waitingNotices(asks, items, flows, session, (seen as string[] | null) ?? [], t)
   await update($, notifiedWaitingAtom, () => w.keys)
   for (const text of [s.notify.inbox ? w.ask : undefined, s.notify.confirm ? w.confirm : undefined]) {
@@ -3903,7 +3903,7 @@ async function notifyRefusal($: EngineInterface, tool: string, reason: string): 
   const last = Date.parse(notified[short] ?? '')
   if (Number.isFinite(last) && now - last < REFUSAL_NOTIFY_MS) return
   await update($, notifiedAtom, () => ({ ...notified, [short]: new Date(now).toISOString() }) as unknown as GemworksJson)
-  const t = await words($)
+  const t = await wordsNow($)
   try { await $.ui.notify(t('拦下了 {0}：{1}', tool, short), { title: 'Gemworks' }) } catch { /* no channel */ }
 }
 
@@ -3911,7 +3911,7 @@ async function notifyRefusal($: EngineInterface, tool: string, reason: string): 
 async function notifyStage($: EngineInterface, res: Extract<BridgeResponse, { ok: true }>): Promise<void> {
   if (!(await readSettings($)).notify.stage) return
   const item = res.shell.status?.item
-  const t = await words($)
+  const t = await wordsNow($)
   try { await $.ui.notify(t('{0} 进了 #{1}', item?.kind === 'item' ? item.id : 'Gemworks', (res.entered ?? []).join(' → ')), { title: 'Gemworks' }) } catch { /* no channel */ }
 }
 
@@ -3957,8 +3957,8 @@ async function openBoard($: EngineInterface, tab?: BoardTab, readNow = true): Pr
 async function adoptPanes($: EngineInterface): Promise<void> {
   try {
     const up = await $.ui.panes()
-    trace($, `adopt: panes up ${JSON.stringify(up.map((p) => `${p.id}${p.isShown ? '*' : ''}`))}`)
-    if (up.some((p) => p.id === BOARD_ID)) { await $.ui.close({ id: BOARD_ID }); const o = await $.ui.open({ id: BOARD_ID, title: PANE_TITLE }); trace($, `adopt: board closed and opened, placed ${String(o.isPlaced)}`) }
+    traceLine($, `adopt: panes up ${JSON.stringify(up.map((p) => `${p.id}${p.isShown ? '*' : ''}`))}`)
+    if (up.some((p) => p.id === BOARD_ID)) { await $.ui.close({ id: BOARD_ID }); const o = await $.ui.open({ id: BOARD_ID, title: PANE_TITLE }); traceLine($, `adopt: board closed and opened, placed ${String(o.isPlaced)}`) }
     if (up.some((p) => p.id === DIALOG_ID)) { await update($, dialogAtom, () => null); await $.ui.close({ id: DIALOG_ID }) }
   } catch { /* no pane to adopt */ }
 }
@@ -3973,7 +3973,7 @@ async function loadWorkflows($: EngineInterface): Promise<void> {
 }
 
 async function openDialog($: EngineInterface, dialog: Dialog | null): Promise<void> {
-  const [, , t] = await Promise.all([update($, dialogAtom, () => dialog), update($, sharedTextAtom, () => null), words($)])
+  const [, , t] = await Promise.all([update($, dialogAtom, () => dialog), update($, sharedTextAtom, () => null), wordsNow($)])
   if (dialog === null) {
     await $.ui.close({ id: DIALOG_ID })
     return
@@ -3984,8 +3984,8 @@ async function openDialog($: EngineInterface, dialog: Dialog | null): Promise<vo
 }
 
 /** An export: through the bridge, which writes under .geml/exports/; the path is toasted, the text comes back. */
-async function exportText($: EngineInterface, kind: 'journal' | 'workflow' | 'text', format: 'geml' | 'md' | 'json', extra: { name?: string; text?: string; strip?: boolean; to?: string } = {}): Promise<string | undefined> {
-  const t = await words($)
+async function exportSession($: EngineInterface, kind: 'journal' | 'workflow' | 'text', format: 'geml' | 'md' | 'json', extra: { name?: string; text?: string; strip?: boolean; to?: string } = {}): Promise<string | undefined> {
+  const t = await wordsNow($)
   const res = await bridge($, { op: 'export', kind, format, ...extra }, SLOW_TIMEOUT_MS)
   if (res === undefined) return undefined
   if (!res.ok) { $.ui.toast(t('导出失败：{0}', res.error.replace(/^gemworks: /, ''))); return undefined }
@@ -4003,7 +4003,7 @@ async function exportText($: EngineInterface, kind: 'journal' | 'workflow' | 'te
  * record holds no turn of it.
  */
 async function sessionDoc($: EngineInterface, which: string, format: 'geml' | 'md'): Promise<{ text: string; name: string; label?: string } | undefined> {
-  const t = await words($)
+  const t = await wordsNow($)
   const dir = await read($, sessionsDirAtom)
   let own = ''
   try { own = await $.session.id() } catch { /* headless */ }
@@ -4028,7 +4028,7 @@ async function sessionDoc($: EngineInterface, which: string, format: 'geml' | 'm
 const STRICT_FLOW = '#strict'
 
 async function share($: EngineInterface, what: ShareWhat, how: ShareHow, strip: boolean, surface?: string, flowName?: string): Promise<void> {
-  const t = await words($)
+  const t = await wordsNow($)
   const copy = async (text: string): Promise<void> => {
     const r = await $.ui.copy({ text, ...(surface !== undefined ? { surface: surface as never } : {}) })
     $.ui.toast(r.isCopied ? t('已复制') : `gemworks：${r.reason}`)
@@ -4036,20 +4036,20 @@ async function share($: EngineInterface, what: ShareWhat, how: ShareHow, strip: 
   let text: string | undefined
   if (what === 'status') {
     text = await shareStatus($, t)
-    if (how === 'file') text = await exportText($, 'text', 'md', { name: 'status', text, strip })
+    if (how === 'file') text = await exportSession($, 'text', 'md', { name: 'status', text, strip })
   } else if (what === 'session') {
     const s = await sessionDoc($, 'own', how === 'copy' ? 'md' : 'geml')
     if (s === undefined) return
-    text = how === 'copy' ? s.text : await exportText($, 'text', 'geml', { name: s.name, text: s.text, strip })
+    text = how === 'copy' ? s.text : await exportSession($, 'text', 'geml', { name: s.name, text: s.text, strip })
   } else if (what === 'flow' && flowName === STRICT_FLOW) {
-    text = await exportText($, 'workflow', 'geml', { strip })
+    text = await exportSession($, 'workflow', 'geml', { strip })
   } else if (what === 'flow') {
     // A light flow, with its practices and rules: the flow tab's export, as text or into .geml/exports/.
     const flow = (await coachFlowsKept($)).find((f) => f.name === flowName)
     if (flow === undefined) { $.ui.toast(t('没有可导出的内容')); return }
     const whole = flowExport(flow, (await practicesKept($))?.list ?? [], await rulesKept($))
-    text = how === 'file' ? await exportText($, 'text', 'geml', { name: `flow-${flow.name}`, text: whole, strip }) : whole
-  } else text = await exportText($, what, how === 'copy' ? 'md' : 'geml', { strip })
+    text = how === 'file' ? await exportSession($, 'text', 'geml', { name: `flow-${flow.name}`, text: whole, strip }) : whole
+  } else text = await exportSession($, what, how === 'copy' ? 'md' : 'geml', { strip })
   if (text === undefined || text === '') { if (text === '') $.ui.toast(t('没有可导出的内容')); return }
   if (how === 'copy' && surface !== undefined && surface !== 'terminal') { await update($, sharedTextAtom, () => text as string); return }
   if (how === 'copy') await copy(text)
@@ -4072,7 +4072,7 @@ const traceLines: string[] = []
  * into the transcript and .geml/trace.log, only while the trace setting is
  * on — it floods the conversation; never a failure of what it notes.
  */
-function trace($: EngineInterface, text: string): void {
+function traceLine($: EngineInterface, text: string): void {
   void (async () => {
     if (!(await readSettings($)).trace.enabled) return
     traceLines.push(`${new Date().toISOString()} ${text}`)
@@ -4109,7 +4109,7 @@ const OPEN_MS = 10_000
  * toast says it opened on the machine, where the person may not be.
  */
 async function openFile($: EngineInterface, path: string, reveal: boolean, surface?: string): Promise<void> {
-  const t = await words($)
+  const t = await wordsNow($)
   const name = baseName(path)
   if (!(await $.fs.exists(path).catch(() => false))) { $.ui.toast(t('找不到：{0}', name)); return }
   const [hostSeen, o] = await Promise.all([read($, hostAtom), read($, originAtom)])
@@ -4144,14 +4144,14 @@ async function browserOf($: EngineInterface): Promise<string | undefined> {
   return exe === '' ? undefined : exe
 }
 
-function press($: EngineInterface, action: BoardAction): (e: { surface: string }) => void {
+function pressFor($: EngineInterface, action: BoardAction): (e: { surface: string }) => void {
   return (e) => {
-    trace($, `press ${action.op}${'tab' in action ? ` ${String((action as { tab?: unknown }).tab)}` : ''}${'dialog' in action ? ` ${String((action as { dialog?: unknown }).dialog)}` : ''} on ${e.surface}`)
+    traceLine($, `press ${action.op}${'tab' in action ? ` ${String((action as { tab?: unknown }).tab)}` : ''}${'dialog' in action ? ` ${String((action as { dialog?: unknown }).dialog)}` : ''} on ${e.surface}`)
     // A transcript row moves only while the plugin answers the person's own input: 跳转 asks for the scroll first,
     // before anything is awaited, the prompt's row at the top of the window.
     if (action.op === 'locate' && action.uuid !== undefined && e.surface === 'terminal') {
       const moving = $.ui.scroll({ to: { requestId: action.uuid }, block: 'start' })
-      void moving.then(async (r) => { if (r.deny !== undefined) $.ui.toast((await words($))('对话没有滚到那一处：{0}', r.deny)) }).catch(async (err: unknown) => $.ui.toast((await words($))('对话没有滚到那一处：{0}', reasonOf(err))))
+      void moving.then(async (r) => { if (r.deny !== undefined) $.ui.toast((await wordsNow($))('对话没有滚到那一处：{0}', r.deny)) }).catch(async (err: unknown) => $.ui.toast((await wordsNow($))('对话没有滚到那一处：{0}', reasonOf(err))))
       return
     }
     void act($, action, e.surface).catch((err: unknown) => $.ui.toast(`gemworks：${reasonOf(err)}`))
@@ -4205,7 +4205,7 @@ function drawGlyph(els: Els, g: Glyph, tone: Tone | 'active' = 'dim', size = 15)
  */
 function iconButton($: EngineInterface, els: Els, b: Pressable, g: Glyph, o: { tone?: Tone | 'active'; from?: 'left' | 'right'; size?: number; lines?: number; tip?: false; card?: unknown; pad?: { left?: number; right?: number } } = {}): unknown {
   const { Box, Button, Text, Svg } = els
-  if (Svg === undefined) return <Button key={b.key} plain dimColor label={b.label} onPress={press($, b.action)} />
+  if (Svg === undefined) return <Button key={b.key} plain dimColor label={b.label} onPress={pressFor($, b.action)} />
   const edge = o.from === 'left' ? { left: 0 } : { right: 0 }
   // The rows the icon stands in (a row of two lines stretches it): each takes the press.
   const lines = Math.max(1, o.lines ?? 1)
@@ -4224,7 +4224,7 @@ function iconButton($: EngineInterface, els: Els, b: Pressable, g: Glyph, o: { t
       {/* The press over the box: one blank button centred in it, painted last — the one layout the desktop takes a press
           through (a column of buttons under overflow hidden took none: every icon of the board went dead, 0.2.43–0.2.47). */}
       <Box position="absolute" top={0} left={0} right={0} bottom={0} justifyContent="center" alignItems="center">
-        <Button key={b.key} plain label={HIT} onPress={press($, b.action)} />
+        <Button key={b.key} plain label={HIT} onPress={pressFor($, b.action)} />
       </Box>
     </Box>
   )
@@ -4544,14 +4544,14 @@ export const register: Register = (on) => {
     try { const lang = await $.env.get('LANG'); if (lang !== undefined) await update($, localeAtom, () => lang) } catch { /* no env */ }
     try {
       const manifest = JSON.parse(String(await $.fs.read(`${$.plugin.root}/.claude-plugin/plugin.json`))) as { version?: unknown }
-      if (typeof manifest.version === 'string') { const v = manifest.version; await update($, versionAtom, () => v); trace($, `loaded ${v} in ${e.cwd}`) }
+      if (typeof manifest.version === 'string') { const v = manifest.version; await update($, versionAtom, () => v); traceLine($, `loaded ${v} in ${e.cwd}`) }
     } catch { /* no manifest */ }
     // The engine's version, for the about dialog and the trace. A call it lacks is found where it fails (noteEngineGap).
     let engine: string | null = null
     // Called, never read as a value: the engine refuses a module that reads $.noun.event; one from before version() throws.
     try { engine = engineVersionOf(await $.session.version()) } catch { /* an engine from before version() */ }
     await update($, engineAtom, () => engine)
-    trace($, `engine ${engine ?? 'unknown'}`)
+    traceLine($, `engine ${engine ?? 'unknown'}`)
     $.clock.after(0, () => { void probeCompose($) })
     await adoptPanes($)
     await startBridge($)
@@ -4973,7 +4973,7 @@ export const register: Register = (on) => {
     if (e.props.hasSurvey) return next(e)
     const els = elementsOf($, e)
     const { Box, Text, Button, Svg } = els
-    const t = await words($)
+    const t = await wordsNow($)
     let view: BandView
     // The board is a press away whenever there is a workflow, not only when something waits in it.
     let workflow = false
@@ -5070,7 +5070,7 @@ export const register: Register = (on) => {
     const shotButton: Pressable | undefined = Svg !== undefined && tail.some((b) => b.key === 'board') && offersCapture({ surface: e.surface, platform })
       ? { key: 'capture', label: t('截图'), action: { op: 'capture', platform: platform ?? '' } }
       : undefined
-    const reserve = [...options, ...tail].reduce((w, b) => w + (b.key === 'board' && Svg !== undefined ? 4 : cellWidth(b.label) + 5), 0) + (at !== '' ? cellWidth(at) + 1 : 0) + (capture !== undefined ? 4 : 0)
+    const reserve = [...options, ...tail].reduce((w, b) => w + (b.key === 'board' && Svg !== undefined ? 4 : cellWidth(b.label) + 5), 0) + (at !== '' ? cellWidth(at) + 1 : 0) + (shotButton !== undefined ? 4 : 0)
     const lead = 2 + (view.verb !== '' ? cellWidth(view.verb) + 1 : 0)
     // What grew (新学到, 提议) counts in the line's width too.
     const sides = (critiqued !== undefined ? cellWidth(critiqued.label) + 1 : 0) + (learned !== undefined ? cellWidth(learned.label) + 1 : 0) + (proposed !== undefined ? cellWidth(proposed.label) + 1 : 0)
@@ -5101,8 +5101,8 @@ export const register: Register = (on) => {
     const pressable = (b: Pressable, i: number) => Svg !== undefined
       ? (b.key === 'board'
         ? iconButton($, els, b, 'board', { from: 'right', size: 15 })
-        : <Button key={b.key} label={b.label} {...(b.primary ? { variant: 'primary' } : {})} onPress={press($, b.action)} />)
-      : <Button key={b.key} plain hotkey={String(i + 1)} label={b.label} {...(b.primary ? { variant: 'primary' } : {})} onPress={press($, b.action)} />
+        : <Button key={b.key} label={b.label} {...(b.primary ? { variant: 'primary' } : {})} onPress={pressFor($, b.action)} />)
+      : <Button key={b.key} plain hotkey={String(i + 1)} label={b.label} {...(b.primary ? { variant: 'primary' } : {})} onPress={pressFor($, b.action)} />
     const board = tail.find((b) => b.key === 'board')
     // Under the pointer the line says how it goes, the paste key for this system with it; the icon's own tip is off.
     const shot = shotButton !== undefined && iconButton($, els, shotButton, 'capture', { from: 'right', size: 15, tip: false, card: card(captureHint(platform, t), { right: 0 }, columns - 4, true), pad: { right: 0 } })
@@ -5115,9 +5115,9 @@ export const register: Register = (on) => {
       : boardPress
     const grew = (critiqued !== undefined || learned !== undefined || proposed !== undefined) && (
       <Box key="band-grew" flexShrink={0} gap={1} alignItems="center">
-        {critiqued !== undefined && <Button key={critiqued.key} plain label={critiqued.label} onPress={press($, critiqued.action)}><Text {...toneProps('warning')}>{critiqued.label}</Text></Button>}
-        {learned !== undefined && <Button key={learned.key} plain label={learned.label} onPress={press($, learned.action)}><Text {...toneProps('warning')}>{learned.label}</Text></Button>}
-        {proposed !== undefined && <Button key={proposed.key} plain label={proposed.label} onPress={press($, proposed.action)}><Text {...toneProps('warning')}>{proposed.label}</Text></Button>}
+        {critiqued !== undefined && <Button key={critiqued.key} plain label={critiqued.label} onPress={pressFor($, critiqued.action)}><Text {...toneProps('warning')}>{critiqued.label}</Text></Button>}
+        {learned !== undefined && <Button key={learned.key} plain label={learned.label} onPress={pressFor($, learned.action)}><Text {...toneProps('warning')}>{learned.label}</Text></Button>}
+        {proposed !== undefined && <Button key={proposed.key} plain label={proposed.label} onPress={pressFor($, proposed.action)}><Text {...toneProps('warning')}>{proposed.label}</Text></Button>}
       </Box>
     )
     if (rows) {
@@ -5132,11 +5132,11 @@ export const register: Register = (on) => {
               <Box key="band-mark" flexShrink={0} alignItems="center" paddingX={1}>
                 <Svg source={MARK_SVG} alt="Gemworks" width={13} height={13} />
                 <Box position="absolute" top={0} left={0} right={0} bottom={0} justifyContent="center" alignItems="center">
-                  <Button key="band-mark-open" plain label={HIT} onPress={press($, { op: 'open-board', tab: 'items' })} />
+                  <Button key="band-mark-open" plain label={HIT} onPress={pressFor($, { op: 'open-board', tab: 'items' })} />
                 </Box>
               </Box>
             )
-            : <Button key="band-mark-open" plain label={t('看板')} onPress={press($, { op: 'open-board', tab: 'items' })}><Text {...toneProps(MARK.tone)}>{MARK.text}</Text></Button>}
+            : <Button key="band-mark-open" plain label={t('看板')} onPress={pressFor($, { op: 'open-board', tab: 'items' })}><Text {...toneProps(MARK.tone)}>{MARK.text}</Text></Button>}
           <Box key="band-q-body" flexDirection="column" flexGrow={1} minWidth={0} rowGap="sm">
             <Box key="band-q-words" flexDirection="column">
               {lines.map((l, n) => <Text key={`band-q-${n}`} {...(Svg !== undefined ? { color: 'suggestion' } : {})} wrap="truncate-end">{l}</Text>)}
@@ -5161,11 +5161,11 @@ export const register: Register = (on) => {
             <Box key="band-mark" flexShrink={0} alignItems="center" paddingX={1}>
               <Svg source={MARK_SVG} alt="Gemworks" width={13} height={13} />
               <Box position="absolute" top={0} left={0} right={0} bottom={0} justifyContent="center" alignItems="center">
-                <Button key="band-mark-open" plain label={HIT} onPress={press($, { op: 'open-board', tab: 'items' })} />
+                <Button key="band-mark-open" plain label={HIT} onPress={pressFor($, { op: 'open-board', tab: 'items' })} />
               </Box>
             </Box>
           )
-          : <Button key="band-mark-open" plain label={t('看板')} onPress={press($, { op: 'open-board', tab: 'items' })}><Text {...toneProps(MARK.tone)}>{MARK.text}</Text></Button>}
+          : <Button key="band-mark-open" plain label={t('看板')} onPress={pressFor($, { op: 'open-board', tab: 'items' })}><Text {...toneProps(MARK.tone)}>{MARK.text}</Text></Button>}
         {/* Only the one thing gives way: everything else keeps its width, and the one thing is cut to the room left. */}
         {view.verb !== '' && <Box key="band-verb" flexShrink={0}><Text dimColor>{view.verb}</Text></Box>}
         {Svg !== undefined
@@ -5175,7 +5175,7 @@ export const register: Register = (on) => {
                 <Text wrap="truncate-end"><Text {...(view.tone === 'normal' ? { color: 'suggestion' } : toneProps(view.tone))} underline={workflow && view.tone === 'normal'}>{title}</Text>{note !== '' && <Text dimColor>{note}</Text>}</Text>
                 {workflow && (
                   <Box position="absolute" top={0} left={0} right={0} bottom={0}>
-                    <Button key="title" plain label={blankOf(cellWidth(title))} onPress={press($, { op: 'open-board', tab: 'items' })} />
+                    <Button key="title" plain label={blankOf(cellWidth(title))} onPress={pressFor($, { op: 'open-board', tab: 'items' })} />
                   </Box>
                 )}
               </Box>
@@ -5185,7 +5185,7 @@ export const register: Register = (on) => {
           : (
             <Box key="band-title">
               {workflow
-                ? <Button key="title" plain label={view.title} onPress={press($, { op: 'open-board', tab: 'items' })}><Text {...toneProps(view.tone)} underline={view.tone === 'normal'}>{title}</Text></Button>
+                ? <Button key="title" plain label={view.title} onPress={pressFor($, { op: 'open-board', tab: 'items' })}><Text {...toneProps(view.tone)} underline={view.tone === 'normal'}>{title}</Text></Button>
                 : <Text {...toneProps(view.tone)}>{title}</Text>}
               {card([view.detail !== '' ? `${view.verb !== '' ? `${view.verb} ` : ''}${view.title}${SEP}${view.detail}` : '', env.parts.join(SEP)].filter((x) => x !== '').join(`${SEP}`), { left: 0 }, columns - lead)}
             </Box>
@@ -5210,12 +5210,12 @@ export const register: Register = (on) => {
   // The board (spec §8.2): the header, five tabs as a row of buttons over the tab atom, and rows from board.ts.
   // The matcher spells BOARD_ID's value: the engine reads matchers statically (an imported constant shows as requestId=?).
   on('ui.render', { component: 'Pane', requestId: 'gemworks-board' }, async ($, e) => {
-    trace($, `draw board on ${e.surface}, tab ${String(await read($, tabAtom))}`)
+    traceLine($, `draw board on ${e.surface}, tab ${String(await read($, tabAtom))}`)
     const els = elementsOf($, e)
     const { Box, Text, Button } = els
     const columns = e.props.bodyColumns
     // The tab bar needs the chosen tab and the words alone: it is drawn whatever else fails, so a press always switches.
-    const [t, kept] = await Promise.all([words($).catch(() => wordsFor('zh')), read($, tabAtom).catch(() => null)])
+    const [t, kept] = await Promise.all([wordsNow($).catch(() => wordsFor('zh')), read($, tabAtom).catch(() => null)])
     // A tab this version no longer has (one kept from before an update) opens the work items.
     const tab: BoardTab = (TAB_IDS as readonly string[]).includes(kept as string) ? kept as BoardTab : HOME_TAB
     const label = tabs(t).find((x) => x.id === tab)?.label ?? tab
@@ -5250,7 +5250,7 @@ export const register: Register = (on) => {
       drawn = fit.drawn
       if (fit.left > 0) body = [...fit.kept, <Text key="rows-cut" dimColor>{t('内容太多，后面 {0} 项没画出来：收起一些，或换个页签。', fit.left)}</Text>]
     }
-    trace($, `drew board on ${e.surface}: tab ${tab}, ${rows.length} rows, ${drawn} elements`)
+    traceLine($, `drew board on ${e.surface}: tab ${tab}, ${rows.length} rows, ${drawn} elements`)
     return (
       <Box flexDirection="column">
         {header}
@@ -5260,8 +5260,8 @@ export const register: Register = (on) => {
           {tabs(t).map((x) => els.Svg !== undefined
             ? iconButton($, els, { key: `tab-${x.id}`, label: x.label, action: { op: 'tab', tab: x.id } }, x.id, { tone: x.id === tab ? 'active' : 'dim', from: 'left' })
             : x.id === tab
-              ? <Button key={`tab-${x.id}`} plain onPress={press($, { op: 'tab', tab: x.id })}><Text weight="semibold" underline>{x.label}</Text></Button>
-              : <Button key={`tab-${x.id}`} plain dimColor label={x.label} onPress={press($, { op: 'tab', tab: x.id })} />)}
+              ? <Button key={`tab-${x.id}`} plain onPress={pressFor($, { op: 'tab', tab: x.id })}><Text weight="semibold" underline>{x.label}</Text></Button>
+              : <Button key={`tab-${x.id}`} plain dimColor label={x.label} onPress={pressFor($, { op: 'tab', tab: x.id })} />)}
         </Box>
         {hairline(els, 'rule-tabs')}
         {body}
@@ -5273,7 +5273,7 @@ export const register: Register = (on) => {
   on('ui.render', { component: 'Pane', requestId: 'gemworks-dialog' }, async ($, e) => {
     const els = elementsOf($, e)
     const { Box, Text, Button } = els
-    const t = await words($)
+    const t = await wordsNow($)
     const dialog = (await read($, dialogAtom)) as Dialog | null
     let rows: BoardRow[]
     try {
@@ -5285,7 +5285,7 @@ export const register: Register = (on) => {
       <Box flexDirection="column">
         {rows.map((r, i) => drawRow($, els, r, i))}
         <Box>
-          <Button key="close" role="dismiss" plain dimColor label={t('关闭')} onPress={press($, { op: 'dialog', dialog: null })} />
+          <Button key="close" role="dismiss" plain dimColor label={t('关闭')} onPress={pressFor($, { op: 'dialog', dialog: null })} />
         </Box>
         {dialog === null && <Text dimColor> </Text>}
       </Box>
@@ -5295,7 +5295,7 @@ export const register: Register = (on) => {
   // /gemworks (spec §8.3). The board opens only when asked, so it is placed at any width.
   on('command.run', { command: 'gemworks' }, async ($, e) => {
     await retryStart($)
-    const t = await words($)
+    const t = await wordsNow($)
     const intent = parseCommand(e.args)
     if (intent.kind === 'board') {
       const failure = await loadBoard($)
