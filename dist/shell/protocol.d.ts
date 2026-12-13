@@ -120,6 +120,16 @@ export type BridgeOp =
     op: "made";
 }
 /**
+ * A work item's brief (core/brief.ts), written over the last one in `.geml/briefs/` of the record the session
+ * writes to: `geml` is that record's `.geml/` folder when a brief bound the session to another project's.
+ */
+ | {
+    op: "brief";
+    id: string;
+    text: string;
+    geml?: string;
+}
+/**
  * What the repository says for the band (attention.ts): branches ahead of their upstream, open pull requests and their
  * checks; with `session`, that session is marked open and the branches other open sessions work on come back.
  */
@@ -657,6 +667,8 @@ export type BridgeResponse = {
         path: string;
         text: string;
     };
+    /** brief: the file the brief was written to, absolute and `/`-separated. */
+    brief?: string;
     /** attention: the repository's facts for the band. */
     attention?: AttentionFacts;
     /** attention: the machine and checkout the session runs on. */

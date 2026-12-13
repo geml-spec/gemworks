@@ -67,6 +67,11 @@ export type BridgeOp =
   /** Every artifact the project's work made, under any work item, workflow or none: answers `made` (MadeAll). */
   | { op: "made" }
   /**
+   * A work item's brief (core/brief.ts), written over the last one in `.geml/briefs/` of the record the session
+   * writes to: `geml` is that record's `.geml/` folder when a brief bound the session to another project's.
+   */
+  | { op: "brief"; id: string; text: string; geml?: string }
+  /**
    * What the repository says for the band (attention.ts): branches ahead of their upstream, open pull requests and their
    * checks; with `session`, that session is marked open and the branches other open sessions work on come back.
    */
@@ -346,6 +351,8 @@ export type BridgeResponse =
       workflows?: string[]; installed?: string[]; added?: { name: string; activated: boolean };
       /** export: where the file went (project-relative inside the project, else absolute; `/`-separated) and what it holds. */
       exported?: { path: string; text: string };
+      /** brief: the file the brief was written to, absolute and `/`-separated. */
+      brief?: string;
       /** attention: the repository's facts for the band. */
       attention?: AttentionFacts;
       /** attention: the machine and checkout the session runs on. */
@@ -437,7 +444,7 @@ export function unreadableText(exitCode: number, stderr: string, pluginRoot: str
   return `gemworks：桥接的应答无法解析（退出码 ${exitCode}${said ? `：${said}` : ""}）`;
 }
 
-const OPS = new Set(["status", "refresh", "before", "after", "verb", "learn", "mark", "advance", "pause", "resume", "rollback", "new-item", "bind", "use", "add", "import", "board", "made", "attention", "export", "artifacts", "artifact", "backfill-list", "backfill-one", "signoff", "turn-ids", "memory", "memory-set", "memory-delete", "practices", "lenses", "practice-add", "practice-set", "practice-share", "corrections", "corrections-add", "corrections-themes", "corrections-dismiss", "corrections-check", "outward"]);
+const OPS = new Set(["status", "refresh", "before", "after", "verb", "learn", "mark", "advance", "pause", "resume", "rollback", "new-item", "bind", "use", "add", "import", "board", "made", "brief", "attention", "export", "artifacts", "artifact", "backfill-list", "backfill-one", "signoff", "turn-ids", "memory", "memory-set", "memory-delete", "practices", "lenses", "practice-add", "practice-set", "practice-share", "corrections", "corrections-add", "corrections-themes", "corrections-dismiss", "corrections-check", "outward"]);
 const EXPORT_KINDS = new Set(["journal", "workflow", "text"]);
 const EXPORT_FORMATS = new Set(["geml", "md", "json"]);
 const VERBS = new Set(["status", "move", "set"]);
@@ -496,6 +503,7 @@ export function decodeRequest(text: string): BridgeRequest | { error: string } {
     attention: () => v["session"] === undefined || (str("session") && v["session"] !== ""),
     "backfill-list": () => v["transcripts"] === undefined || str("transcripts"),
     "backfill-one": () => str("file") && v["file"] !== "" && (v["own"] === undefined || typeof v["own"] === "boolean") && (v["transcripts"] === undefined || str("transcripts")),
+    brief: () => str("id") && v["id"] !== "" && str("text") && (v["geml"] === undefined || str("geml")),
     signoff: () => Array.isArray(v["ids"]) && (v["ids"] as unknown[]).every((x) => typeof x === "string") && (v["lang"] === undefined || v["lang"] === "zh" || v["lang"] === "en" || v["lang"] === "ja"),
     "turn-ids": () => str("session") && v["session"] !== "" && (v["transcripts"] === undefined || str("transcripts")),
     memory: () => v["transcripts"] === undefined || str("transcripts"),

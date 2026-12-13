@@ -62,7 +62,7 @@ import { promptShown, transcriptEvents, type Transcript } from '../dist/core/tra
 import type { Asked } from '../dist/core/ask-tool.js'
 import type { AttachedClient, HostInfo } from '../dist/shell/env.js'
 import { BROWSER_PROGID_ARGV, baseName, browserCommandArgv, browserExeOf, openersFor, opensInBrowser, progIdOf } from '../dist/shell/open-file.js'
-import { bandView, cellWidth, MARK, MARK_SVG, SEP, toneProps, truncate, wrapCells } from '../dist/shell/band.js'
+import { bandView, cellWidth, MARK, MARK_SVG, SEP, SVG_XMLNS, toneProps, truncate, wrapCells } from '../dist/shell/band.js'
 import type { BandView, Tone } from '../dist/shell/band.js'
 import { BOARD_ID, ciSuggestions, DIALOG_ID, glyphSvg, heldRows, HOME_TAB, hostName, ICON_CHAR, ICON_SVG, ICON_TONE, paneRows, projectPath, sessionLabel, TAB_IDS, tabs, toolSuggestions } from '../dist/shell/board.js'
 import type { BoardRow, Glyph, Icon } from '../dist/shell/board.js'
@@ -99,7 +99,6 @@ import { picksText } from '../dist/shell/attention.js'
 import { isDeferral } from '../dist/core/session-log.js'
 import { ANYWHERE_FOLDED, closeEvent, holdEvent, pressEvent, stripText } from '../dist/shell/coach.js'
 import { triageEvents, critiqueAgentItem, critiqueBrief, critiqueDue, critiqueMet, CRITIQUE_DAILY, findingsOf, lensesForSize, pendingTriage, readFindings, spendOf, spentSince, unreviewedEvent } from '../dist/core/critique.js'
-import { BRIEF_DIR, briefName } from '../dist/core/brief.js'
 import { applyToFlow, referenceName, referenceProposals, newFlow, ruleAsk } from '../dist/shell/growth.js'
 import { pathTyped, sessionExportOf } from '../dist/shell/sessions.js'
 import { MADE_PAGE } from '../dist/shell/made.js'
@@ -333,14 +332,15 @@ async function act($: EngineInterface, action: BoardAction, surface?: string): P
     case 'triage-open': await update($, triageFoldedAtom, (was) => [...((was ?? []) as string[]).filter((i) => i !== action.item), ...(action.open ? [] : [action.item])]); return
     case 'triage-group': await update($, triageGroupsFoldedAtom, (was) => [...((was ?? []) as string[]).filter((g) => g !== action.group), ...(action.open ? [] : [action.group])]); return
     case 'triage-detail': await update($, triageDetailsAtom, (was) => [...((was ?? []) as string[]).filter((k) => k !== `${action.item}:${action.finding}`), ...(action.open ? [`${action.item}:${action.finding}`] : [])]); return
-    // A work item's brief: written beside the project's record and named in the prompt box; the press sends nothing.
+    // A work item's brief: written by the bridge beside the record the session writes to, and named in the prompt box; the press sends nothing.
     case 'work-brief': {
       const t = await wordsNow($)
       const text = await briefFor($, action.id)
       const geml = await gemlDir($)
       if (text === undefined || geml === null) { $.ui.toast(t('简报没有生成')); return }
-      const path = `${geml}/${BRIEF_DIR}/${briefName(action.id)}`
-      try { await $.fs.write(path, text) } catch { $.ui.toast(t('简报没有生成')); return }
+      const res = await bridge($, { op: 'brief', id: action.id, text, geml })
+      const path = res?.ok === true ? res.brief : undefined
+      if (path === undefined) { $.ui.toast(t('简报没有生成')); return }
       const filled = await $.prompt.fill({ text: `${t('照这份简报做：@"{0}"', path)}\n`, mode: 'insert' }).catch(() => undefined)
       $.ui.toast(filled?.isFilled === true ? t('已放进输入框，补上接下来要做的再发出') : t('简报已写到 {0}', path))
       return
@@ -1318,7 +1318,7 @@ async function publishedArtifact($: EngineInterface, said: string | undefined, i
 // inside it, a flow's heading as a heading.
 /** A step's bar: three pixels wide and taller than any block, cut to its block by the box it stands in. */
 const bar = (color: string, opacity: number, dash = ''): string =>
-  `<svg xmlns="http://www.w3.org/2000/svg" width="3" height="2000" viewBox="0 0 3 2000" preserveAspectRatio="none"><line x1="1.5" y1="0" x2="1.5" y2="2000" stroke="${color}" stroke-opacity="${opacity}" stroke-width="3"${dash !== '' ? ` stroke-dasharray="${dash}"` : ''}/></svg>`
+  `<svg ${SVG_XMLNS} width="3" height="2000" viewBox="0 0 3 2000" preserveAspectRatio="none"><line x1="1.5" y1="0" x2="1.5" y2="2000" stroke="${color}" stroke-opacity="${opacity}" stroke-width="3"${dash !== '' ? ` stroke-dasharray="${dash}"` : ''}/></svg>`
 const MANUAL_BAR = bar('#8a8986', 0.35)
 const BAR_HERE = bar('#2a6fdb', 1)
 const BAR_END = bar('#8a8986', 0.35, '6 5')

@@ -4,7 +4,7 @@
 import { bindingOf } from "../core/dictionary.js";
 import { isOutwardKey } from "../core/outward.js";
 import { onlineDocOf, onlineDocShort } from "../core/online-docs.js";
-import { cellWidth, howText, truncate, wrapCells } from "./band.js";
+import { cellWidth, howText, SVG_XMLNS, truncate, wrapCells } from "./band.js";
 import { othersWaiting, pendingList, shortReason } from "./inbox.js";
 import { MADE_VIEW, madeTabRows } from "./made.js";
 import { promptLine, promptTail } from "./sessions.js";
@@ -39,7 +39,7 @@ export const ICON_TONE = { ask: "warning", done: "success", warn: "error" };
 export const ICON_CHAR = { ask: "?", done: "✓", warn: "!" };
 const ICON_COLOR = { ask: "#c98a1b", done: "#2e9e5b", warn: "#d6453d" };
 const ICON_MARK = { ask: "M9.6 9.3a2.5 2.5 0 1 1 3.4 2.4c-.6.3-1 .8-1 1.5V14M12 17h.01", done: "M8.5 12.2l2.4 2.4 4.6-5", warn: "M12 7.5v5.5M12 16.5h.01" };
-const iconSvg = (k) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="${ICON_COLOR[k]}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="${ICON_MARK[k]}"/></svg>`;
+const iconSvg = (k) => `<svg ${SVG_XMLNS} viewBox="0 0 24 24" fill="none" stroke="${ICON_COLOR[k]}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="${ICON_MARK[k]}"/></svg>`;
 /** The icons as line drawings: a circle and its mark, in a colour that reads on a light and a dark ground alike. */
 export const ICON_SVG = { ask: iconSvg("ask"), done: iconSvg("done"), warn: iconSvg("warn") };
 const GLYPH_PATH = {
@@ -84,7 +84,7 @@ const GLYPH_COLOR = {
 };
 /** A glyph as a line drawing in its tone's colour. */
 export function glyphSvg(g, tone = "dim") {
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="${GLYPH_COLOR[tone]}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${GLYPH_PATH[g]}</svg>`;
+    return `<svg ${SVG_XMLNS} viewBox="0 0 24 24" fill="none" stroke="${GLYPH_COLOR[tone]}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${GLYPH_PATH[g]}</svg>`;
 }
 /** The glyph of a journal entry, by what made it. */
 export function entryGlyph(e) {

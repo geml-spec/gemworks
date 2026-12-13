@@ -549,6 +549,73 @@ import { PARSER_VERSION } from "./vendor/geml/geml.js";
 import { guardText } from "./vendor/geml/statechart.js";
 import { readFileSync as readFileSync9 } from "node:fs";
 
+// src/core/bind.ts
+var briefMark = (item, project) => `[gemworks] item #${item} \xB7 project ${project}`;
+
+// src/core/brief.ts
+var SAY_ZH = (key, ...args) => key.replace(/\{(\d+)\}/g, (hole, n) => args[Number(n)] !== void 0 ? String(args[Number(n)]) : hole);
+var BRIEF_DIR = "briefs";
+var briefName = (id) => `${id.replace(/[^A-Za-z0-9._-]+/g, "-")}.geml`;
+function decisionsOfItem(id, sessions) {
+  const out = [];
+  for (const s of sessions) {
+    const moved = new Set(s.turns.filter((t) => (t.moved ?? []).some((m) => m.id === id)).map((t) => t.turn));
+    for (const d of s.decisions) {
+      if (d.item !== void 0 ? d.item !== id : !moved.has(d.turn)) continue;
+      out.push({ text: d.text, by: d.by, at: d.at, ...d.said !== void 0 ? { said: d.said } : {}, ...d.pressed === true ? { pressed: true } : {} });
+    }
+  }
+  out.sort((a, b) => a.at < b.at ? -1 : a.at > b.at ? 1 : 0);
+  return out.filter((d, i) => out.findIndex((x) => x.text === d.text) === i);
+}
+var flat = (s) => s.replace(/\s+/g, " ").trim();
+function briefText(item, flow, decisions, t = SAY_ZH, project) {
+  const out = [
+    `# ${t("\u7B80\u62A5\uFF1A{0}\uFF08#{1}\uFF09", flat(item.title), item.id)}`,
+    "",
+    t("\u5148\u6838\u5BF9\u4E0B\u9762\u7684\u80CC\u666F\u548C\u5DF2\u5B9A\u7684\u4E8B\uFF1A\u548C\u4EE3\u7801\u6216\u5B9E\u9645\u60C5\u51B5\u5BF9\u4E0D\u4E0A\uFF0C\u5C31\u505C\u4E0B\u6765\u95EE\uFF0C\u4E0D\u8981\u7167\u7740\u505A\u3002")
+  ];
+  if (item.goal !== "") out.push("", `## ${t("\u76EE\u6807")}`, "", flat(item.goal));
+  for (const l of checklistsOf(item, flow)) {
+    out.push("", `## ${flat(l.step.title)}`, "");
+    for (const r of l.rows) out.push(`- ${t("{0}\uFF1A{1}", flat(r.title), r.answered !== void 0 ? flat(r.answered.answer) : t("\uFF08\u672A\u7B54\uFF09"))}`);
+  }
+  const theirs = decisions.filter((d) => d.by === "person");
+  const models = decisions.filter((d) => d.by !== "person");
+  if (decisions.length > 0) out.push("", `## ${t("\u5DF2\u5B9A\u7684\u4E8B")}`);
+  if (theirs.length > 0) {
+    out.push("", t("\u7528\u6237\u5B9A\u7684\uFF08\u5F15\u53F7\u91CC\u662F\u539F\u8BDD\uFF09\uFF1A"), "");
+    for (const d of theirs) out.push(`- ${flat(d.text)}${d.said !== void 0 && d.said !== "" ? t("\u300C{0}\u300D", flat(d.said)) : d.pressed === true ? t("\uFF08\u6309\u94AE\uFF09") : ""}`);
+  }
+  if (models.length > 0) {
+    out.push("", t("\u6A21\u578B\u8BB0\u4E0B\u7684\uFF0C\u7528\u6237\u6CA1\u8BF4\u8FC7\uFF0C\u53EA\u4F5C\u53C2\u8003\uFF1A"), "");
+    for (const d of models) out.push(`- ${flat(d.text)}`);
+  }
+  const p = itemProgress(item, flow);
+  const steps = flow.states.filter((s) => !s.final);
+  const here = steps.find((s) => s.id === p.here);
+  const met = steps.filter((s) => item.met.some((m) => m.step === s.id)).map((s) => s.title);
+  out.push("", `## ${t("\u73B0\u5728\u5728\u54EA")}`, "", t("{0} \xB7 {1}\uFF08\u5DF2\u8FC7\uFF1A{2}\uFF09", flat(flow.title), flat(here?.title ?? t("\u5B8C\u6210")), met.length > 0 ? met.map(flat).join(t("\u3001")) : t("\u65E0")));
+  if (item.needs !== "") out.push(t("\u8FD8\u9700\uFF1A{0}", flat(item.needs)));
+  if (item.next !== "") out.push(t("\u4E0B\u4E00\u6B65\uFF1A{0}", flat(item.next)));
+  if (project !== void 0 && project !== "") out.push("", briefMark(item.id, project));
+  return `${out.join("\n")}
+`;
+}
+var BRIEF_TOOL = {
+  name: "brief",
+  description: "The brief of a work item, put together from the record: where it should end, what its steps' checklists were answered, the decisions on it (the person's in their own words, a model's marked as such) and where it stands, under the line that tells the reader to check the background first. Call it before you start or instruct another session, a subagent or a teammate on a work item, and hand that text on whole instead of writing a brief yourself; add what only this conversation knows after it, never in place of it.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      item: { type: "string", description: "The work item, by its id." }
+    },
+    required: ["item"],
+    additionalProperties: false
+  }
+};
+var NO_BRIEF = "No brief: no work item of that id is on record. Report it with the work tool first.";
+
 // src/store/outline.ts
 import { join as join2, relative as relative2, sep as sep2 } from "node:path";
 
@@ -1535,6 +1602,7 @@ var ONLINE_DOC_SITES = [
   { host: /^alidocs\.dingtalk\.com$/i, path: /^\/i\/nodes\/./, word: "\u9489\u9489\u6587\u6863" },
   { host: /(^|\.)kdocs\.cn$/i, path: /^\/l\/./, word: "\u91D1\u5C71\u6587\u6863" }
 ];
+var googleDoc = (kind, id) => new URL(`/${kind}/d/${id}/edit`, "https://docs.google.com").href;
 function onlineDocOf(address) {
   let u;
   try {
@@ -1547,11 +1615,18 @@ function onlineDocOf(address) {
   if (site === void 0) return void 0;
   if (GOOGLE.test(u.hostname)) {
     const m = /^\/(document|spreadsheets|presentation)\/d\/([\w-]+)/.exec(u.pathname);
-    return { url: `https://docs.google.com/${m[1]}/d/${m[2]}/edit`, word: site.word };
+    return { url: googleDoc(m[1], m[2]), word: site.word };
   }
   const office = /sharepoint\.com$|onedrive\.live\.com$|^1drv\.ms$/i.test(u.hostname);
-  const path = u.pathname.replace(/\/+$/, "");
-  return { url: `https://${u.hostname.toLowerCase()}${path}${office ? u.search : ""}`, word: site.word };
+  const key = new URL(u.href);
+  key.protocol = "https:";
+  key.username = "";
+  key.password = "";
+  key.port = "";
+  key.hash = "";
+  key.search = office ? u.search : "";
+  key.pathname = u.pathname.replace(/\/+$/, "");
+  return { url: key.href, word: site.word };
 }
 var WRITES = /* @__PURE__ */ new Set(["create", "update", "import", "insert", "append", "write", "edit", "modify", "replace", "batch", "set", "patch", "copy", "move", "upload", "add", "overwrite", "upsert", "put", "save", "publish", "rename", "duplicate", "fill"]);
 var READS = /* @__PURE__ */ new Set(["get", "list", "search", "query", "fetch", "read", "export", "download", "history", "info", "meta", "view", "help", "revision", "changeset", "preview", "delete", "remove", "trash", "count", "find", "describe", "status", "auth", "login", "schema"]);
@@ -1589,7 +1664,7 @@ var GOOGLE_IDS = [
 var MOST = 5;
 var addressesIn = (text) => {
   const found = [...text.matchAll(ADDRESS)].map((m) => onlineDocOf(m[0].replace(/[.:]+$/, ""))).filter((d) => d !== void 0);
-  for (const [re, kind] of GOOGLE_IDS) for (const m of text.matchAll(re)) found.push(onlineDocOf(`https://docs.google.com/${kind}/d/${m[1]}/edit`));
+  for (const [re, kind] of GOOGLE_IDS) for (const m of text.matchAll(re)) found.push(onlineDocOf(googleDoc(kind, m[1])));
   return found.filter((d, i) => found.findIndex((x) => x.url === d.url) === i);
 };
 var NAME_IN = [/"title"\s*:\s*"([^"\n]{1,120})"/, /--title[ =]+(?:"([^"\n]{1,120})"|'([^'\n]{1,120})')/, /--name[ =]+(?:"([^"\n]{1,120})"|'([^'\n]{1,120})')/];
@@ -1953,7 +2028,7 @@ function servedRequest(line) {
     return { text: line };
   }
 }
-var OPS = /* @__PURE__ */ new Set(["status", "refresh", "before", "after", "verb", "learn", "mark", "advance", "pause", "resume", "rollback", "new-item", "bind", "use", "add", "import", "board", "made", "attention", "export", "artifacts", "artifact", "backfill-list", "backfill-one", "signoff", "turn-ids", "memory", "memory-set", "memory-delete", "practices", "lenses", "practice-add", "practice-set", "practice-share", "corrections", "corrections-add", "corrections-themes", "corrections-dismiss", "corrections-check", "outward"]);
+var OPS = /* @__PURE__ */ new Set(["status", "refresh", "before", "after", "verb", "learn", "mark", "advance", "pause", "resume", "rollback", "new-item", "bind", "use", "add", "import", "board", "made", "brief", "attention", "export", "artifacts", "artifact", "backfill-list", "backfill-one", "signoff", "turn-ids", "memory", "memory-set", "memory-delete", "practices", "lenses", "practice-add", "practice-set", "practice-share", "corrections", "corrections-add", "corrections-themes", "corrections-dismiss", "corrections-check", "outward"]);
 var EXPORT_KINDS = /* @__PURE__ */ new Set(["journal", "workflow", "text"]);
 var EXPORT_FORMATS = /* @__PURE__ */ new Set(["geml", "md", "json"]);
 var VERBS = /* @__PURE__ */ new Set(["status", "move", "set"]);
@@ -2010,6 +2085,7 @@ function decodeRequest(text) {
     attention: () => v["session"] === void 0 || str3("session") && v["session"] !== "",
     "backfill-list": () => v["transcripts"] === void 0 || str3("transcripts"),
     "backfill-one": () => str3("file") && v["file"] !== "" && (v["own"] === void 0 || typeof v["own"] === "boolean") && (v["transcripts"] === void 0 || str3("transcripts")),
+    brief: () => str3("id") && v["id"] !== "" && str3("text") && (v["geml"] === void 0 || str3("geml")),
     signoff: () => Array.isArray(v["ids"]) && v["ids"].every((x) => typeof x === "string") && (v["lang"] === void 0 || v["lang"] === "zh" || v["lang"] === "en" || v["lang"] === "ja"),
     "turn-ids": () => str3("session") && v["session"] !== "" && (v["transcripts"] === void 0 || str3("transcripts")),
     memory: () => v["transcripts"] === void 0 || str3("transcripts"),
@@ -2287,7 +2363,7 @@ import { tmpdir } from "node:os";
 import { basename as basename6, dirname as dirname6, isAbsolute as isAbsolute3, join as join11 } from "node:path";
 
 // src/core/board-page.ts
-var SAY_ZH = (key, ...args) => key.replace(/\{(\d+)\}/g, (hole, n) => args[Number(n)] !== void 0 ? String(args[Number(n)]) : hole);
+var SAY_ZH2 = (key, ...args) => key.replace(/\{(\d+)\}/g, (hole, n) => args[Number(n)] !== void 0 ? String(args[Number(n)]) : hole);
 var SHOWN = { items: 12, artifacts: 5, decisions: 5 };
 function literal(text) {
   return text.replace(/\s*\r?\n\s*/g, " ").replace(/[\\*`~$[\]|{}%!#<>_]/g, (c) => `\\${c}`);
@@ -2304,7 +2380,7 @@ function stepsLine(i, flow) {
   }).join(" \u2192 ");
 }
 var sayOne = (answers, t) => answers.map((a) => t("\u300C{0}\u300D", literal(a))).join(t("\u6216"));
-function waitingOf(flows, items, asks, proposals, t = SAY_ZH) {
+function waitingOf(flows, items, asks, proposals, t = SAY_ZH2) {
   const out = [];
   for (const q of asks) {
     const item = q.item !== void 0 ? items.find((x) => x.id === q.item) : void 0;
@@ -2351,7 +2427,7 @@ function flowPicture2(flow, on, t) {
   ];
 }
 function boardPage(i) {
-  const t = i.t ?? SAY_ZH;
+  const t = i.t ?? SAY_ZH2;
   const open = i.items.filter((x) => x.status === "open" || x.status === "held").slice(0, SHOWN.items);
   const out = [
     "=== meta",
@@ -2503,71 +2579,6 @@ var ASK_TOOL_ON_BOARD = {
   description: "Register a question this turn ends with, so the Gemworks board lists it with its answers until the person's next prompt: the question in full, its real answers (two to four, short, in the reply's language), and the one you recommend. Ask it in your reply as well: the person answers in the conversation. Call it once per question, before the turn ends; do not register a question you answered yourself or one that needs no answer."
 };
 var ASK_PROMPT_ON_BOARD = "Gemworks: when a turn ends asking the person to decide something, ask it in your reply and register each question with the gemworks `ask` tool before the turn ends: the question in full, its real answers (two to four, short, in the reply's language) and the one you recommend. The Gemworks board lists a registered question with its answers until the person's next prompt; they answer in the conversation.";
-
-// src/core/bind.ts
-var briefMark = (item, project) => `[gemworks] item #${item} \xB7 project ${project}`;
-
-// src/core/brief.ts
-var SAY_ZH2 = (key, ...args) => key.replace(/\{(\d+)\}/g, (hole, n) => args[Number(n)] !== void 0 ? String(args[Number(n)]) : hole);
-function decisionsOfItem(id, sessions) {
-  const out = [];
-  for (const s of sessions) {
-    const moved = new Set(s.turns.filter((t) => (t.moved ?? []).some((m) => m.id === id)).map((t) => t.turn));
-    for (const d of s.decisions) {
-      if (d.item !== void 0 ? d.item !== id : !moved.has(d.turn)) continue;
-      out.push({ text: d.text, by: d.by, at: d.at, ...d.said !== void 0 ? { said: d.said } : {}, ...d.pressed === true ? { pressed: true } : {} });
-    }
-  }
-  out.sort((a, b) => a.at < b.at ? -1 : a.at > b.at ? 1 : 0);
-  return out.filter((d, i) => out.findIndex((x) => x.text === d.text) === i);
-}
-var flat = (s) => s.replace(/\s+/g, " ").trim();
-function briefText(item, flow, decisions, t = SAY_ZH2, project) {
-  const out = [
-    `# ${t("\u7B80\u62A5\uFF1A{0}\uFF08#{1}\uFF09", flat(item.title), item.id)}`,
-    "",
-    t("\u5148\u6838\u5BF9\u4E0B\u9762\u7684\u80CC\u666F\u548C\u5DF2\u5B9A\u7684\u4E8B\uFF1A\u548C\u4EE3\u7801\u6216\u5B9E\u9645\u60C5\u51B5\u5BF9\u4E0D\u4E0A\uFF0C\u5C31\u505C\u4E0B\u6765\u95EE\uFF0C\u4E0D\u8981\u7167\u7740\u505A\u3002")
-  ];
-  if (item.goal !== "") out.push("", `## ${t("\u76EE\u6807")}`, "", flat(item.goal));
-  for (const l of checklistsOf(item, flow)) {
-    out.push("", `## ${flat(l.step.title)}`, "");
-    for (const r of l.rows) out.push(`- ${t("{0}\uFF1A{1}", flat(r.title), r.answered !== void 0 ? flat(r.answered.answer) : t("\uFF08\u672A\u7B54\uFF09"))}`);
-  }
-  const theirs = decisions.filter((d) => d.by === "person");
-  const models = decisions.filter((d) => d.by !== "person");
-  if (decisions.length > 0) out.push("", `## ${t("\u5DF2\u5B9A\u7684\u4E8B")}`);
-  if (theirs.length > 0) {
-    out.push("", t("\u7528\u6237\u5B9A\u7684\uFF08\u5F15\u53F7\u91CC\u662F\u539F\u8BDD\uFF09\uFF1A"), "");
-    for (const d of theirs) out.push(`- ${flat(d.text)}${d.said !== void 0 && d.said !== "" ? t("\u300C{0}\u300D", flat(d.said)) : d.pressed === true ? t("\uFF08\u6309\u94AE\uFF09") : ""}`);
-  }
-  if (models.length > 0) {
-    out.push("", t("\u6A21\u578B\u8BB0\u4E0B\u7684\uFF0C\u7528\u6237\u6CA1\u8BF4\u8FC7\uFF0C\u53EA\u4F5C\u53C2\u8003\uFF1A"), "");
-    for (const d of models) out.push(`- ${flat(d.text)}`);
-  }
-  const p = itemProgress(item, flow);
-  const steps = flow.states.filter((s) => !s.final);
-  const here = steps.find((s) => s.id === p.here);
-  const met = steps.filter((s) => item.met.some((m) => m.step === s.id)).map((s) => s.title);
-  out.push("", `## ${t("\u73B0\u5728\u5728\u54EA")}`, "", t("{0} \xB7 {1}\uFF08\u5DF2\u8FC7\uFF1A{2}\uFF09", flat(flow.title), flat(here?.title ?? t("\u5B8C\u6210")), met.length > 0 ? met.map(flat).join(t("\u3001")) : t("\u65E0")));
-  if (item.needs !== "") out.push(t("\u8FD8\u9700\uFF1A{0}", flat(item.needs)));
-  if (item.next !== "") out.push(t("\u4E0B\u4E00\u6B65\uFF1A{0}", flat(item.next)));
-  if (project !== void 0 && project !== "") out.push("", briefMark(item.id, project));
-  return `${out.join("\n")}
-`;
-}
-var BRIEF_TOOL = {
-  name: "brief",
-  description: "The brief of a work item, put together from the record: where it should end, what its steps' checklists were answered, the decisions on it (the person's in their own words, a model's marked as such) and where it stands, under the line that tells the reader to check the background first. Call it before you start or instruct another session, a subagent or a teammate on a work item, and hand that text on whole instead of writing a brief yourself; add what only this conversation knows after it, never in place of it.",
-  inputSchema: {
-    type: "object",
-    properties: {
-      item: { type: "string", description: "The work item, by its id." }
-    },
-    required: ["item"],
-    additionalProperties: false
-  }
-};
-var NO_BRIEF = "No brief: no work item of that id is on record. Report it with the work tool first.";
 
 // src/core/growth.ts
 function parseLines(text, block, is) {
@@ -3345,7 +3356,7 @@ function gapWords(g, m, t) {
   }
 }
 function signoffPage(i) {
-  const t = i.t ?? SAY_ZH;
+  const t = i.t ?? SAY_ZH2;
   const { item, flow } = i;
   const p = itemProgress(item, flow);
   const steps = flow.states.filter((s) => !s.final);
@@ -4271,6 +4282,14 @@ function signoff(root, req) {
   const lang = req.lang === "zh" || req.lang === "en" || req.lang === "ja" ? req.lang : void 0;
   writeSignoffs(root, req.ids, ...lang !== void 0 ? [lang] : []);
 }
+function writeBrief(root, req) {
+  const geml = req.geml !== void 0 ? resolve4(req.geml) : join13(journalBaseOf(root), GEML_DIR);
+  if (basename7(geml) !== GEML_DIR) return { ok: false, reason: `not a ${GEML_DIR} folder: ${req.geml}` };
+  const path = join13(geml, BRIEF_DIR, briefName(req.id));
+  mkdirSync8(dirname8(path), { recursive: true });
+  writeAtomic(path, req.text);
+  return { ok: true, path: path.split("\\").join("/") };
+}
 function withoutWorkflow(req, root, opened) {
   const shell = notOpened(opened, root);
   const done = (extra = {}) => ({ v: 1, ok: true, shell, ...extra });
@@ -4348,6 +4367,10 @@ function answer(req) {
     return { v: 1, ok: true, shell: shellAt(req), workflows: bundledWorkflows(), installed: projectWorkflows(root), added: { name: r.name, activated: r.activated } };
   }
   if (req.op === "status" && req.migrate === true) moveEarlierLayout(root);
+  if (req.op === "brief") {
+    const r = writeBrief(root, req);
+    return r.ok ? { v: 1, ok: true, shell: shellAt(req), brief: r.path } : { v: 1, ok: false, error: r.reason, shell: shellAt(req) };
+  }
   if (req.op === "made") return { v: 1, ok: true, shell: shellAt(req), made: madeAllOf(root) };
   if (req.op === "memory" || req.op === "memory-set" || req.op === "memory-delete") {
     const dir = memoryDir(transcriptsRoot(req), journalBaseOf(root));
