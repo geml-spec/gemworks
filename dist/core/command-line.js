@@ -636,7 +636,7 @@ function runnerStrings(name, args) {
  * The strings the command at `at` hands to a shell: a shell runner's (bash -c
  * "…", pwsh -c "…"), and for a launcher, those of a shell runner among its
  * arguments (`sudo sh -c "…"`, `timeout 5 bash -c "…"`) and the value of its
- * shell option (`npx -c "…"`, `npm exec --call="…"`, `env -S "…"`).
+ * shell option (the command option of npx or of npm exec, `env -S "…"`).
  */
 function shellStrings(ws, at) {
     const head = ws[at];
@@ -844,7 +844,7 @@ function gitIn(line, depth) {
  * transition — or undefined. A command line is refused when one of its commands
  * (found at command position: after `;`, `&&`, `|`, a newline, a subshell, a
  * substitution, a prefix such as `env` or `command`, or a shell string such as
- * `bash -c "…"`, `pwsh -c "…"`, `sudo sh -c "…"` or `npx -c "…"`) runs gemworks —
+ * `bash -c "…"`, `pwsh -c "…"`, `sudo sh -c "…"` or npx's command option) runs gemworks —
  * a command called gemworks at any path, or one of the package runners and
  * interpreters given `gemworks` or its `cli` script — and the first
  * argument that is not an option is mark, unmark, advance, pause or resume, in any case (or

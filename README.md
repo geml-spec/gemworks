@@ -148,6 +148,19 @@ installs nothing.
 - GitHub, through `gh`, as above.
 - A visual page you open in a browser loads its icon font from `cdn.jsdelivr.net`.
 
+**What it reads, and where that goes.**
+- Files: the project's `.geml/` folder (session logs, proposals, rules, flows, the context file), the repository's
+  `.gemworks/` (the team's flows and rules), the session exports it offers to continue from, a file or folder you name
+  to import flows or references from, and the plugin's own flows, `CHANGELOG.md` and `.claude-plugin/plugin.json`.
+- The conversation: the images and documents you attach to a prompt, kept among the work item's artifacts in
+  `.geml/`; and, when the app starts a session from another one (a rewind, a fork), the text of your prompts, to tell
+  which session's record carries on.
+- Where it goes: to `dist/gemworks.mjs`, the program it runs on your machine, over standard input. That program
+  writes `.geml/`, and goes on the network only through `gh pr list` and `gh run list`, which send GitHub the
+  repository and branch they ask about. Of the programs above, only `gh pr comment` takes what was read off the
+  machine: the export you chose to post and confirmed. `git` and the openers get paths and commit ranges, never a
+  file's contents. Read text also reaches prompts on your own Claude Code account, as the next paragraph lists.
+
 **What it puts in prompts.**
 - Sections at the end of the system prompt: how to report work items and artifacts, how to ask you something, and
   the steps of the project's flows.
