@@ -102,19 +102,32 @@ export function triageRows(x, t, view = { folded: [], groupsFolded: [], choices:
 /** How long a session's record stays silent before its items are drawn as left by it (在别的会话里（已结束）). */
 export const QUIET_MS = 86_400_000;
 /**
- * What a pressed 好，做吧 shows in place of its button while the item stands as it was pressed: 排队中 behind the turn
- * that was running, 进行中 until its own turn ends. Nothing once that turn has ended, or once the item was reported
- * again (its record changed): the button is offered again if a next step still is.
+ * What a pressed 好，做吧 shows in place of its button while the item stands as it was pressed: 回车发送 while the step
+ * waits in the prompt box, 排队中 behind the turn that was running, 进行中 until its own turn ends. Nothing once that
+ * turn has ended, or once the item was reported again (its record changed): the button is offered again if a next step
+ * still is.
  */
 export function goneOnNote(i, gone, t) {
     const g = (gone ?? []).find((x) => x.id === i.id && x.next === i.next && x.at === i.at);
-    if (g === undefined || g.ends > g.wait)
+    if (g === undefined)
+        return undefined;
+    if (g.filled === true)
+        return t("回车发送 {0}", i.next);
+    if (g.ends > g.wait)
         return undefined;
     return g.ends < g.wait ? t("排队中 {0}", i.next) : t("进行中 {0}", i.next);
 }
-/** The presses still on their way after a turn ended: each counts the end, and leaves once its own turn has ended. */
+/**
+ * The pressed 好，做吧 once the person sent a prompt: the step they sent as it stood in the box starts its count, behind
+ * the turn that was running (`behind`) or as the turn it opens; one still in the box when they sent something else was
+ * left there, and the button comes back.
+ */
+export function goneOnSent(gone, said, behind) {
+    return gone.flatMap((g) => (g.filled !== true ? [g] : g.next.trim() === said.trim() ? [{ id: g.id, next: g.next, at: g.at, wait: behind ? 1 : 0, ends: 0 }] : []));
+}
+/** The presses still on their way after a turn ended: each sent counts the end, and leaves once its own turn has ended; one still in the box waits. */
 export function goneOnAfterTurn(gone) {
-    return gone.map((g) => ({ ...g, ends: g.ends + 1 })).filter((g) => g.ends <= g.wait);
+    return gone.map((g) => (g.filled === true ? g : { ...g, ends: g.ends + 1 })).filter((g) => g.filled === true || g.ends <= g.wait);
 }
 /**
  * What the item the person's own turn took up shows in place of 好，做吧 while that turn runs: 我在做. Nothing once the

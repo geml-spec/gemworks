@@ -75,8 +75,9 @@ export declare function triageRows(x: PendingTriage, t: T, view?: TriageView): B
 /** How long a session's record stays silent before its items are drawn as left by it (在别的会话里（已结束）). */
 export declare const QUIET_MS = 86400000;
 /**
- * A 好，做吧 the person pressed: the item, the next step it said and the item's record it was pressed on, the turn ends
- * to wait for before its own turn starts (1 when a turn was running, 0 when the session was idle), and the ends since.
+ * A 好，做吧 the person pressed: the item, the next step it put in the prompt box and the item's record it was pressed on.
+ * `filled` while the step waits in the box for the person's Enter; once sent, the turn ends to wait for before its own
+ * turn starts (1 when a turn was running, 0 when the session was idle), and the ends since.
  */
 export interface GoneOn {
     id: string;
@@ -84,14 +85,22 @@ export interface GoneOn {
     at: string;
     wait: number;
     ends: number;
+    filled?: boolean;
 }
 /**
- * What a pressed 好，做吧 shows in place of its button while the item stands as it was pressed: 排队中 behind the turn
- * that was running, 进行中 until its own turn ends. Nothing once that turn has ended, or once the item was reported
- * again (its record changed): the button is offered again if a next step still is.
+ * What a pressed 好，做吧 shows in place of its button while the item stands as it was pressed: 回车发送 while the step
+ * waits in the prompt box, 排队中 behind the turn that was running, 进行中 until its own turn ends. Nothing once that
+ * turn has ended, or once the item was reported again (its record changed): the button is offered again if a next step
+ * still is.
  */
 export declare function goneOnNote(i: WorkItem, gone: readonly GoneOn[] | undefined, t: T): string | undefined;
-/** The presses still on their way after a turn ended: each counts the end, and leaves once its own turn has ended. */
+/**
+ * The pressed 好，做吧 once the person sent a prompt: the step they sent as it stood in the box starts its count, behind
+ * the turn that was running (`behind`) or as the turn it opens; one still in the box when they sent something else was
+ * left there, and the button comes back.
+ */
+export declare function goneOnSent(gone: readonly GoneOn[], said: string, behind: boolean): GoneOn[];
+/** The presses still on their way after a turn ended: each sent counts the end, and leaves once its own turn has ended; one still in the box waits. */
 export declare function goneOnAfterTurn(gone: readonly GoneOn[]): GoneOn[];
 /** The item the person's own turn took up, as its record stood when the turn started. */
 export interface Doing {

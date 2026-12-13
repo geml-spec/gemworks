@@ -291,7 +291,7 @@ export type BoardAction =
     id: string;
     status: "done" | "dropped";
 }
-/** 好，做吧 on a work item's next step: said into the session, and the button gives way to 排队中/进行中 while the item stands as it was pressed (`at`, its record then). */
+/** 好，做吧 on a work item's next step: put in the prompt box, and the button gives way to 回车发送, then 排队中/进行中 once sent, while the item stands as it was pressed (`at`, its record then). */
  | {
     op: "work-go-on";
     id: string;

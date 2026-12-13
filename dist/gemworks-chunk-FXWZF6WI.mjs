@@ -1,7 +1,7 @@
 import {
   langOf,
   wordsFor
-} from "./gemworks-chunk-7XKMM667.mjs";
+} from "./gemworks-chunk-APLKQ5NK.mjs";
 import {
   TOOLS_FILE,
   blockText,

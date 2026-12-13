@@ -178,15 +178,20 @@ export declare function openAfter(asks: readonly Asked[], picks: readonly (strin
  * asked again is asked once, as now worded; one answered while the turn ran is not asked.
  */
 export declare function asksAfterTurn(fresh: readonly Asked[], carried: readonly Asked[], answered: readonly string[], item?: string): Asked[];
-/** The steps beside the lead as presses: said as the person's words (merging and pushing ask first), a reload run as the command. */
+/** The steps beside the lead as presses: put in the prompt box as the person's words (merging and pushing ask first), a reload as the command. */
 export declare function stepPressables(steps: readonly Standing[], t?: T): Pressable[];
 /** Several asks' answers as one prompt, one line each: the ask, then what was picked. */
 export declare function picksText(asks: readonly string[], picks: readonly (string | null)[]): string;
-/** A step the person pressed, by what it says (`合并 #32`, `/reload-plugins`): queued until the session is idle, then entered and being done. */
+/** A step the person pressed, by what it says (`合并 #32`): in the prompt box until they send it, then entered and being done. */
 export interface Queued {
     text: string;
     entered: boolean;
 }
+/**
+ * The queue once the person sent a prompt: the press whose words they sent as they stood is entered; one still in the
+ * box when they sent something else was left there, and gives its card its buttons back.
+ */
+export declare function queuedSent(queued: readonly Queued[], said: string): Queued[];
 /** What a press says into the session: the words of a `say`, the typed form of a `command`; nothing for a press that acts on the board. */
 export declare function spokenOf(action: Pressable["action"]): string | undefined;
 /** The press among these that was already made, if one was: its queue entry. */
