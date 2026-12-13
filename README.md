@@ -116,7 +116,7 @@ as a reference; its steps are proposed to you on the Flow tab.
 
 ## What the plugin runs, sends and changes
 
-The Claude Code plugin is a hooks module (`hooks/register.tsx` and the files beside it) and the program it runs,
+The Claude Code plugin is a hooks module (`hooks/register.tsx`) and the program it runs,
 `dist/gemworks.mjs`, which is this package's own code, built and shipped in the plugin. It downloads nothing and
 installs nothing.
 

@@ -503,7 +503,7 @@ Stagehand 分两层：核心只写文件，宿主负责把文件交给模型。
 | `src/store/` | 落盘：产物、GEML 看板文件、纠正账本、工具词典、Claude Code 记忆、项目大纲、做法、会话记录、验收单 |
 | `src/shell/` | 各宿主共用的界面层，纯的：状态带、看板各页的行、工作项与流程页、文案表、bridge 的协议、快路径、读工具结果的函数；DeepSeek Harness、Pi、各钩子宿主和 CLI 都在用 |
 | `src/hosts/claude-code/` | 只有 Claude Code 插件用的纯部分：`/gemworks` 命令、打字回答的判定、提醒、设置、分享、升级说明、截图、面板元素预算、对引擎接口的检查 |
-| `hooks/` | 插件模块本身：`register.tsx`（钩子与渲染）、`act.tsx`（按钮动作）、`manual.tsx`（流程页的做法与步骤块）、`outward.tsx`（外发操作问询）。它从 `dist/` 导入编译好的纯模块 |
+| `hooks/` | 插件模块本身，只有一个文件 `register.tsx`：钩子、渲染、按钮动作（`act`）、流程页的做法与步骤块、外发操作问询。它从 `dist/` 导入编译好的纯模块 |
 | `src/hosts/<宿主>/` | 其他宿主的适配器。有钩子的宿主是 `adapter.ts`（读写、起进程）加 `hook.ts`（纯的事件读取器）；Devin、Kiro、OpenCode、Qwen Code、TRAE 共用 `src/hosts/hooked.ts`；`dsh/`、`pi/` 是进程内加载的两家 |
 | `flows/` | 内置流程：`starter/` 是起步流程，`strict/` 是固化流程模板（§7） |
 | `skills/`、`host-skills/` | Claude Code 读的技能；只读一个目录的宿主读的技能，geml 插件的两个技能也在这里 |
@@ -700,14 +700,14 @@ script ─→ assets ─→ cut ─→ render ─→ review ─→ publish ─�
 | `session.attach`、`session.detach` | 记下正在驱动这个会话的客户端（桌面、经 Remote Control 的手机），给环境行用 |
 | `session.end` | 清掉「已交给模型」的记号：`/clear` 之后的下一次提交重新带上阶段说明和常驻指令；存下用量 |
 | `session.compact` | 主线程的压缩可能把常驻指令压掉，下一次提交重新带上 |
-| `tool.call` | 一个处理所有调用的钩子：先查规定（`ruleHold`）和外发操作（`outward.tsx`），再走快路径与工具词典，补默认参数，调用后按需请 `after`，把新阶段的说明放进结果的 `context`；另有十个钩子各接一个 gemworks 自己的工具（`mcp__gemworks__status` 等） |
+| `tool.call` | 一个处理所有调用的钩子：先查规定（`ruleHold`）和外发操作（`outwardHold`），再走快路径与工具词典，补默认参数，调用后按需请 `after`，把新阶段的说明放进结果的 `context`；另有十个钩子各接一个 gemworks 自己的工具（`mcp__gemworks__status` 等） |
 | `prompt.compose` | 往系统提示里加五段说明：多会话记录、`ask`、工作项、做法、提议 |
 | `prompt.submit` | 记下这条提示词（会话页用）；在 `context` 里交给模型：阶段说明（变了时）、在走的工作项、当前步的做法、别的会话新定的事、工作循环的常驻指令；后台给这条提示词打标进纠正账本，判断它是不是在回答状态带上的问题 |
 | `classic.Stop` | 一轮里动了文件却没报工作项时，退回模型一次，带上提醒 |
 | `turn.complete` | 主线程一轮结束：回答的第一句记到这一轮的提示词上；收产物；刷新仓库事实；有新的等人的事时发桌面提醒 |
 | `session.append`（`door: "prompt"`） | 宿主把人的提示词存成一行时，把这行的 `uuid` 记到会话页对应的那一轮上（之后定位、整理靠它） |
 | `command.run` | `/gemworks` 各子命令（§8.3） |
-| `ui.render` | 状态带（`AbovePrompt`）、看板（`Pane` `gemworks-board`）、对话框（`Pane` `gemworks-dialog`）；每个按钮的 `onPress` 走同一个 `act`（`actions.ts` 的动作联合，`hooks/act.tsx` 里每个动作一个分支） |
+| `ui.render` | 状态带（`AbovePrompt`）、看板（`Pane` `gemworks-board`）、对话框（`Pane` `gemworks-dialog`）；每个按钮的 `onPress` 走同一个 `act`（`actions.ts` 的动作联合，`hooks/register.tsx` 的 `act` 里每个动作一个分支） |
 
 `prompt.submit` 的 `context` 与工具结果的 `context` 只给模型看，不显示给人。渲染钩子是纯的，只读状态。
 

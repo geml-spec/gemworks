@@ -87,10 +87,9 @@ npm run test:claude   # the build, then claude plugin validate and claude plugin
 starts: `dist/gemworks.mjs` and the `dist/gemworks-*.mjs` files it loads, with
 `@geml/geml` copied unchanged into `dist/vendor/geml/`, so an installed plugin
 needs no dependency install. No file the package ships reaches 256 KiB, the
-size at which Anthropic's plugin directory holds a version for a reviewer
-(`test/claude-code/hooks-split.test.mjs`). `hooks/register.tsx` and what is split from it — `hooks/act.tsx` (what a
-press does), `hooks/manual.tsx` (the flow tab's practice and step blocks) and
-`hooks/outward.tsx` (asking before an outward action) — run with no Node: they import only Node-free modules
+size at which Anthropic's plugin directory holds a version for a reviewer, but `hooks/register.tsx`: the directory
+lets a hook pass `$` only to a function in the same file, so the hooks module is one file and is held for a reviewer
+(`test/claude-code/hooks-split.test.mjs`). It runs with no Node: it imports only Node-free modules
 from `dist/shell/`, `dist/hosts/claude-code/` and `dist/core/`, and `test/claude-code/hooks-purity.test.mjs`
 walks that closure. The hooks tests are `test/claude-code/hooks.test.ts`, which
 `claude plugin test` runs (it does not descend into `node_modules`); the

@@ -98,7 +98,7 @@ function moduleCalls() {
 
 /** Deprecated calls the module keeps on purpose, each with why. An entry the module no longer spells is taken out. */
 const KEPT = new Map([
-  ["session.surface", "outward.tsx asks it only when session.surfaces() throws: the fallback for an engine from before surfaces()"],
+  ["session.surface", "register.tsx's outward check asks it only when session.surfaces() throws: the fallback for an engine from before surfaces()"],
 ]);
 
 test("a key is deprecated by the doc comment right above it, on one line or several, with either line ending", () => {

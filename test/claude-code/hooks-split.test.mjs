@@ -7,16 +7,22 @@ import { fileURLToPath } from "node:url";
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const read = (f) => readFileSync(join(ROOT, f), "utf8").replace(/\r\n/g, "\n");
 
-test("act.tsx declares each atom it uses exactly as register.tsx does: one plugin and key, one value", () => {
-  const register = new Set(read("hooks/register.tsx").split("\n").filter((l) => /^const \w+Atom = atom\(/.test(l)));
-  const act = read("hooks/act.tsx").split("\n").filter((l) => /^const \w+Atom = atom\(/.test(l));
-  assert.ok(act.length > 0);
-  for (const line of act) assert.ok(register.has(line), `act.tsx declares an atom register.tsx does not, or differently: ${line}`);
+// Anthropic's plugin directory lets a hook pass `$` only to a function declared at the top of the same file, so the
+// hooks module is one file: what was act.tsx, rows.tsx, critique.tsx, manual.tsx, artifacts.tsx and outward.tsx is in
+// register.tsx, and each atom is declared once.
+test("the hooks module is one file, and it declares each atom once", () => {
+  const modules = readdirSync(join(ROOT, "hooks")).filter((n) => /\.(?:tsx?|jsx?|mjs)$/.test(n) && !n.endsWith(".d.ts"));
+  assert.deepEqual(modules, ["register.tsx"]);
+  const atoms = read("hooks/register.tsx").split("\n").map((l) => /^const (\w+Atom) = atom\(/.exec(l)?.[1]).filter(Boolean);
+  assert.ok(atoms.length > 0);
+  assert.deepEqual(atoms.filter((a, i) => atoms.indexOf(a) !== i), []);
 });
 
 // Anthropic's plugin directory holds a version for a reviewer when a file other than an image or a font reaches
 // 256 KiB, or when the plugin passes 512 files. The package's files, as package.json's files[] and npm name them.
-test("every file the package ships is under 256 KiB, and the package under 512 files", () => {
+// hooks/register.tsx alone may pass it, held for a reviewer: the module cannot be split (above), and it stays under
+// the directory's 5 MiB.
+test("every file the package ships but the hooks module is under 256 KiB, and the package under 512 files", () => {
   const pkg = JSON.parse(read("package.json"));
   const files = [];
   const walk = (rel) => {
@@ -30,7 +36,8 @@ test("every file the package ships is under 256 KiB, and the package under 512 f
   if (process.env["GEMWORKS_COVERAGE"] === "1") files.splice(0, files.length, ...files.filter((f) => !f.endsWith(".map")));
   assert.ok(files.includes("dist/gemworks.mjs"), "dist/ is built (npm run build) before this runs");
   const IMAGE_OR_FONT = /\.(png|jpe?g|gif|webp|svg|woff2?|ttf|otf)$/i;
-  const over = files.filter((f) => !IMAGE_OR_FONT.test(f) && statSync(join(ROOT, f)).size >= 256 * 1024);
-  assert.deepEqual(over, [], "split them: scripts/bundle.mjs for the bundle, a module of its own beside hooks/register.tsx");
+  const over = files.filter((f) => f !== "hooks/register.tsx" && !IMAGE_OR_FONT.test(f) && statSync(join(ROOT, f)).size >= 256 * 1024);
+  assert.deepEqual(over, [], "split them: scripts/bundle.mjs for the bundle; the hooks module is the one file that may not be split");
+  assert.ok(statSync(join(ROOT, "hooks/register.tsx")).size < 1024 * 1024, "the hooks module under 1 MiB");
   assert.ok(files.length <= 512, `${files.length} files`);
 });

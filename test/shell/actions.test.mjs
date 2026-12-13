@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 // Every press the pure modules can build (BoardAction, src/shell/actions.ts) has a branch in the hooks
-// module's act() (hooks/act.tsx). act()'s switches end in `default`, so an op added to the union with no case
+// module's act() (hooks/register.tsx). act()'s switches end in `default`, so an op added to the union with no case
 // type-checks and runs, and the press does nothing; hooks.test.ts presses buttons by their key, never by their op.
 // Both are read as they are laid out: the union one member a line, `| { op: "…"; … }`, up to the next line that starts
 // at column 0; act() up to its closing brace at column 0.
@@ -30,7 +30,7 @@ function unionOps(source) {
 
 /** The ops act() has a case for. */
 function handledOps(source) {
-  const start = source.indexOf("export async function act(");
+  const start = source.indexOf("async function act(");
   assert.notEqual(start, -1, "no act()");
   const rest = source.slice(start);
   const end = rest.indexOf("\n}");
@@ -69,7 +69,7 @@ test("every press the pure modules can build has a case in the hooks module's ac
   const { ops, odd } = unionOps(read("src/shell/actions.ts"));
   assert.ok(ops.length > 0, "no ops read from BoardAction");
   assert.deepEqual(odd, [], "BoardAction members this test cannot read: write each as `| { op: \"…\"; … }` on one line");
-  const handled = handledOps(read("hooks/act.tsx"));
+  const handled = handledOps(read("hooks/register.tsx"));
   const missing = ops.filter((op) => !handled.has(op));
-  assert.deepEqual(missing, [], `ops with no case in act() (hooks/act.tsx), so pressing them does nothing: ${missing.join(", ")}`);
+  assert.deepEqual(missing, [], `ops with no case in act() (hooks/register.tsx), so pressing them does nothing: ${missing.join(", ")}`);
 });

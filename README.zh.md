@@ -171,7 +171,7 @@ title = "评论视角"
 
 ## 插件会运行什么、发出什么、改动什么
 
-Claude Code 插件由两部分组成：一个 hooks 模块（`hooks/register.tsx` 和旁边几个文件），以及它运行的程序
+Claude Code 插件由两部分组成：一个 hooks 模块（`hooks/register.tsx`），以及它运行的程序
 `dist/gemworks.mjs`。这个程序就是本包自己的代码，构建好后随插件一起发布。它不下载任何东西，也不安装任何东西。
 
 **运行的程序。** 每个程序都用一组参数启动，带时间限制，不经过 shell。
