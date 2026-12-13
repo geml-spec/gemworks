@@ -75,8 +75,8 @@ npm run test:claude   # 构建，再 claude plugin validate 与 claude plugin te
 
 `npm run build` 先跑 `tsc`，再打包 Claude Code 插件启动的 CLI：`dist/gemworks.mjs` 和它加载的
 `dist/gemworks-*.mjs`，`@geml/geml` 原样拷进 `dist/vendor/geml/`，装上的插件不需要再装依赖。
-除 `hooks/register.tsx` 外，包里每个文件都不到 256 KiB——到了这个大小，Anthropic 插件目录会把那一版扣下等人工审。
-目录只允许钩子把 `$` 传给同一文件里的函数，所以 hooks 模块只能是一个文件，会被扣下等人工审；这些由
+除 `hooks/register.tsx` 外，包里每个文件都不到 256 KiB——到了这个大小，Anthropic 插件目录会拒绝那一版（“Keep scripts and documents under that size”）。
+目录只允许钩子把 `$` 传给同一文件里的函数，所以 hooks 模块只能是一个文件，带着它的版本会被拒，要靠申诉；这些由
 `test/claude-code/hooks-split.test.mjs` 守着。`hooks/register.tsx` 在没有 Node 的环境里运行：它只 import `dist/shell/`、`dist/hosts/claude-code/` 与 `dist/core/` 下不依赖
 Node 的模块，`test/claude-code/hooks-purity.test.mjs` 沿着这条 import 链逐个检查。hooks 的测试是 `test/claude-code/hooks.test.ts`，
 由 `claude plugin test` 跑（它不进 `node_modules`）；其余由 `test/` 下各个 `*.test.mjs` 的 node:test 测，其中

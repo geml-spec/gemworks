@@ -20,7 +20,8 @@ test("the hooks module is one file, and it declares each atom once", () => {
 
 // Anthropic's plugin directory holds a version for a reviewer when a file other than an image or a font reaches
 // 256 KiB, or when the plugin passes 512 files. The package's files, as package.json's files[] and npm name them.
-// hooks/register.tsx alone may pass it, held for a reviewer: the module cannot be split (above), and it stays under
+// hooks/register.tsx alone passes it, and the directory refuses the version for that until an appeal ("Keep scripts
+// and documents under that size"): the module cannot be split (above), nor hand $ to another file, and it stays under
 // the directory's 5 MiB.
 test("every file the package ships but the hooks module is under 256 KiB, and the package under 512 files", () => {
   const pkg = JSON.parse(read("package.json"));
@@ -46,5 +47,15 @@ test("every file the package ships but the hooks module is under 256 KiB, and th
 // the hook's parameters (`$`, `e`, `next`); parameters of other functions may be.
 test("no variable in the hooks module is named $, e or next", () => {
   const found = read("hooks/register.tsx").split("\n").flatMap((l, i) => /\b(?:const|let|var)\s+(?:\$|e|next)\b(?!\s*:\s*\w+\s*\)\s*=>)/.test(l) ? [`${i + 1}: ${l.trim()}`] : []);
+  assert.deepEqual(found, []);
+});
+
+// Nor like the function that registers hooks or the names JSX compiles to: a variable called `on` beside the
+// registrations reads to the directory as the registration function used as a value, one called `h` or `Fragment`
+// as JSX's own. Destructured names count too.
+test("no variable in the hooks module is named on, h or Fragment", () => {
+  const single = /\b(?:const|let|var)\s+(?:on|h|Fragment)\b/;
+  const destructured = /\b(?:const|let|var)\s+[[{](?:[^=]*?,)?\s*(?:on|h|Fragment)\s*[,\]}=]/;
+  const found = read("hooks/register.tsx").split("\n").flatMap((l, i) => single.test(l) || destructured.test(l) ? [`${i + 1}: ${l.trim()}`] : []);
   assert.deepEqual(found, []);
 });

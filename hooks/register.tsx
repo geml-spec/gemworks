@@ -1236,7 +1236,7 @@ const madeOnlineAtom = atom({ plugin: 'gemworks', key: 'madeOnline' } as const, 
 
 /** A turn's end, on a work item: the files it wrote that git does not keep get a version where their content changed, and each online document it wrote its next one. */
 async function artifactsOnTurn($: EngineInterface): Promise<void> {
-  const [on, made, drafts, here, docs] = await Promise.all([artifactItem($), read($, madeElsewhereAtom), read($, notMadeAtom), read($, madeHereAtom), read($, madeOnlineAtom)])
+  const [workOn, made, drafts, here, docs] = await Promise.all([artifactItem($), read($, madeElsewhereAtom), read($, notMadeAtom), read($, madeHereAtom), read($, madeOnlineAtom)])
   const elsewhere = ((made as unknown) as string[] | null) ?? []
   const notMade = ((drafts as unknown) as string[] | null) ?? []
   const written = ((here as unknown) as string[] | null) ?? []
@@ -1246,11 +1246,11 @@ async function artifactsOnTurn($: EngineInterface): Promise<void> {
   if (written.length > 0) await update($, madeHereAtom, () => [] as string[])
   if (online.length > 0) await update($, madeOnlineAtom, () => [])
   // A turn on no work item made nothing that is one's.
-  if (on === undefined) return
+  if (workOn === undefined) return
   // The workflow item's journal names what it wrote; with the coach's item, the turn's own list does.
-  const own = on.item !== undefined && written.length > 0 ? { written } : {}
-  await bridge($, { op: 'artifacts', ...on, ...own, ...(elsewhere.length > 0 ? { elsewhere } : {}), ...(notMade.length > 0 ? { notMade } : {}) }, SLOW_TIMEOUT_MS).catch(() => undefined)
-  for (const d of online) await bridge($, { op: 'artifact', ...on, kind: 'link', where: d.url, online: true, ...(d.name !== undefined ? { name: d.name } : {}) }).catch(() => undefined)
+  const own = workOn.item !== undefined && written.length > 0 ? { written } : {}
+  await bridge($, { op: 'artifacts', ...workOn, ...own, ...(elsewhere.length > 0 ? { elsewhere } : {}), ...(notMade.length > 0 ? { notMade } : {}) }, SLOW_TIMEOUT_MS).catch(() => undefined)
+  for (const d of online) await bridge($, { op: 'artifact', ...workOn, kind: 'link', where: d.url, online: true, ...(d.name !== undefined ? { name: d.name } : {}) }).catch(() => undefined)
   // What the turn recorded shows on an open board now: nothing else reads the board again while the stage stays put.
   try { if ((await $.ui.panes()).some((p) => p.id === BOARD_ID)) await reloadBoardLater($) } catch { /* read when next opened */ }
 }
@@ -1275,8 +1275,8 @@ function noteOnlineDocs($: EngineInterface, tool: string, input: Record<string, 
 
 /** What the person gave with a prompt (images, documents): their bytes, as the conversation holds them, among the work item's artifacts. */
 async function uploadsOnPrompt($: EngineInterface, named: readonly { type: string; mediaType?: string; filename?: string }[]): Promise<void> {
-  const on = await artifactItem($)
-  if (on === undefined) return
+  const workOn = await artifactItem($)
+  if (workOn === undefined) return
   const messages = await $.session.messages({ as: 'api' })
   if (!Array.isArray(messages)) return
   const last = [...messages].reverse().find((m) => m.role === 'user' && m.content.some((b) => b.type === 'image' || b.type === 'document'))
@@ -1287,7 +1287,7 @@ async function uploadsOnPrompt($: EngineInterface, named: readonly { type: strin
     if (source?.type !== 'base64' || typeof source.data !== 'string' || source.data === '') continue
     const name = named[i]?.filename
     const mediaType = source.media_type ?? named[i]?.mediaType
-    await bridge($, { op: 'artifact', ...on, kind: b.type === 'image' ? 'image' : 'file', where: 'upload', data: source.data, ...(name !== undefined ? { name } : {}), ...(mediaType !== undefined ? { mediaType } : {}) }, SLOW_TIMEOUT_MS)
+    await bridge($, { op: 'artifact', ...workOn, kind: b.type === 'image' ? 'image' : 'file', where: 'upload', data: source.data, ...(name !== undefined ? { name } : {}), ...(mediaType !== undefined ? { mediaType } : {}) }, SLOW_TIMEOUT_MS)
   }
   await reloadBoardLater($)
 }
@@ -1300,9 +1300,9 @@ async function recordArtifact($: EngineInterface, event: unknown): Promise<ToolC
   if ((kind !== 'link' && kind !== 'image' && kind !== 'file') || where === '') return { result: 'Nothing recorded: kind is link, image or file, and where is the address or the path.' }
   const name = typeof args['name'] === 'string' ? args['name'] : undefined
   const version = typeof args['version'] === 'string' ? args['version'] : undefined
-  const on = await artifactItem($)
-  if (on === undefined) return { result: 'Nothing recorded: no work item is on the way in this session; report the one this is for with the work tool first.' }
-  const res = await bridge($, { op: 'artifact', ...on, kind, where, ...(name !== undefined ? { name } : {}), ...(version !== undefined ? { version } : {}) })
+  const workOn = await artifactItem($)
+  if (workOn === undefined) return { result: 'Nothing recorded: no work item is on the way in this session; report the one this is for with the work tool first.' }
+  const res = await bridge($, { op: 'artifact', ...workOn, kind, where, ...(name !== undefined ? { name } : {}), ...(version !== undefined ? { version } : {}) })
   if (res === undefined) return { result: 'Nothing recorded: gemworks did not answer.' }
   if (!res.ok) return { result: `Nothing recorded: ${res.error.replace(/^gemworks: /, '')}` }
   await reloadBoardLater($)
@@ -1316,9 +1316,9 @@ async function publishedArtifact($: EngineInterface, said: string | undefined, i
   if (link === undefined) return
   const title = typeof input['title'] === 'string' && input['title'] !== '' ? input['title'] : undefined
   const page = typeof input['file_path'] === 'string' && input['file_path'] !== '' ? input['file_path'] : undefined
-  const on = await artifactItem($)
-  if (on === undefined) return
-  const res = await bridge($, { op: 'artifact', ...on, kind: 'link', where: link.url, ...(link.version !== undefined ? { version: link.version } : {}), ...(title !== undefined ? { name: title } : {}), ...(page !== undefined ? { page } : {}) })
+  const workOn = await artifactItem($)
+  if (workOn === undefined) return
+  const res = await bridge($, { op: 'artifact', ...workOn, kind: 'link', where: link.url, ...(link.version !== undefined ? { version: link.version } : {}), ...(title !== undefined ? { name: title } : {}), ...(page !== undefined ? { page } : {}) })
   if (res !== undefined && res.ok) await reloadBoardLater($)
 }
 
@@ -1633,9 +1633,9 @@ function drawRow($: EngineInterface, els: Els, row: BoardRow, i: number, toolWid
     )
     case 'check':
     case 'radio': {
-      const on = row.on
+      const isOn = row.on
       if (els.Svg === undefined) {
-        const mark = row.kind === 'check' ? (on ? '[x]' : '[ ]') : (on ? '(•)' : '( )')
+        const mark = row.kind === 'check' ? (isOn ? '[x]' : '[ ]') : (isOn ? '(•)' : '( )')
         return (
           <Box key={`${row.key}-row`} flexDirection="column">
             <Button key={row.key} plain label={`${mark} ${row.label}`} onPress={press($, row.action)} />
@@ -1644,10 +1644,10 @@ function drawRow($: EngineInterface, els: Els, row: BoardRow, i: number, toolWid
         )
       }
       // The mark takes the press laid over it and the words are a button of the same press; the note under them wraps.
-      const glyph: Glyph = row.kind === 'check' ? (on ? 'boxon' : 'box') : (on ? 'radioon' : 'radio')
+      const glyph: Glyph = row.kind === 'check' ? (isOn ? 'boxon' : 'box') : (isOn ? 'radioon' : 'radio')
       return (
         <Box key={`${row.key}-row`} gap={1} alignItems="flex-start" hover={{ backgroundColor: SHADE }}>
-          {iconButton($, els, { key: `${row.key}-mark`, label: row.label, action: row.action }, glyph, { tone: on ? 'active' : 'dim', from: 'left', size: 16, tip: false })}
+          {iconButton($, els, { key: `${row.key}-mark`, label: row.label, action: row.action }, glyph, { tone: isOn ? 'active' : 'dim', from: 'left', size: 16, tip: false })}
           <Box flexDirection="column" flexGrow={1} minWidth={0}>
             <Button key={row.key} plain label={row.label} onPress={press($, row.action)} />
             {/* The note as words that wrap: a long one in a button might be cut at the pane's edge. */}
