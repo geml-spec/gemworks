@@ -59,3 +59,62 @@ test("no variable in the hooks module is named on, h or Fragment", () => {
   const found = read("hooks/register.tsx").split("\n").flatMap((l, i) => single.test(l) || destructured.test(l) ? [`${i + 1}: ${l.trim()}`] : []);
   assert.deepEqual(found, []);
 });
+
+// The code of a source with its comments and the text of its strings blanked to spaces, lines kept: a template
+// literal keeps the code inside ${…}.
+function codeOnly(src) {
+  let out = "";
+  const stack = []; // "`" for a template's text, "{" for a brace inside ${…}
+  for (let i = 0; i < src.length; i++) {
+    const c = src[i], next = src[i + 1];
+    const blank = (from, to) => { for (let k = from; k < to; k++) out += src[k] === "\n" ? "\n" : " "; i = to - 1; };
+    if (stack.at(-1) === "`") {
+      if (c === "\\") { blank(i, i + 2); continue; }
+      if (c === "`") { stack.pop(); out += c; continue; }
+      if (c === "$" && next === "{") { stack.push("{"); out += "${"; i++; continue; }
+      out += c === "\n" ? "\n" : " ";
+      continue;
+    }
+    if (c === "/" && next === "/") { const end = src.indexOf("\n", i); blank(i, end === -1 ? src.length : end); continue; }
+    if (c === "/" && next === "*") { const end = src.indexOf("*/", i + 2); blank(i, end === -1 ? src.length : end + 2); continue; }
+    if (c === "'" || c === '"') {
+      let k = i + 1;
+      while (k < src.length && src[k] !== c && src[k] !== "\n") k += src[k] === "\\" ? 2 : 1;
+      out += c; blank(i + 1, k); out += src[k] ?? ""; i = k;
+      continue;
+    }
+    if (c === "`") { stack.push("`"); out += c; continue; }
+    if (c === "{" && stack.length > 0) stack.push("{");
+    if (c === "}" && stack.at(-1) === "{") stack.pop();
+    out += c;
+  }
+  return out;
+}
+
+// The directory reads a hook, a .catch handler or a function that receives $ or on by its name, file-wide: the name
+// anywhere but where it is declared, called or handed on whole (as an object key, a local, a property, a cast,
+// `typeof`, `if (name)`) makes it refuse the module. `register` is the module's own export, named by the engine.
+test("a function that receives $ or on is named only where it is declared, called or handed on whole", () => {
+  const code = codeOnly(read("hooks/register.tsx"));
+  const names = new Set([
+    ...[...code.matchAll(/^(?:async\s+)?function\s+(\w+)\s*\(\s*(?:\$(?![\w$])|on\b)/gm)].map((m) => m[1]),
+    ...[...code.matchAll(/^const\s+(\w+)\s*(?::[^=]+)?=\s*(?:async\s*)?\(\s*(?:\$(?![\w$])|on\b)/gm)].map((m) => m[1]),
+    ...[...code.matchAll(/\.catch\(\s*([A-Za-z_]\w*)\s*\)/g)].map((m) => m[1]),
+  ]);
+  names.delete("register");
+  assert.ok(names.size > 100, `${names.size} names: the patterns above no longer find the module's functions`);
+  const found = [];
+  code.split("\n").forEach((line, n) => {
+    for (const name of names) {
+      for (const m of line.matchAll(new RegExp(`(?<![\\w$])${name}(?![\\w$])`, "g"))) {
+        const before = line.slice(0, m.index), after = line.slice(m.index + name.length);
+        const called = /^\s*\(/.test(after) && !/\.\s*$/.test(before);
+        const declared = /\b(?:function|const)\s+$/.test(before);
+        const whole = /[(,]\s*$/.test(before) && /^\s*[,)]/.test(after);
+        const engine = /\$\.\w+\.$/.test(before) && /^\s*\(/.test(after);
+        if (!called && !declared && !whole && !engine) found.push(`${n + 1}: ${name} in ${line.trim().slice(0, 90)}`);
+      }
+    }
+  });
+  assert.deepEqual(found, []);
+});
