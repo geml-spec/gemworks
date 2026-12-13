@@ -669,9 +669,9 @@ async function act($: EngineInterface, action: BoardAction, surface?: string): P
     case 'dismiss':
     case 'undismiss': {
       const was = await dismissedOf($)
-      const next = action.op === 'dismiss' ? [...new Set([...was, action.key])] : was.filter((k) => k !== action.key)
-      await update($, dismissedAtom, () => next as unknown as GemworksJson)
-      try { await $.store.set(`dismissed:${root ?? ''}`, next as unknown as GemworksJson) } catch { /* the session keeps its own */ }
+      const nextOnes = action.op === 'dismiss' ? [...new Set([...was, action.key])] : was.filter((k) => k !== action.key)
+      await update($, dismissedAtom, () => nextOnes as unknown as GemworksJson)
+      try { await $.store.set(`dismissed:${root ?? ''}`, nextOnes as unknown as GemworksJson) } catch { /* the session keeps its own */ }
       return
     }
     case 'flow-switch': {
@@ -735,9 +735,9 @@ async function act($: EngineInterface, action: BoardAction, surface?: string): P
       return
     }
     case 'setting': {
-      const next = withSetting(await readSettings($), action.key, action.value)
-      await update($, settingsAtom, () => next as unknown as GemworksJson)
-      try { await $.store.set(STORE_SETTINGS, next) } catch { /* read-only store */ }
+      const changed = withSetting(await readSettings($), action.key, action.value)
+      await update($, settingsAtom, () => changed as unknown as GemworksJson)
+      try { await $.store.set(STORE_SETTINGS, changed) } catch { /* read-only store */ }
       return
     }
     // The plugin's own prompt does not pass its own prompt.submit hook: the band's moment ends here.
@@ -1065,21 +1065,21 @@ async function recordFindings($: EngineInterface, event: unknown): Promise<ToolC
     const met = handed.findings.length === 0 && item !== undefined && flow !== undefined ? critiqueMet(item, flow, at, currentTurn(so)) : undefined
     return [handed, ...(met !== undefined ? [met] : [])]
   })
-  const e = read_.event
-  if (e === undefined) return { result: `Nothing recorded: ${read_.errors.join('; ')}.` }
+  const ev = read_.event
+  if (ev === undefined) return { result: `Nothing recorded: ${read_.errors.join('; ')}.` }
   await loadProjectSessions($)
-  signoffAfter($, [e.item])
+  signoffAfter($, [ev.item])
   // How many lenses ran, against what the size the model measured asks for: said back, never refused.
-  const runs = (((await read($, critiqueRunsAtom)) ?? {}) as Record<string, number>)[e.item] ?? 0
-  await update($, critiqueRunsAtom, (was) => Object.fromEntries(Object.entries((was ?? {}) as Record<string, number>).filter(([k]) => k !== e.item)) as unknown as GemworksJson)
-  const item = items.find((i) => i.id === e.item)
+  const runs = (((await read($, critiqueRunsAtom)) ?? {}) as Record<string, number>)[ev.item] ?? 0
+  await update($, critiqueRunsAtom, (was) => Object.fromEntries(Object.entries((was ?? {}) as Record<string, number>).filter(([k]) => k !== ev.item)) as unknown as GemworksJson)
+  const item = items.find((i) => i.id === ev.item)
   const total = item !== undefined ? lensesFor(await lensesKept($), item.flow).length : 0
-  const want = e.size !== undefined && item?.parent === undefined ? lensesForSize(e.size, total) : undefined
-  const runNote = runs === 0 ? ` No subagent described \`critique #${e.item} …\` ran, so its cost was not counted against the daily limit.`
-    : want !== undefined && (runs < want.least || runs > want.most) ? ` Size ${e.size} runs ${want.least === want.most ? want.least : `${want.least}–${want.most}`} of the ${total} lenses; ${runs} ran.` : ''
-  if (e.findings.length === 0) return { result: `Recorded: the lenses found nothing that holds for #${e.item}; its critique step is met.${runNote}` }
-  const count = (s: string): number => e.findings.filter((f) => f.severity === s).length
-  return { result: `Recorded ${e.findings.length} findings for #${e.item} (must ${count('must')}, should ${count('should')}, taste ${count('taste')}); the person triages them on the board (the status band says how many wait).${read_.errors.length > 0 ? ` Left out: ${read_.errors.join('; ')}.` : ''}${runNote}` }
+  const want = ev.size !== undefined && item?.parent === undefined ? lensesForSize(ev.size, total) : undefined
+  const runNote = runs === 0 ? ` No subagent described \`critique #${ev.item} …\` ran, so its cost was not counted against the daily limit.`
+    : want !== undefined && (runs < want.least || runs > want.most) ? ` Size ${ev.size} runs ${want.least === want.most ? want.least : `${want.least}–${want.most}`} of the ${total} lenses; ${runs} ran.` : ''
+  if (ev.findings.length === 0) return { result: `Recorded: the lenses found nothing that holds for #${ev.item}; its critique step is met.${runNote}` }
+  const count = (s: string): number => ev.findings.filter((f) => f.severity === s).length
+  return { result: `Recorded ${ev.findings.length} findings for #${ev.item} (must ${count('must')}, should ${count('should')}, taste ${count('taste')}); the person triages them on the board (the status band says how many wait).${read_.errors.length > 0 ? ` Left out: ${read_.errors.join('; ')}.` : ''}${runNote}` }
 }
 type Row<K extends BoardRow['kind']> = Extract<BoardRow, { kind: K }>
 
@@ -2485,15 +2485,15 @@ async function askPerson($: EngineInterface, d: Extract<BeforeDecision, { kind: 
 
 /** One of the three model tools, answered by the bridge's verb op. */
 async function serveVerb($: EngineInterface, name: VerbName, event: unknown): Promise<ToolCallResult> {
-  const e = event as Record<string, unknown>
+  const ev = event as Record<string, unknown>
   await retryStart($)
-  const callId = typeof e['tool_use_id'] === 'string' ? e['tool_use_id'] : undefined
-  const delivered = await deliveredFor($, e['agentId'])
-  const res = await bridge($, { op: 'verb', name, args: toolArgs(e), ...(callId !== undefined ? { callId } : {}), ...(delivered !== null ? { delivered } : {}) })
+  const callId = typeof ev['tool_use_id'] === 'string' ? ev['tool_use_id'] : undefined
+  const delivered = await deliveredFor($, ev['agentId'])
+  const res = await bridge($, { op: 'verb', name, args: toolArgs(ev), ...(callId !== undefined ? { callId } : {}), ...(delivered !== null ? { delivered } : {}) })
   if (res === undefined) return { result: `gemworks is unavailable: ${(await read($, problemAtom)) ?? 'no workflow here'}` }
   if (!res.ok) return { result: `gemworks: ${res.error}` }
-  if (e['agentId'] === undefined) await notePrompt($, (p) => ({ ...p, entered: [...p.entered, ...(res.entered ?? [])] }))
-  return withStage($, { result: res.text ?? '' }, res, e['agentId'])
+  if (ev['agentId'] === undefined) await notePrompt($, (p) => ({ ...p, entered: [...p.entered, ...(res.entered ?? [])] }))
+  return withStage($, { result: res.text ?? '' }, res, ev['agentId'])
 }
 
 /** Read the board; null when it came, else why not (kept for the pane, which shows it). The inbox is told of new items. */
@@ -3640,7 +3640,7 @@ async function reconcileTurns($: EngineInterface, moveTo?: string): Promise<void
     try {
       const events = parseLog(await ownLogText($, dir, session))
       const turns = new Set<number>()
-      for (const e of events) if (e.t === 'prompt' && gone.some((p) => p.text === e.text && Math.abs(Date.parse(p.at) - Date.parse(e.at)) < SAME_PROMPT_MS)) turns.add(e.turn)
+      for (const ev of events) if (ev.t === 'prompt' && gone.some((p) => p.text === ev.text && Math.abs(Date.parse(p.at) - Date.parse(ev.at)) < SAME_PROMPT_MS)) turns.add(ev.turn)
       if (turns.size > 0) {
         const kept = events.filter((e) => !('turn' in e) || !turns.has(e.turn))
         const moved = events.filter((e) => 'turn' in e && turns.has(e.turn))
@@ -3799,9 +3799,9 @@ async function storeUsage($: EngineInterface): Promise<void> {
   const key = `usage:${(await read($, rootAtom)) ?? ''}`
   try {
     const stored = ((await $.store.get(key)) as unknown as UsageBook | null) ?? {}
-    const next = pruneBook(mergeBooks(stored, pending), USAGE_DAYS_KEPT)
-    await $.store.set(key, next as unknown as GemworksJson)
-    await update($, usageBookAtom, () => next as unknown as GemworksJson)
+    const merged = pruneBook(mergeBooks(stored, pending), USAGE_DAYS_KEPT)
+    await $.store.set(key, merged as unknown as GemworksJson)
+    await update($, usageBookAtom, () => merged as unknown as GemworksJson)
     await update($, usagePendingAtom, () => ({}) as GemworksJson)
   } catch { /* a read-only store: the session keeps its own */ }
 }

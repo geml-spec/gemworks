@@ -41,3 +41,10 @@ test("every file the package ships but the hooks module is under 256 KiB, and th
   assert.ok(statSync(join(ROOT, "hooks/register.tsx")).size < 1024 * 1024, "the hooks module under 1 MiB");
   assert.ok(files.length <= 512, `${files.length} files`);
 });
+
+// The directory reads a hook as passing its own event on only when no variable anywhere in the file is spelled like
+// the hook's parameters (`$`, `e`, `next`); parameters of other functions may be.
+test("no variable in the hooks module is named $, e or next", () => {
+  const found = read("hooks/register.tsx").split("\n").flatMap((l, i) => /\b(?:const|let|var)\s+(?:\$|e|next)\b(?!\s*:\s*\w+\s*\)\s*=>)/.test(l) ? [`${i + 1}: ${l.trim()}`] : []);
+  assert.deepEqual(found, []);
+});
