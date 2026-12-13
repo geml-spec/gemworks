@@ -29,6 +29,9 @@ export const ONLINE_DOC_SITES: readonly OnlineDocSite[] = [
   { host: /(^|\.)kdocs\.cn$/i, path: /^\/l\/./, word: "金山文档" },
 ];
 
+/** A Google document's edit page: `kind` document, spreadsheets or presentation. */
+const googleDoc = (kind: string, id: string): string => new URL(`/${kind}/d/${id}/edit`, "https://docs.google.com").href;
+
 /** An online document's address, as one it is listed under: a Google document's at its edit page; the others without the part after `#` (and, but for Office's, after `?`). */
 export function onlineDocOf(address: string): { url: string; word: string } | undefined {
   let u: URL;
@@ -38,11 +41,19 @@ export function onlineDocOf(address: string): { url: string; word: string } | un
   if (site === undefined) return undefined;
   if (GOOGLE.test(u.hostname)) {
     const m = /^\/(document|spreadsheets|presentation)\/d\/([\w-]+)/.exec(u.pathname) as RegExpExecArray;
-    return { url: `https://docs.google.com/${m[1]}/d/${m[2]}/edit`, word: site.word };
+    return { url: googleDoc(m[1] as string, m[2] as string), word: site.word };
   }
+  // The address as a key: https whether it came as http, no port, no part after `#`, and a query only for Office's.
   const office = /sharepoint\.com$|onedrive\.live\.com$|^1drv\.ms$/i.test(u.hostname);
-  const path = u.pathname.replace(/\/+$/, "");
-  return { url: `https://${u.hostname.toLowerCase()}${path}${office ? u.search : ""}`, word: site.word };
+  const key = new URL(u.href);
+  key.protocol = "https:";
+  key.username = "";
+  key.password = "";
+  key.port = "";
+  key.hash = "";
+  key.search = office ? u.search : "";
+  key.pathname = u.pathname.replace(/\/+$/, "");
+  return { url: key.href, word: site.word };
 }
 
 /** A short name for a document known only by its address: its last part, cut to its ends when long. */
@@ -108,7 +119,7 @@ const MOST = 5;
 
 const addressesIn = (text: string): { url: string; word: string }[] => {
   const found = [...text.matchAll(ADDRESS)].map((m) => onlineDocOf((m[0] as string).replace(/[.:]+$/, ""))).filter((d) => d !== undefined);
-  for (const [re, kind] of GOOGLE_IDS) for (const m of text.matchAll(re)) found.push(onlineDocOf(`https://docs.google.com/${kind}/d/${m[1]}/edit`) as { url: string; word: string });
+  for (const [re, kind] of GOOGLE_IDS) for (const m of text.matchAll(re)) found.push(onlineDocOf(googleDoc(kind, m[1] as string)) as { url: string; word: string });
   return found.filter((d, i) => found.findIndex((x) => x.url === d.url) === i);
 };
 

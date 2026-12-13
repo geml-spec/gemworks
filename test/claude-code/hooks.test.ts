@@ -99,6 +99,8 @@ function world(on: On) {
     sessionsDir: null as string | null,
     /** Files the module wrote or a test laid down, by path. */
     files: new Map<string, string>(),
+    /** The paths the module wrote itself (fs.write), in order. */
+    writes: [] as string[],
     /** When a file listed was last written, by path: 0 unless set. */
     mtimes: new Map<string, number>(),
     /** The open pull requests the attention answer carries. */
@@ -243,6 +245,12 @@ function world(on: On) {
       w.outward = [...kept, ...((req.allow as string[] | undefined) ?? []).filter((k) => !kept.includes(k))]
       return { v: 1, ok: true, shell: { status: null, policy: null, contextKey: null }, outward: w.outward }
     }
+    // A brief goes where the request names the record's .geml/: the bridge writes it, the module never does.
+    if (req.op === 'brief') {
+      const path = `${String(req.geml)}/briefs/${String(req.id)}.geml`
+      w.files.set(path, String(req.text))
+      return { v: 1, ok: true, shell: { status: null, policy: null, contextKey: null }, brief: path }
+    }
     if (req.op === 'lenses' && w.lenses !== null) return { v: 1, ok: true, shell: { status: null, policy: null, contextKey: null }, lenses: w.lenses }
     if (req.op === 'corrections' && w.corrections !== null) return { v: 1, ok: true, shell: { status: null, policy: null, contextKey: null }, corrections: w.corrections }
     if (!w.workflow) {
@@ -368,7 +376,7 @@ function world(on: On) {
   })
   on('process.close', () => { w.heldClosed += 1; return { value: undefined } })
   // .geml/context.geml as the CLI writes it: the stage's text in `text {#current}`, the item, state and rev in `data {#stage}`.
-  on('fs.write', ($, e) => { w.files.set(posix(e.path), e.text); return { value: undefined } })
+  on('fs.write', ($, e) => { w.writes.push(posix(e.path)); w.files.set(posix(e.path), e.text); return { value: undefined } })
   on('fs.exists', ($, e) => ({ value: w.files.has(posix(e.path)) }))
   on('fs.list', ($, e) => {
     const dir = posix(e.path ?? '').replace(/\/$/, '')
@@ -2367,6 +2375,20 @@ test('the coach: the model reports the steps met with the work tool; the work it
   const term = await $.ui.mount({ plugin: 'gemworks', surface: 'terminal', component: 'Pane', requestId: 'gemworks-board', props: PANE })
   expect(shown((await term.drawn()) as unknown as Drawn).join(' ')).toMatch(/▸你确认/)
   await term.unmount()
+  // 生成简报 under the unfolded row: the bridge writes the brief beside the record, the prompt box names it.
+  await $.command.run({ command: 'gemworks', args: 'board items', origin: COMPOSER, presentation: PRESENTATION })
+  pane = await mount()
+  await pane.press({ key: `work-open-${id}` })
+  await pane.unmount()
+  pane = await mount()
+  const writes = w.writes.length
+  await pane.press({ key: `work-brief-${id}` })
+  await clock.settle()
+  await pane.unmount()
+  expect(w.sent.filter((r) => r.op === 'brief').map((r) => [r['id'], r['geml']]), 'asked of the bridge, for the record the session writes to').toEqual([[id, `${ROOT}/.geml`]])
+  expect(w.writes.slice(writes).some((p) => p.includes('/briefs/')), 'the module writes no brief itself').toBe(false)
+  expect(w.files.get(`${ROOT}/.geml/briefs/${id}.geml`) ?? '', 'what the module put together').toContain('导出跳过不留')
+  expect(said.at(-1)).toBe(`照这份简报做：@"${ROOT}/.geml/briefs/${id}.geml"\n`)
   // Its 好了 meets the step: the item is done, and the press is said so the turn hears it.
   await $.command.run({ command: 'gemworks', args: 'board items', origin: COMPOSER, presentation: PRESENTATION })
   pane = await mount()

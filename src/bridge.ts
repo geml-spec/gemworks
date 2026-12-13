@@ -27,6 +27,7 @@ import { readFileSync } from "node:fs";
 import { readJournal, renderJournalMarkdown, type Journal, type Wrote } from "./core/journal.js";
 import { blockText } from "./core/blocks.js";
 import { BACKLOG_DOC, CONTEXT_DOC, EXPORTS_DIR, FLOW_FILE, GEML_DIR } from "./core/layout.js";
+import { BRIEF_DIR, briefName } from "./core/brief.js";
 import { TOOLS_FILE } from "./core/dictionary.js";
 import { renderDictionary } from "./core/dictionary-file.js";
 import { outwardAllowed } from "./store/dictionary.js";
@@ -869,9 +870,23 @@ function signoff(root: string, req: Extract<BridgeRequest, { op: "signoff" }>): 
   writeSignoffs(root, req.ids, ...(lang !== undefined ? [lang] : []));
 }
 
+/**
+ * A work item's brief, written over the last one where the board's button names it in the prompt box: `.geml/briefs/`
+ * of the record the session writes to, this project's unless a brief bound the session to another's (`geml`, which
+ * must be a `.geml/` folder). Answers the file, absolute and `/`-separated.
+ */
+function writeBrief(root: string, req: Extract<BridgeRequest, { op: "brief" }>): { ok: true; path: string } | { ok: false; reason: string } {
+  const geml = req.geml !== undefined ? resolve(req.geml) : join(journalBaseOf(root), GEML_DIR);
+  if (basename(geml) !== GEML_DIR) return { ok: false, reason: `not a ${GEML_DIR} folder: ${req.geml}` };
+  const path = join(geml, BRIEF_DIR, briefName(req.id));
+  mkdirSync(dirname(path), { recursive: true });
+  writeAtomic(path, req.text);
+  return { ok: true, path: path.split("\\").join("/") };
+}
+
 /** Answered before the workspace is opened: which workflow the project runs, and the project's record that never needs one. */
 type ProjectRequest = Extract<BridgeRequest, { op:
-  | "use" | "add" | "import" | "made" | "lenses" | "outward"
+  | "use" | "add" | "import" | "made" | "brief" | "lenses" | "outward"
   | "memory" | "memory-set" | "memory-delete"
   | "practices" | "practice-add" | "practice-set" | "practice-share"
   | "corrections" | "corrections-add" | "corrections-themes" | "corrections-dismiss" | "corrections-check" }>;
@@ -943,6 +958,10 @@ function answer(req: BridgeRequest): BridgeResponse {
     return { v: 1, ok: true, shell: shellAt(req), workflows: bundledWorkflows(), installed: projectWorkflows(root), added: { name: r.name, activated: r.activated } };
   }
   if (req.op === "status" && req.migrate === true) moveEarlierLayout(root);
+  if (req.op === "brief") {
+    const r = writeBrief(root, req);
+    return r.ok ? { v: 1, ok: true, shell: shellAt(req), brief: r.path } : { v: 1, ok: false, error: r.reason, shell: shellAt(req) };
+  }
   // What the project's work made stays, whichever work item made it and whether it has ended: workflow or none.
   if (req.op === "made") return { v: 1, ok: true, shell: shellAt(req), made: madeAllOf(root) };
   // The project's memory and its practices need only the project, workflow or none.

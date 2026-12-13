@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -141,6 +141,21 @@ test("signoff with no workflow, the light flows alone as a project starts: the s
   const r = hook(root, { op: "signoff", ids: [item.id], lang: "en" });
   assert.deepEqual([r.ok, r.shell.status], [true, null], "no workflow");
   assert.ok(readFileSync(sheet, "utf8").includes("导出"), "the item's sheet, written again");
+});
+
+test("brief: written over the last one in the record's .geml/briefs/, this project's or the one a brief bound the session to; anything but a .geml folder is refused", () => {
+  const root = gitRepo("feat/x");
+  const first = hook(root, { op: "brief", id: "feat/导出 x", text: "one" });
+  assert.equal(first.ok, true, first.error);
+  const path = join(realpathSync(root), ".geml", "briefs", "feat-x.geml").split("\\").join("/");
+  assert.equal(realpathSync(first.brief).split("\\").join("/"), path, "the id made a file name that cannot leave the folder");
+  assert.equal(hook(root, { op: "brief", id: "feat/导出 x", text: "two" }).ok, true);
+  assert.equal(readFileSync(first.brief, "utf8"), "two", "written over");
+  const other = mkdtempSync(join(tmpdir(), "gemworks-other-"));
+  const bound = hook(root, { op: "brief", id: "a1", text: "there", geml: join(other, ".geml") });
+  assert.equal(readFileSync(join(other, ".geml", "briefs", "a1.geml"), "utf8"), "there", bound.error);
+  const refused = hook(root, { op: "brief", id: "a1", text: "x", geml: other });
+  assert.deepEqual([refused.ok, existsSync(join(other, "briefs"))], [false, false], "not a .geml folder: nothing written");
 });
 
 test("learn for a call that acts outside any project with a workflow is an error answer: no work item to learn it for", () => {

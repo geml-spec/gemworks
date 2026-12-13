@@ -25,6 +25,12 @@ export const MARK_VIOLET = "#8b5cf6";
 export const MARK: Segment = { text: "»", tone: "mark" };
 
 /** Gemworks's mark, the Prism Chevron: cyan over violet, a mint facet at each joint, for a surface that draws pictures. */
+/**
+ * The namespace an SVG picture standing alone (an image's data: URL) must carry to be drawn as one: a name, never
+ * fetched. Kept whole here, so the pictures put together around it read it as written.
+ */
+export const SVG_XMLNS = 'xmlns="http://www.w3.org/2000/svg"';
+
 export const MARK_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="17.5 17 66 66"><polygon points="27,20 55,20 79,50 67,50 48,30 35,30 51,50 39,50 22,30 22,25" fill="#06b6d4"/><polygon points="27,80 55,80 79,50 67,50 48,70 35,70 51,50 39,50 22,70 22,75" fill="#8b5cf6"/><polygon points="39,50 45,42 51,50 45,58" fill="#67e8f9"/><polygon points="35,45 45,42 39,50" fill="#0ea5e9"/><polygon points="35,55 45,58 39,50" fill="#6366f1"/><polygon points="67,50 73,42 79,50 73,58" fill="#67e8f9"/><polygon points="63,45 73,42 67,50" fill="#0ea5e9"/><polygon points="63,55 73,58 67,50" fill="#6366f1"/></svg>';
 
 const WIDE: readonly (readonly [number, number])[] = [

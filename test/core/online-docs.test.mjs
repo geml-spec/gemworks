@@ -21,6 +21,10 @@ test("an online document's address: its kind, and the address it is listed under
   assert.equal(onlineDocOf("https://www.yuque.com/acme/kb/plan").word, "语雀文档");
   assert.equal(onlineDocOf("https://alidocs.dingtalk.com/i/nodes/abc").word, "钉钉文档");
   assert.equal(onlineDocOf("https://www.kdocs.cn/l/abc").word, "金山文档");
+  // One key however the address came: http or https, any case, a port, a trailing slash, the part after `#`.
+  for (const same of ["http://Acme.Feishu.cn:8443/docx/LPZdsc7NThNQ4Qthuu2lsjTXgLd/#x", "https://user@acme.feishu.cn/docx/LPZdsc7NThNQ4Qthuu2lsjTXgLd//"]) {
+    assert.equal(onlineDocOf(same).url, "https://acme.feishu.cn/docx/LPZdsc7NThNQ4Qthuu2lsjTXgLd", same);
+  }
   const office = onlineDocOf("https://acme.sharepoint.com/_layouts/15/Doc.aspx?sourcedoc=%7B1%7D");
   assert.deepEqual(office, { url: "https://acme.sharepoint.com/_layouts/15/Doc.aspx?sourcedoc=%7B1%7D", word: "Office 文档" }, "Office's address keeps its query: it names the document");
   for (const not of ["https://acme.sg.larksuite.com/docx/SHtwdzcSYo5xp", "https://acme.sg.larksuite.com/docx/SHtwdzcSYo5xpKxOgArl…", "https://open.larksuite.com/page/scope-apply?clientID=x", "https://docs.google.com/", "https://accounts.google.com/o/oauth2", "https://github.com/a/b", "https://claude.ai/artifact/X", "not an address"]) assert.equal(onlineDocOf(not), undefined, not);
