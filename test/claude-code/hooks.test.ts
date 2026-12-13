@@ -393,7 +393,6 @@ function world(on: On) {
   on('store.delete', ($, e) => { w.store.delete(e.key); return { value: undefined } })
   on('env.get', ($, e) => ({ value: e.name === 'LANG' ? 'zh_CN.UTF-8' : e.name === 'HOME' ? HOME : undefined }))
   on('session.id', () => ({ value: 'sess-1234567890' }))
-  on('http.fetch', () => ({ deny: 'offline' }))
   return w
 }
 

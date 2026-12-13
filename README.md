@@ -140,7 +140,6 @@ installs nothing.
   first of `flameshot`, `gnome-screenshot` and `spectacle` that is installed.
 
 **What it sends, and where.** Gemworks has no server of its own.
-- `https://registry.npmjs.org/@geml/gemworks/latest`, a GET with nothing in it, to see whether a newer version is out.
 - Model calls on your own Claude Code account. They label a prompt, judge whether a turn left a question open, read
   your prompts for corrections and propose practices and flow steps from them, and name the flows. Each call carries
   the prompt or the answer text it is about. Reading your corrections is on by default; to turn it off, see "Privacy and

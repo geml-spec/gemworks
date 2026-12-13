@@ -89,7 +89,7 @@ import { DEFAULT_SETTINGS, settingsFrom } from '../dist/hosts/claude-code/settin
 import type { Settings } from '../dist/hosts/claude-code/settings.js'
 import { statusShareText } from '../dist/hosts/claude-code/share.js'
 import { HEADER_LOCKUP, LOCKUP_SVG } from '../dist/hosts/claude-code/brand.js'
-import { isNewer, releaseNotesOf } from '../dist/hosts/claude-code/release-notes.js'
+import { releaseNotesOf } from '../dist/hosts/claude-code/release-notes.js'
 import { waitingNotices } from '../dist/hosts/claude-code/notices.js'
 import { asksJudgeRequest, judgementLine, judgeOptions, judgeRequest, JUDGEMENT_MS, readAsksJudgement, readJudgement } from '../dist/hosts/claude-code/judge.js'
 import type { Judgement, JudgeOption } from '../dist/hosts/claude-code/judge.js'
@@ -631,7 +631,6 @@ async function act($: EngineInterface, action: BoardAction, surface?: string): P
       await loadBoard($)
       return
     }
-    case 'check-update': await update($, latestAtom, () => null); await checkLatest($); return
     case 'new-item': {
       const res = await through({ op: 'new-item', path: action.path, title: action.title, text: action.text })
       if (res?.ok === true) {
@@ -1976,7 +1975,6 @@ const expandedAtom = atom({ plugin: 'gemworks', key: 'expanded' } as const, null
 const evidenceAtom = atom({ plugin: 'gemworks', key: 'evidence' } as const, null as string | null)
 const dialogAtom = atom({ plugin: 'gemworks', key: 'dialog' } as const, null as string | null)
 const settingsAtom = atom({ plugin: 'gemworks', key: 'settings' } as const, null as GemworksJson)
-const latestAtom = atom({ plugin: 'gemworks', key: 'latest' } as const, null as GemworksJson)
 const notifiedAtom = atom({ plugin: 'gemworks', key: 'notified' } as const, {} as GemworksJson)
 const seenInboxAtom = atom({ plugin: 'gemworks', key: 'seenInbox' } as const, null as GemworksJson)
 /** What a turn's end told the desktop of (notices.ts keys): a question, a work item at the person's step; each once. */
@@ -3965,20 +3963,6 @@ async function adoptPanes($: EngineInterface): Promise<void> {
   } catch { /* no pane to adopt */ }
 }
 
-/** The newest published version, asked once per session. */
-async function checkLatest($: EngineInterface): Promise<void> {
-  if ((await read($, latestAtom)) !== null) return
-  try {
-    // The address stays written out at the call: the plugin directory checks where a fetch goes from its text there.
-    const r = await $.http.fetch('https://registry.npmjs.org/@geml/gemworks/latest')
-    const version = r.ok ? (JSON.parse(r.text) as { version?: unknown }).version : undefined
-    await update($, latestAtom, () => (typeof version === 'string' ? { version } : { error: `HTTP ${r.status}` }) as unknown as GemworksJson)
-  } catch (err) {
-    const error = reasonOf(err)
-    await update($, latestAtom, () => ({ error }) as unknown as GemworksJson)
-  }
-}
-
 /** The bundled and the installed workflows, for the settings dialog. */
 async function loadWorkflows($: EngineInterface): Promise<void> {
   const res = await bridge($, { op: 'add' }, SLOW_TIMEOUT_MS)
@@ -3997,7 +3981,6 @@ async function openDialog($: EngineInterface, dialog: Dialog | null): Promise<vo
   const title = dialog === 'settings' ? t('设置') : dialog === 'upgrade' ? t('升级') : dialog === 'about' ? t('关于') : t('分享')
   await $.ui.open({ id: DIALOG_ID, title, focus: true, closeOnEscape: true, holdToasts: true })
   if (dialog === 'settings') void loadWorkflows($)
-  if (dialog === 'upgrade' || dialog === 'about') void checkLatest($)
 }
 
 /** An export: through the bridge, which writes under .geml/exports/; the path is toasted, the text comes back. */
@@ -4260,12 +4243,11 @@ function hairline(els: Els, key: string): unknown {
   return Svg !== undefined ? <Box key={key} paddingY="xs"><Svg source={RULE_SVG} alt="—" height={1} /></Box> : null
 }
 
-/** The board's header: the mark, the name, the version and a newer one when told; the dialogs; the work item, its stage and flow, and its hold. */
+/** The board's header: the mark, the name, the version; the dialogs; the work item, its stage and flow, and its hold. */
 interface Header {
   version: string;
   /** The version the plugin's folder holds, when it is not the one running: loaded at the next reload. */
   synced?: string;
-  newer?: string;
   dialogs: Pressable[];
   name?: string;
   stage?: string;
@@ -4275,15 +4257,13 @@ interface Header {
 }
 
 async function headerRows($: EngineInterface, t: T): Promise<Header> {
-  const [shell, stored, known, settings] = await Promise.all([readShell($), read($, versionAtom), read($, latestAtom), readSettings($)])
+  const [shell, stored] = await Promise.all([readShell($), read($, versionAtom)])
   const s = shell?.status ?? null
   // The version this module was loaded as; the folder's, from the CLI, only when it was not read.
   const version = stored ?? shell?.versions?.gemworks ?? ''
   const synced = shell?.versions?.gemworks
-  const latest = known as unknown as { version?: string } | null
-  const newer = settings.notify.update && latest?.version !== undefined && version !== '' && isNewer(latest.version, version) ? latest.version : undefined
   const dialogs: Pressable[] = (['share', 'settings', 'upgrade', 'about'] as const).map((d) => ({ key: `dialog-${d}`, label: d === 'share' ? t('分享') : d === 'settings' ? t('设置') : d === 'upgrade' ? t('升级') : t('关于'), action: { op: 'dialog', dialog: d } }))
-  const head: Header = { version, dialogs, ...(newer !== undefined ? { newer } : {}), ...(synced !== undefined && synced !== '' && version !== '' && synced !== version ? { synced } : {}) }
+  const head: Header = { version, dialogs, ...(synced !== undefined && synced !== '' && version !== '' && synced !== version ? { synced } : {}) }
   if (s !== null && s.item.kind === 'item') {
     return { ...head, name: s.title ?? s.item.id, ...(s.state !== undefined ? { stage: s.paused ? `${s.state.title} · ${t('已暂停')}` : s.state.title } : {}), flow: s.workflow.title }
   }
@@ -4301,8 +4281,8 @@ async function dialogRows($: EngineInterface, t: T, dialog: Dialog, columns: num
   const label = (key: string, s: string): BoardRow => ({ kind: 'label', key, text: s })
   const check = (key: string, checked: boolean, said: string, note?: string): BoardRow => ({ kind: 'check', key: `set-${key}`, label: said, ...(note !== undefined ? { note } : {}), on: checked, action: { op: 'setting', key, value: !checked } })
   const rows: BoardRow[] = []
-  const [shell, stored, s, locale, known, picked, shown, status] = await Promise.all([
-    readShell($), read($, versionAtom), readSettings($), read($, localeAtom), read($, latestAtom), read($, shareAtom), read($, sharedTextAtom),
+  const [shell, stored, s, locale, picked, shown, status] = await Promise.all([
+    readShell($), read($, versionAtom), readSettings($), read($, localeAtom), read($, shareAtom), read($, sharedTextAtom),
     dialog === 'share' ? shareStatus($, t) : Promise.resolve(''),
   ])
   const version = stored ?? shell?.versions?.gemworks ?? '?'
@@ -4328,19 +4308,12 @@ async function dialogRows($: EngineInterface, t: T, dialog: Dialog, columns: num
       if (shell?.status !== null && shell?.status !== undefined) rows.push(label('strict', t('固化流程')), check('notify.stage', s.notify.stage, t('阶段变更时提醒')))
     }
   } else if (dialog === 'upgrade') {
-    const latest = known as unknown as { version?: string; error?: string } | null
-    const newer = latest?.version !== undefined && isNewer(latest.version, version) ? latest.version : undefined
-    // npm answers 404 for a package not published yet: that is what to say, not the status code.
-    const where = latest === null ? { text: '…', tone: 'dim' as Tone }
-      : latest.version !== undefined ? (newer !== undefined ? { text: t('● 可更新 {0}', newer), tone: 'warning' as Tone } : latest.version === version ? { text: t('已是最新'), tone: 'success' as Tone } : { text: t('已发布 {0}', latest.version), tone: 'dim' as Tone })
-      : { text: latest.error === 'HTTP 404' ? t('尚未发布到 npm，无法检查更新') : t('无法检查更新：{0}', latest.error ?? '?'), tone: 'dim' as Tone }
-    rows.push({ kind: 'panel', key: 'version', lines: [{ text: t('当前 {0}', version), tone: 'normal', bold: true }, where], action: { key: 'check-update', label: t('检查更新'), action: { op: 'check-update' } } })
+    // Gemworks asks no server for its newest version: the update command says whether there is one.
+    rows.push({ kind: 'panel', key: 'version', lines: [{ text: t('当前 {0}', version), tone: 'normal', bold: true }] })
     const market = marketplaceOf($.plugin.root)
     const command = `claude plugin update gemworks${market !== undefined ? `@${market}` : ''}`
-    if (newer !== undefined) {
-      if (terminal) rows.push({ kind: 'buttons', items: [{ key: 'copy-update', label: `${t('更新')}: ${command}`, primary: true, action: { op: 'copy', text: command } }] })
-      else rows.push(text(t('更新命令（在终端里运行）'), 'dim'), { kind: 'prose', key: 'update-command', text: command })
-    }
+    if (terminal) rows.push({ kind: 'buttons', items: [{ key: 'copy-update', label: `${t('更新')}: ${command}`, primary: true, action: { op: 'copy', text: command } }] })
+    else rows.push(text(t('更新命令（在终端里运行）'), 'dim'), { kind: 'prose', key: 'update-command', text: command })
     // What this version brings: its section of the CHANGELOG the plugin ships, as written; nothing when it has none.
     let notes: string[] = []
     try { notes = releaseNotesOf(String(await $.fs.read(`${$.plugin.root}/CHANGELOG.md`)), version) } catch { /* no CHANGELOG beside the plugin */ }
@@ -4350,7 +4323,7 @@ async function dialogRows($: EngineInterface, t: T, dialog: Dialog, columns: num
     }
     rows.push({ kind: 'linkrow', key: 'link-changelog', items: [{ href: LINKS.changelog, label: t('完整 CHANGELOG') }] }, { kind: 'rule', key: 'rule-upgrade' })
     if (market !== undefined) rows.push(text(t('装在 marketplace {0}', market), 'dim'))
-    rows.push(text(t('更新后下一个会话生效；本会话不受影响'), 'dim'), check('notify.update', s.notify.update, t('有新版本时在看板上提示')))
+    rows.push(text(t('更新后下一个会话生效；本会话不受影响'), 'dim'))
   } else if (dialog === 'about') {
     rows.push({ kind: 'image', key: 'lockup', svg: LOCKUP_SVG, alt: 'Gemworks', width: 180 })
     rows.push(text(t('把写下一条提示词前要看的信息放在一处：工作进度、待决定事项、产物。流程用 GEML 编写，可替换、调整、导入。')))
@@ -4511,7 +4484,6 @@ function drawHeader($: EngineInterface, els: Els, head: Header | undefined, t: T
             ? <Box key="version" borderStyle="round" borderColor={RULE} paddingX={1}><Text dimColor>{head.version}</Text></Box>
             : <Text dimColor>{head.version}</Text>)}
           {head.synced !== undefined && <Text key="synced" color="warning">{t('已同步 {0}', head.synced)}</Text>}
-          {head.newer !== undefined && <Button key="newer" plain label={t('● 可更新 {0}', head.newer)} onPress={press($, { op: 'dialog', dialog: 'upgrade' })} />}
           <Box flexGrow={1} />
           <Box key="dialogs" gap={els.Svg !== undefined ? 2 : 1} alignItems="center">
             {head.dialogs.map((d) => iconButton($, els, d, d.key.replace(/^dialog-/, '') as Glyph))}

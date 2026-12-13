@@ -110,7 +110,7 @@ test("one build, four names on npm: @geml/gemworks, and @geml/gemwork for the na
   assert.equal(pkg.publishConfig?.access, "public", "a scoped name is private on its first publish unless told otherwise");
   const market = JSON.parse(readFileSync(new URL("../.claude-plugin/marketplace.json", here), "utf8"));
   assert.equal(market.plugins[0].source.package, pkg.name, "the marketplace installs the plugin from the package by its name");
-  assert.ok(readFileSync(new URL("../hooks/register.tsx", here), "utf8").includes(`'https://registry.npmjs.org/${pkg.name}/latest'`), "the board asks npm for the newest version by the package's name");
+  assert.doesNotMatch(readFileSync(new URL("../hooks/register.tsx", here), "utf8"), /\$\.http\.fetch\b/, "the hooks module fetches nothing: the update command says whether there is a newer version");
   assert.equal(pkg.scripts.release, "node scripts/publish.mjs");
   assert.deepEqual(pkg.bin, { gemworks: "dist/cli.js", gwx: "dist/cli.js" }, "two commands, the long and the short, whichever name installed it");
 });

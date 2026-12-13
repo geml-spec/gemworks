@@ -11,7 +11,7 @@ export interface Settings {
    * the person judges (`confirm`), a tool held by a rule or a strict workflow (`refusal`, one per reason every few minutes),
    * a strict workflow's stage change; and a new version, said on the board.
    */
-  notify: { inbox: boolean; confirm: boolean; refusal: boolean; stage: boolean; update: boolean };
+  notify: { inbox: boolean; confirm: boolean; refusal: boolean; stage: boolean };
   /** Typed answers: whether a small model reads a typed prompt as the answer to a question the band asks. */
   judge: { enabled: boolean };
   /** Learning: whether a small model reads each prompt for corrections, themes them and proposes flow steps from them. */
@@ -24,7 +24,7 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = Object.freeze({
   language: "system",
-  notify: Object.freeze({ inbox: true, confirm: true, refusal: true, stage: false, update: true }),
+  notify: Object.freeze({ inbox: true, confirm: true, refusal: true, stage: false }),
   judge: Object.freeze({ enabled: true }),
   learn: Object.freeze({ enabled: true }),
   critique: Object.freeze({ enabled: true }),
@@ -32,7 +32,7 @@ export const DEFAULT_SETTINGS: Settings = Object.freeze({
 }) as Settings;
 
 /** The settings keys a `setting` action names, `group.field`. */
-export const SETTING_KEYS = ["language", "notify.inbox", "notify.confirm", "notify.refusal", "notify.stage", "notify.update", "judge.enabled", "learn.enabled", "critique.enabled", "trace.enabled"] as const;
+export const SETTING_KEYS = ["language", "notify.inbox", "notify.confirm", "notify.refusal", "notify.stage", "judge.enabled", "learn.enabled", "critique.enabled", "trace.enabled"] as const;
 export type SettingKey = (typeof SETTING_KEYS)[number];
 
 const LANGUAGES: ReadonlySet<string> = new Set(["system", "zh", "en", "ja"]);
@@ -45,7 +45,7 @@ export function settingsFrom(stored: unknown): Settings {
   const n = group("notify");
   return {
     language: typeof v["language"] === "string" && LANGUAGES.has(v["language"]) ? (v["language"] as LanguageSetting) : DEFAULT_SETTINGS.language,
-    notify: { inbox: bool(n, "inbox", true), confirm: bool(n, "confirm", true), refusal: bool(n, "refusal", true), stage: bool(n, "stage", false), update: bool(n, "update", true) },
+    notify: { inbox: bool(n, "inbox", true), confirm: bool(n, "confirm", true), refusal: bool(n, "refusal", true), stage: bool(n, "stage", false) },
     judge: { enabled: bool(group("judge"), "enabled", true) },
     learn: { enabled: bool(group("learn"), "enabled", true) },
     critique: { enabled: bool(group("critique"), "enabled", true) },
