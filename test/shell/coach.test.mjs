@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { ANYWHERE_FOLDED, closeEvent, COACH_FLOWS, coachBand, doingNote, flowsIn, goneOnAfterTurn, growthDays, GROWTH_SHOWN, goneOnNote, holdEvent, itemHistory, ledgerCardRows, manualRows, turnWords, itemProgress, metOf, pressEvent, readCoachFlow, stripText, turnItem, WORK_SHOWN, workContext, workEvents, workItemsOf, workPrompt, workRows } from "../../dist/shell/coach.js";
+import { ANYWHERE_FOLDED, closeEvent, COACH_FLOWS, coachBand, doingNote, flowsIn, goneOnAfterTurn, goneOnSent, growthDays, GROWTH_SHOWN, goneOnNote, holdEvent, itemHistory, ledgerCardRows, manualRows, turnWords, itemProgress, metOf, pressEvent, readCoachFlow, stripText, turnItem, WORK_SHOWN, workContext, workEvents, workItemsOf, workPrompt, workRows } from "../../dist/shell/coach.js";
 import { parseLog, summarize } from "../../dist/core/session-log.js";
 import { wordsFor } from "../../dist/shell/text.js";
 
@@ -381,7 +381,23 @@ test("the band's line: what the last turn moved that waits on the person, with i
   assert.deepEqual([two.verb, two.title, two.actions.map((b) => b.label)], ["待你处理", "本轮 2 项待你处理：导出跳过不留 · 工具页对齐", ["逐项处理"]]);
 });
 
-test("开始执行 pressed gives way to 排队中 behind a running turn, then 进行中 until its own turn ends, on the band and on the row; once the item is reported again it is offered again", () => {
+test("开始执行 pressed puts the step in the prompt box: 回车发送 until the person sends it as it stood, through any turn's end; something else sent instead brings the button back", () => {
+  const doing = item({ met: [m("reproduce")], next: "改一处" });
+  const filled = [{ id: "a1", next: "改一处", at: doing.at, wait: 0, ends: 0, filled: true }];
+  const row = (gone) => workRows([doing], flows, t, { own: "s1", gone }).find((r) => r.key === "work-a1");
+  assert.deepEqual([coachBand([doing], flows, "s1", t, undefined, filled).note, coachBand([doing], flows, "s1", t, undefined, filled).actions], ["回车发送 改一处", []], "no button to put it in twice");
+  assert.equal(row(filled).detail, "回车发送 改一处");
+  assert.deepEqual(goneOnAfterTurn(filled), filled, "a turn that ends while it waits in the box is not its own");
+  // Sent as it stood: behind the running turn, or as the turn it opens.
+  assert.deepEqual(goneOnSent(filled, " 改一处\n", true), [{ id: "a1", next: "改一处", at: doing.at, wait: 1, ends: 0 }]);
+  assert.deepEqual(goneOnSent(filled, "改一处", false), [{ id: "a1", next: "改一处", at: doing.at, wait: 0, ends: 0 }]);
+  // Something else sent: the step was left in the box, and the button is offered again; one already sent is kept.
+  const sent = [{ id: "a2", next: "补测试", at: doing.at, wait: 0, ends: 0 }];
+  assert.deepEqual(goneOnSent([...filled, ...sent], "先看下日志", false), sent);
+  assert.deepEqual(coachBand([doing], flows, "s1", t, undefined, goneOnSent(filled, "先看下日志", false)).actions.map((b) => b.label), ["开始执行", "暂缓"]);
+});
+
+test("开始执行 sent gives way to 排队中 behind a running turn, then 进行中 until its own turn ends, on the band and on the row; once the item is reported again it is offered again", () => {
   const doing = item({ met: [m("reproduce")], next: "改一处" });
   const pressedBusy = [{ id: "a1", next: "改一处", at: doing.at, wait: 1, ends: 0 }];
   const queued = coachBand([doing], flows, "s1", t, undefined, pressedBusy);
@@ -395,7 +411,7 @@ test("开始执行 pressed gives way to 排队中 behind a running turn, then �
   // Its own turn ends: the press is spent, and a next step still standing is offered again.
   assert.deepEqual(goneOnAfterTurn(under), []);
   assert.deepEqual(coachBand([doing], flows, "s1", t, undefined, goneOnAfterTurn(under)).actions.map((b) => b.label), ["开始执行", "暂缓"]);
-  // Pressed while idle: under way at once, spent at the end of the turn it opened.
+  // Sent while idle: under way at once, spent at the end of the turn it opened.
   const idle = [{ id: "a1", next: "改一处", at: doing.at, wait: 0, ends: 0 }];
   assert.equal(coachBand([doing], flows, "s1", t, undefined, idle).note, "进行中 改一处");
   assert.deepEqual(goneOnAfterTurn(idle), []);

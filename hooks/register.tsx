@@ -34,7 +34,7 @@ import { commitMessageFiles } from '../dist/core/commit-message.js'
 import { FLOW_TOOLS } from '../dist/core/verb-specs.js'
 import type { VerbName } from '../dist/core/verb-specs.js'
 import type { BoardAction, BoardTab, Dialog, JournalFilter, Pressable, ShareHow, ShareWhat } from '../dist/shell/actions.js'
-import { asksAfterTurn, bandLine, heldSteps, leadOf, newsOf, NO_FACTS, NO_MEMORY, nowRows, openAfter, pendingNote, pressablesFor, pressedOf, remember, standingOf, stepPressables } from '../dist/shell/attention.js'
+import { asksAfterTurn, bandLine, heldSteps, leadOf, newsOf, NO_FACTS, NO_MEMORY, nowRows, openAfter, pendingNote, pressablesFor, pressedOf, queuedSent, remember, standingOf, stepPressables } from '../dist/shell/attention.js'
 import type { Queued } from '../dist/shell/attention.js'
 import type { AttentionFacts, AttentionMemory } from '../dist/shell/attention.js'
 import { envParts, remoteInPlay } from '../dist/shell/env.js'
@@ -51,7 +51,7 @@ import { askedElsewhere, askedElsewhereContext, readMark, sessionsDirIn } from '
 import { processGaps } from '../dist/core/audit.js'
 import { FINDINGS_TOOL } from '../dist/core/critique.js'
 import type { PendingTriage, Verdict } from '../dist/core/critique.js'
-import { COACH_FLOWS, coachBand, flowsIn, goneOnAfterTurn, itemProgress, readCoachFlow, turnItem, turnWords, WORK_REMINDER, WORK_TOOL, workContext, workEvents, workItemsOf, workPrompt } from '../dist/shell/coach.js'
+import { COACH_FLOWS, coachBand, flowsIn, goneOnAfterTurn, goneOnSent, itemProgress, readCoachFlow, turnItem, turnWords, WORK_REMINDER, WORK_TOOL, workContext, workEvents, workItemsOf, workPrompt } from '../dist/shell/coach.js'
 import type { CoachFlow, CoachFocus, Doing, GoneOn, WorkGroup, WorkItem } from '../dist/shell/coach.js'
 import { memoryMoveContext, PRACTICE_PROMPT, PRACTICE_TOOL, practiceAnswer, practiceContext } from '../dist/hosts/claude-code/practice.js'
 import { isNew, newPractices, type Practice } from '../dist/core/practices.js'
@@ -184,6 +184,26 @@ async function carryOn($: EngineInterface, t: T, path: string, of: { session: st
   $.ui.toast(filled?.isFilled === true ? t('已放进输入框，补上接下来要做的再发出') : t('放不进输入框'))
 }
 
+/**
+ * Words a press puts in the prompt box for the person to send with Enter: the module sends no prompt of its own. In at
+ * the cursor, the person's draft on either side; a slash command over the draft, the only place the engine reads one.
+ * Answers whether the box took them.
+ */
+async function fillPrompt($: EngineInterface, text: string, mode: 'insert' | 'replace' = 'insert'): Promise<boolean> {
+  const filled = await $.prompt.fill({ text, mode }).catch(() => undefined)
+  return filled?.isFilled === true
+}
+
+/**
+ * A press said in the person's words: put in the prompt box, and kept with what it decided until they send it
+ * (pressSent). Answers whether the box took them; where it did not, the toast says so.
+ */
+async function pressSay($: EngineInterface, t: T, text: string, decided: readonly string[] = []): Promise<boolean> {
+  if (!(await fillPrompt($, text))) { $.ui.toast(t('放不进输入框')); return false }
+  await update($, pressedAtom, (was) => [...(was ?? []).filter((p) => p.text !== text), { text, decisions: [...decided] }])
+  return true
+}
+
 /** How long a region capture may stay open: the longest a command may run (the engine's ten minutes). */
 const CAPTURE_MS = 10 * 60 * 1000
 
@@ -256,16 +276,11 @@ async function act($: EngineInterface, action: BoardAction, surface?: string): P
       signoffAfter($, [action.item])
       return
     }
-    // 好，做吧: the button gives way first, so a second press finds 排队中/进行中 instead of sending the step again.
+    // 好，做吧: the step goes in the prompt box, and the button gives way to 回车发送, so a second press does not put it in
+    // twice; sent, it counts its turn (pressSent).
     case 'work-go-on': {
-      const wait = turnBusy ? 1 : 0
-      await update($, goneOnAtom, (was) => [...(((was as unknown) as GoneOn[] | null) ?? []).filter((g) => g.id !== action.id), { id: action.id, next: action.next, at: action.at, wait, ends: 0 }] as unknown as GemworksJson)
-      try {
-        await act($, { op: 'say', text: action.next }, surface)
-      } catch (err) {
-        await update($, goneOnAtom, (was) => (((was as unknown) as GoneOn[] | null) ?? []).filter((g) => g.id !== action.id) as unknown as GemworksJson)
-        throw err
-      }
+      if (!(await pressSay($, await wordsNow($), action.next))) return
+      await update($, goneOnAtom, (was) => [...(((was as unknown) as GoneOn[] | null) ?? []).filter((g) => g.id !== action.id), { id: action.id, next: action.next, at: action.at, wait: 0, ends: 0, filled: true }] as unknown as GemworksJson)
       return
     }
     case 'manual-open': {
@@ -593,12 +608,12 @@ async function act($: EngineInterface, action: BoardAction, surface?: string): P
       await saveProposals($, [...(await proposalsKept($)), back])
       return
     }
-    // A person's option: taken on its own work item, then said into the conversation in their words, so the model hears what they chose.
+    // A person's option: taken on its own work item, then put in the prompt box in their words, so the model hears what they chose once they send it.
     case 'advance': {
       const res = await bridge($, { op: 'advance', to: action.to }, BRIDGE_TIMEOUT_MS, action.file)
       if (res !== undefined && !res.ok) $.ui.toast(`gemworks：${res.error.replace(/^gemworks: /, '')}`)
       await loadBoard($)
-      if (res?.ok === true && action.say !== undefined) await $.prompt.submit({ text: action.say, asUser: true })
+      if (res?.ok === true && action.say !== undefined && (await pressSay($, t, action.say))) $.ui.toast(t('已放进输入框，回车发出'))
       return
     }
     case 'mark': await through({ op: 'mark', variable: action.variable, checked: action.checked }); await loadBoard($); return
@@ -739,29 +754,19 @@ async function act($: EngineInterface, action: BoardAction, surface?: string): P
       try { await $.store.set(STORE_SETTINGS, changed) } catch { /* read-only store */ }
       return
     }
-    // The plugin's own prompt does not pass its own prompt.submit hook: the band's moment ends here.
+    // A press in the person's words goes in the prompt box for their Enter: the band's moment ends here. What it decided
+    // waits for the prompt to be sent as it stood, and goes into the record with it as the person's own (pressSent).
     case 'say': {
       // A card put away goes first, so it leaves at once rather than showing the press under way.
       if (action.dismiss !== undefined) await act($, { op: 'dismiss', key: action.dismiss }, surface)
       if (action.toast !== undefined) $.ui.toast(action.toast)
-      await setQueued($, (q) => [...q.filter((x) => x.text !== action.text), { text: action.text, entered: false }])
+      if (!(await pressSay($, t, action.text, action.decisions ?? []))) return
+      // Until it is sent the card says 回车发送 in place of its buttons; a press whose card was put away leaves nothing to show.
+      if (action.dismiss === undefined) await setQueued($, (q) => [...q.filter((x) => x.text !== action.text), { text: action.text, entered: false }])
       await attentionOnPrompt($, action.text, false)
-      // What the press decided waits for its prompt to enter the conversation, where it goes into the record with it as
-      // the person's own, under the turn it opens (pressedEntered): a prompt sent mid-turn enters later.
-      const decided = action.decisions ?? []
-      if (decided.length > 0) await update($, pressedAtom, (was) => [...(was ?? []).filter((p) => p.text !== action.text), { text: action.text, decisions: [...decided] }])
-      try {
-        await $.prompt.submit({ text: action.text, asUser: true })
-      } catch (err) {
-        await setQueued($, (q) => q.filter((x) => x.text !== action.text))
-        if (decided.length > 0) await update($, pressedAtom, (was) => (was ?? []).filter((p) => p.text !== action.text))
-        throw err
-      }
-      // A press whose card was put away leaves nothing to show under way: brought back, the card offers its buttons again.
-      await setQueued($, (q) => (action.dismiss !== undefined ? q.filter((x) => x.text !== action.text) : q.map((x) => (x.text === action.text ? { ...x, entered: true } : x))))
       return
     }
-    // One of several asks answered: kept, the band moves to the next; the last answer says them all as the person's prompt.
+    // One of several asks answered: kept, the band moves to the next; the last answer puts them all in the prompt box as the person's words.
     case 'pick': {
       const a = await readAttention($)
       if (a === null || a.consumed) return
@@ -774,22 +779,10 @@ async function act($: EngineInterface, action: BoardAction, surface?: string): P
       await act($, { op: 'say', text: picksText(asks, picks), ...(decided.length > 0 ? { decisions: decided } : {}) }, surface)
       return
     }
-    // A slash command, run as typed once the session is idle; where the engine will not run it, it waits in the prompt box for Enter.
+    // A slash command (重载插件): put in the prompt box for the person's Enter, never run by the module itself.
     case 'command': {
       const typed = `/${action.command}`
-      await setQueued($, (q) => [...q.filter((x) => x.text !== typed), { text: typed, entered: false }])
-      try {
-        const ran = await $.command.run({ command: action.command })
-        // The engine runs it, and may say it cannot here (a remote connection): not offered again this session.
-        if (action.command === 'reload-plugins' && /not available|isn't available|unavailable/i.test((ran as { text?: string } | undefined)?.text ?? '')) {
-          await update($, reloadUnavailableAtom, () => true)
-          $.ui.toast(t('要在本机重载插件'))
-        }
-      } catch {
-        const filled = await $.prompt.fill({ text: typed }).catch(() => undefined)
-        $.ui.toast(filled?.isFilled === true ? t('回车执行 {0}', typed) : `gemworks：${typed}`)
-      }
-      await setQueued($, (q) => q.filter((x) => x.text !== typed))
+      $.ui.toast((await fillPrompt($, typed, 'replace')) ? t('回车执行 {0}', typed) : `gemworks：${typed}`)
       return
     }
     case 'copy': {
@@ -801,8 +794,8 @@ async function act($: EngineInterface, action: BoardAction, surface?: string): P
       await update($, lastFileAtom, () => action.file)
       const res = await through({ op: 'status' })
       await loadBoard($)
-      // Coming back to a work item is the person's word too: the model hears which one.
-      if (res?.ok === true && action.say !== undefined) await $.prompt.submit({ text: action.say, asUser: true })
+      // Coming back to a work item is the person's word too: the model hears which one once they send it.
+      if (res?.ok === true && action.say !== undefined && (await pressSay($, t, action.say))) $.ui.toast(t('已放进输入框，回车发出'))
       return
     }
     case 'use-decision': {
@@ -884,9 +877,9 @@ async function act($: EngineInterface, action: BoardAction, surface?: string): P
       const text = action.remove
         ? t('用 gemworks:split-session skill（脚本 {0}）：用 remove --uuids {1} 删掉这 {2} 轮：{3}（不建新会话）。先加 --dry-run 核对是这几轮，再删；删完再 list 核对，然后汇报。', script, uuids, n, lines)
         : t('用 gemworks:split-session skill（脚本 {0}）：用 split --uuids {1} 把这 {2} 轮拆到一个新会话：{3}。标题概括这些轮的内容。先加 --dry-run 核对是这几轮，再拆；拆完再 list 核对，然后汇报。', script, uuids, n, lines)
+      if (!(await fillPrompt($, text))) { $.ui.toast(t('放不进输入框')); return }
       await update($, pickedAtom, () => [] as string[])
-      await $.prompt.submit({ text })
-      $.ui.toast(t('已交给模型，结果看对话'))
+      $.ui.toast(t('已放进输入框，回车交给模型'))
       return
     }
     // Moving turns out of the session is the split-session skill's work, done by the model in a turn of its own: the person says yes here, the prompt names the turn by its time and first line and the skill's script by its path.
@@ -904,8 +897,7 @@ async function act($: EngineInterface, action: BoardAction, surface?: string): P
       const text = action.op === 'split'
         ? t('用 gemworks:split-session skill（脚本 {0}）：先 list，找到 {1} 发的「{2}」那一轮，把它和之后的轮次（最后一轮除外）拆到新会话，标题概括这些轮的内容；拆完再 list 核对，然后汇报。', script, hhmm(p.at), line)
         : t('用 gemworks:split-session skill（脚本 {0}）：先 list，找到 {1} 发的「{2}」那一轮，用 remove 只删掉这一轮（不建新会话）；删完再 list 核对，然后汇报。', script, hhmm(p.at), line)
-      await $.prompt.submit({ text })
-      $.ui.toast(t('已交给模型，结果看对话'))
+      $.ui.toast((await fillPrompt($, text)) ? t('已放进输入框，回车交给模型') : t('放不进输入框'))
       return
     }
     case 'close-item': {
@@ -916,8 +908,7 @@ async function act($: EngineInterface, action: BoardAction, surface?: string): P
       const steps = action.worktree !== undefined
         ? t('收尾工作项 {0}：先用 git branch --merged 确认它的提交都在 main 里；再 git worktree remove {1}（不加 --force，有没提交的改动就停下告诉我）；然后 git branch -d {0}（用 -d，不用 -D）；远端分支不动。做完汇报。', action.id, action.worktree)
         : t('收尾工作项 {0}：先用 git branch --merged 确认它的提交都在 main 里；然后 git branch -d {0}（用 -d，不用 -D）；远端分支不动。做完汇报。', action.id)
-      await $.prompt.submit({ text: steps })
-      $.ui.toast(t('已交给模型，结果看对话'))
+      $.ui.toast((await fillPrompt($, steps)) ? t('已放进输入框，回车交给模型') : t('放不进输入框'))
       return
     }
     case 'share': await share($, action.what, action.how, action.strip, surface, action.flow); return
@@ -1995,8 +1986,6 @@ const factsAtom = atom({ plugin: 'gemworks', key: 'facts' } as const, null as Ge
 const factsAtReplyAtom = atom({ plugin: 'gemworks', key: 'factsAtReply' } as const, null as GemworksJson)
 /** A command changed the plugin's own folder since it was loaded. */
 const reloadAtom = atom({ plugin: 'gemworks', key: 'reload' } as const, false)
-/** The engine said `/reload-plugins` cannot run in this session (a remote connection): no button offers it. */
-const reloadUnavailableAtom = atom({ plugin: 'gemworks', key: 'reloadUnavailable' } as const, false)
 /** The machine and checkout the session runs on, as the bridge read them ({ name, platform, user, branch }). */
 const hostAtom = atom({ plugin: 'gemworks', key: 'host' } as const, null as GemworksJson)
 /** The default browser's program on Windows, once asked: '' when there is none to name. */
@@ -2005,7 +1994,7 @@ const browserAtom = atom({ plugin: 'gemworks', key: 'browser' } as const, null a
 const clientsAtom = atom({ plugin: 'gemworks', key: 'clients' } as const, [] as GemworksJson)
 /** Where the last prompt came from: composer (this machine), bridge (Remote Control), sdk. */
 const originAtom = atom({ plugin: 'gemworks', key: 'origin' } as const, null as string | null)
-/** The steps the person pressed that went into the session: queued until it is idle, then entered and being done until that turn ends. */
+/** The steps the person pressed: in the prompt box until they send them, then entered and being done until that turn ends. */
 const queuedAtom = atom({ plugin: 'gemworks', key: 'queued' } as const, [] as GemworksJson)
 /** The project's shared session logs: where they are, what they hold, the other session unfolded, the decisions already passed on, a commit in this turn. */
 const sessionsDirAtom = atom({ plugin: 'gemworks', key: 'sessionsDir' } as const, null as string | null)
@@ -2048,7 +2037,7 @@ const coachFocusAtom = atom({ plugin: 'gemworks', key: 'coachFocus' } as const, 
 const workOpenAtom = atom({ plugin: 'gemworks', key: 'workOpen' } as const, [] as string[])
 /** Every layer's practices (core/practices.ts) and whether the project's memory was moved in; null until read. */
 const practicesAtom = atom({ plugin: 'gemworks', key: 'practices' } as const, null as GemworksJson)
-/** Presses said into the conversation as the person's, waiting to enter it (pressedEntered). */
+/** Presses put in the prompt box in the person's words, with what each decided, waiting for them to send it (pressSent). */
 const pressedAtom = atom({ plugin: 'gemworks', key: 'pressed' } as const, [] as { text: string; decisions: string[] }[])
 /** The person's ledger of corrections as the flow tab shows it (protocol.ts CorrectionsView); null until read. */
 const correctionsAtom = atom({ plugin: 'gemworks', key: 'corrections' } as const, null as GemworksJson)
@@ -2536,13 +2525,13 @@ async function factsNow($: EngineInterface): Promise<AttentionFacts> {
 /** What the band and the board's 此刻 show now: the lead, the standing steps, the memory, the line. Reads only. */
 async function attentionNow($: EngineInterface, t: T) {
   // Everything at once: the band and the board's 此刻 wait on the slowest read, not on the sum of them.
-  const [a, facts, now, clients, origin, unavailable, dismissed] = await Promise.all([readAttention($), factsNow($), $.clock.now(), read($, clientsAtom), read($, originAtom), read($, reloadUnavailableAtom), dismissedOf($)])
+  const [a, facts, now, clients, origin, dismissed] = await Promise.all([readAttention($), factsNow($), $.clock.now(), read($, clientsAtom), read($, originAtom), dismissedOf($)])
   const reply = a !== null && !a.consumed ? a.reply : ''
   const memory = a?.memory ?? NO_MEMORY
-  // A reload is the machine's: over a remote connection, or once the engine said it cannot run here, it is named with no button.
+  // A reload is the machine's: over a remote connection it is named with no button.
   const remote = remoteInPlay({ clients: (clients as unknown as AttachedClient[] | null) ?? [], ...(origin !== null ? { origin } : {}) })
   // A branch or a pull request the person holds back raises no card: it waits under 已暂缓.
-  const standing = standingOf(reply, facts, now, t, { reloadHere: !remote && !unavailable }).filter((s) => !dismissed.includes(s.key))
+  const standing = standingOf(reply, facts, now, t, { reloadHere: !remote }).filter((s) => !dismissed.includes(s.key))
   const { branches, prs } = heldSteps(dismissed, facts)
   const held = { branches, prs }
   const lead = a === null || a.consumed ? null : leadOf({ reply, standing, memory, picks: a.picks ?? [], ...(a.asks !== undefined ? { asked: a.asks } : {}), t })
@@ -2748,12 +2737,24 @@ async function sessionsOnPrompt($: EngineInterface, text: string): Promise<strin
   return [decisionsContext(fresh, (d) => `${hostName(d.host)}${d.branch !== undefined ? ` · ${d.branch}` : ''}，${hhmm(d.at)}`)]
 }
 
-/** A press said as the person's entered the conversation, past this module's own prompt hook: its words into this session's log as theirs, with what it decided (act's `say`). */
-async function pressedEntered($: EngineInterface, text: string, uuid: string): Promise<void> {
-  const mine = ((await read($, pressedAtom)) ?? []).find((p) => p.text.trim() === text)
-  if (mine !== undefined) await update($, pressedAtom, (was) => (was ?? []).filter((p) => p.text !== mine.text))
+/**
+ * The person sent a prompt: the press whose words it is, as they stood in the box, if one is (pressSay). Its card says
+ * 进行中 and its 好，做吧 counts its turn; a press still in the box when they sent something else was left there, and its
+ * card gets its buttons back. `behind`: a turn was running when it was sent.
+ */
+async function pressSent($: EngineInterface, said: string, behind: boolean): Promise<{ text: string; decisions: string[] } | undefined> {
+  const presses = (await read($, pressedAtom)) ?? []
+  const press = presses.find((p) => p.text.trim() === said.trim())
+  if (presses.length > 0) await update($, pressedAtom, () => [])
+  if ((await readQueued($)).some((q) => !q.entered)) await setQueued($, (q) => queuedSent(q, said))
+  if ((await goneOnKept($)).some((g) => g.filled === true)) await update($, goneOnAtom, (was) => goneOnSent(((was as unknown) as GoneOn[] | null) ?? [], said, behind) as unknown as GemworksJson)
+  return press
+}
+
+/** What a press decided, into this session's log as the person's, under the prompt of theirs it filled, just recorded (pressedPrompt: not twice). */
+async function pressDecided($: EngineInterface, text: string, decisions: readonly string[]): Promise<void> {
   const at = await nowIso($)
-  const events = await appendOwn($, (so) => pressedPrompt(so, text, at, mine?.decisions ?? [], uuid))
+  const events = await appendOwn($, (so) => pressedPrompt(so, text, at, decisions))
   if (events.length > 0) await loadProjectSessions($)
 }
 
@@ -4828,6 +4829,7 @@ export const register: Register = (on) => {
     const person = fromPerson(e.origin as { kind: string; asUser?: boolean })
     // A brief's mark in the prompt, whoever sent it (the person, or the session that started this one): the record follows the work item.
     if (e.origin.kind !== 'plugin' || person) { try { await bindFromPrompt($, e.text) } catch { /* the session stays where it was */ } }
+    const behind = turnBusy
     turnBusy = true
     turnActed = false
     turnReported = false
@@ -4843,7 +4845,12 @@ export const register: Register = (on) => {
     // The first prompt of a conversation carries the standing instructions, where the system prompt did not.
     // The record and the log keep the words the person typed, not the reminders the host put before them.
     const heard = promptShown(e.text)
-    const news = [...(await prefaceFor($)), ...(person ? [...(await attentionOnPrompt($, e.text)), ...(await sessionsOnPrompt($, heard).catch(() => [] as string[]))] : [])]
+    // A press's words sent as they stood in the box (pressSay): what they settle is what they name, with no reading of the
+    // rest, and what the press decided goes into the record under this prompt.
+    let press: { text: string; decisions: string[] } | undefined
+    if (person) { try { press = await pressSent($, heard, behind) } catch { /* taken for typed */ } }
+    const news = [...(await prefaceFor($)), ...(person ? [...(await attentionOnPrompt($, e.text, press === undefined)), ...(await sessionsOnPrompt($, heard).catch(() => [] as string[]))] : [])]
+    if (press !== undefined && press.decisions.length > 0) { try { await pressDecided($, heard, press.decisions) } catch { /* its decisions go unrecorded */ } }
     // The work items on the way, by id, so the turn's report updates them rather than reporting them anew.
     try { news.push(...workContext(await workItems($), await coachFlows($))) } catch { /* the model reports them anew */ }
     // A question another session has open on one of them: not asked again here.
@@ -4954,14 +4961,6 @@ export const register: Register = (on) => {
         }
         return was
       })
-    }
-    // A press this module said as the person's: its prompt hook never saw it, so its words go into the record now.
-    const own = e.origin as { kind: string; name?: string; asUser?: boolean }
-    if (e.agentId === undefined && e.message.role === 'user' && e.message.isMeta !== true && own.kind === 'plugin' && own.name === 'gemworks' && own.asUser === true) {
-      const first = e.message.content.find((b) => b.type === 'text') as { text?: unknown } | undefined
-      const text = typeof first?.text === 'string' ? promptShown(first.text) : ''
-      const uuid = e.uuid
-      if (text !== '') $.clock.after(0, () => { void pressedEntered($, text, uuid).catch(() => undefined) })
     }
     return next(e)
   }).catch(async ($, e, next) => { await noteEngineGap($, next.error); return next(e) })

@@ -17,6 +17,15 @@ const sans = (ctx: readonly string[] | undefined): readonly string[] | undefined
   return rest.length === 0 ? undefined : rest
 }
 const COMPOSER = { kind: 'composer' as const }
+
+/** The prompt box: what the module's presses put in it, in order. The module sends no prompt of its own; the person's Enter does (`send`). */
+function promptBox(on: On): string[] {
+  const filled: string[] = []
+  on('prompt.fill', ($, e) => { filled.push(e.text); return { isFilled: true, box: { text: e.text, cursor: e.text.length } } })
+  return filled
+}
+/** The person's Enter on what a press put in the box, as it stood. */
+const send = ($: Engine, text: string | undefined) => $.prompt.submit({ text: text ?? '', wait: false, origin: COMPOSER })
 const PRESENTATION = { isFullscreen: true, columns: 160 }
 
 /** A three-state workflow: build → review on the machine's judgement (tests-pass and pr-open), review → done on the model's or a person's. */
@@ -1739,9 +1748,9 @@ test('the session tab: a prompt learns its row once the host stored it, a press 
   const w = world(on)
   w.sessionsDir = LOGS
   const session = mock.session(on)
-  const prompted: string[] = []
+  const prompted = promptBox(on)
   const asked: string[] = []
-  on('prompt.submit', ($, e) => { if (e.origin.kind === 'plugin') prompted.push(e.text); return { text: e.text } })
+  on('prompt.submit', ($, e) => ({ text: e.text }))
   on('tool.call', { tool: 'AskUserQuestion' }, ($, e) => {
     const q = (e.questions as { question: string; options: { label: string }[] }[])[0]!
     asked.push(q.question)
@@ -1780,7 +1789,7 @@ test('the session tab: a prompt learns its row once the host stored it, a press 
   await opened.press({ key: `remove-${id}` })
   expect(asked.at(-1), '删除 deletes: it says so').toBe('删除这一轮？会先备份，可恢复；重启应用后才看不到。')
   expect(prompted[1]).toContain('用 remove 只删掉这一轮（不建新会话）')
-  expect(w.toasts.filter((x) => x === '已交给模型，结果看对话')).toHaveLength(2)
+  expect(w.toasts.filter((x) => x === '已放进输入框，回车交给模型')).toHaveLength(2)
   await opened.press({ key: 'export-own' })
   expect(asked.at(-1), 'the export asks where to').toBe('把本会话导出到哪？')
   const exported = w.sent.filter((r) => r.op === 'export').at(-1) as Req
@@ -1808,10 +1817,10 @@ test('a finished call does not wait on a slow bridge: its result goes on after t
 test('a merged work item still checked out is a card on the items tab: 收尾 asks first, then hands the model the steps with git\'s own checks; 先留着 puts it away', async ($, on) => {
   const w = world(on)
   w.items = [{ id: 'feat/runtime', state: 'build', rev: 2, at: '2026-10-09T09:00:00Z', paused: false, end: 'merged', worktree: '../geml-agent-runtime', commits: 13, pr: { number: 32, state: 'merged' } }]
-  const prompted: string[] = []
+  const prompted = promptBox(on)
   const asked: string[] = []
   let reply = '取消'
-  on('prompt.submit', ($, e) => { if (e.origin.kind === 'plugin') prompted.push(e.text); return { text: e.text } })
+  on('prompt.submit', ($, e) => ({ text: e.text }))
   on('tool.call', { tool: 'AskUserQuestion' }, ($, e) => {
     const q = (e.questions as { question: string }[])[0]!
     asked.push(q.question)
@@ -1871,8 +1880,8 @@ test('share: where it stands is shown to select on the desktop (no clipboard the
 
 test('a reply that ends asking: the band puts the question first with its answers on every surface, a press answers as the person, and the board opens on 此刻', async ($, on) => {
   world(on)
-  const said: string[] = []
-  on('prompt.submit', ($, e) => { said.push(e.text); return { text: e.text } })
+  const said = promptBox(on)
+  on('prompt.submit', ($, e) => ({ text: e.text }))
   on('turn.complete', ($, e) => ({ text: e.answer }))
   await start($, on)
   await $.prompt.submit({ text: '把版本改成 1.2.3', wait: false, origin: COMPOSER })
@@ -1975,8 +1984,8 @@ test('where the session runs: the sessions tab says, after 本会话, the machin
 
 test('暂不 on a branch\'s 待推送 card holds it: said once, gone from the board and the band, listed under 已暂缓 until brought back, which says nothing; a branch no longer ahead lets its hold go', async ($, on) => {
   const w = world(on)
-  const said: string[] = []
-  on('prompt.submit', ($, e) => { said.push(e.text); return { text: e.text } })
+  const said = promptBox(on)
+  on('prompt.submit', ($, e) => ({ text: e.text }))
   on('turn.complete', ($, e) => ({ text: e.answer }))
   const clock = await start($, on)
   // Ahead by 96, its newest commit four days old; the repository is looked at again every two minutes.
@@ -2015,8 +2024,8 @@ test('暂不 on a branch\'s 待推送 card holds it: said once, gone from the bo
 
 test('暂不 on a green pull request holds it: said once, gone from the board, its failing check still shown, listed under 已暂缓; let go once it is no longer open, never while gh cannot be asked', async ($, on) => {
   const w = world(on)
-  const said: string[] = []
-  on('prompt.submit', ($, e) => { said.push(e.text); return { text: e.text } })
+  const said = promptBox(on)
+  on('prompt.submit', ($, e) => ({ text: e.text }))
   const clock = await start($, on)
   w.prs = [{ number: 32, branch: 'feat/y', green: true, failing: [] }]
   await clock.advance(120_000)
@@ -2049,12 +2058,12 @@ test('暂不 on a green pull request holds it: said once, gone from the board, i
   expect(w.store.get(`dismissed:${ROOT}`)).toEqual([])
 })
 
-test('a step pressed on the board says what became of it: being done once it goes in, not offered again until that turn ends; 重载插件 runs the command itself', async ($, on) => {
+test('a step pressed on the board says what became of it: in the prompt box till the person sends it, being done once it goes in, not offered again until that turn ends; 重载插件 puts the command in the box, never runs it', async ($, on) => {
   const w = world(on)
   w.prs = [{ number: 32, branch: 'feat/y', green: true, failing: [] }]
-  const said: string[] = []
+  const said = promptBox(on)
   const ran: string[] = []
-  on('prompt.submit', ($, e) => { said.push(e.text); return { text: e.text } })
+  on('prompt.submit', ($, e) => ({ text: e.text }))
   on('turn.complete', ($, e) => ({ text: e.answer }))
   on('command.run', ($, e) => { ran.push(e.command); return {} })
   on('tool.call', { tool: 'Bash' }, () => ({ result: { stdout: '', stderr: '', interrupted: false }, text: '' }))
@@ -2079,24 +2088,29 @@ test('a step pressed on the board says what became of it: being done once it goe
   reply = '合并'
   await pane.press({ key: 'attention-0-合并' })
   await pane.unmount()
-  expect(said.at(-1), 'the press said it as the person').toBe('合并 #32')
+  expect(said.at(-1), 'the press put it in the box in the person\'s words').toBe('合并 #32')
   pane = await board()
-  expect(await pane.find({ type: 'Text', text: '进行中 合并 #32' }), 'the card says what became of the press').toBeDefined()
+  expect(await pane.find({ type: 'Text', text: '回车发送 合并 #32' }), 'the card says it waits for the person\'s Enter').toBeDefined()
   expect(await pane.find({ type: 'Button', key: 'attention-0-合并' }), 'and does not offer it again meanwhile').toBeUndefined()
+  await pane.unmount()
+  await send($, said.at(-1))
+  pane = await board()
+  expect(await pane.find({ type: 'Text', text: '进行中 合并 #32' }), 'sent: being done').toBeDefined()
   await pane.unmount()
   await $.turn.complete({ answer: '合并好了。', durationMs: 5, isAborted: false, turnId: 't1', reason: 'answer' })
   pane = await board()
   expect(await pane.find({ type: 'Text', text: '进行中 合并 #32' }), 'its turn ended').toBeUndefined()
   await pane.press({ key: 'attention-0-重载插件' })
   await pane.unmount()
-  expect(ran, '重载插件 runs /reload-plugins, nothing to copy and paste').toEqual(['reload-plugins'])
+  expect([said.at(-1), ran], '重载插件 puts /reload-plugins in the box; the module runs nothing').toEqual(['/reload-plugins', []])
+  expect(w.toasts.at(-1)).toBe('回车执行 /reload-plugins')
 })
 
-test('a reload the engine cannot run here (a remote connection) is not offered again: the band names it, with no button', async ($, on) => {
-  const w = world(on)
+test('over a remote connection a reload is the machine\'s: the band names it, with no button', async ($, on) => {
+  world(on)
   on('prompt.submit', ($, e) => ({ text: e.text }))
   on('turn.complete', ($, e) => ({ text: e.answer }))
-  on('command.run', () => ({ text: "/reload-plugins isn't available over a remote connection in this session." }))
+  on('session.attach', ($, e) => ({ clientId: e.clientId }))
   on('tool.call', { tool: 'Bash' }, () => ({ result: { stdout: '', stderr: '', interrupted: false }, text: '' }))
   const clock = await start($, on)
   await clock.advance(1)
@@ -2104,10 +2118,9 @@ test('a reload the engine cannot run here (a remote connection) is not offered a
   await $.turn.complete({ answer: '同步好了。', durationMs: 5, isAborted: false, turnId: 't1', reason: 'answer' })
   const band = () => $.ui.mount({ plugin: 'gemworks', surface: 'desktop', component: 'AbovePrompt', props: BAND })
   let b = await band()
-  expect(await b.find({ type: 'Button', key: 'attention-0-重载插件' })).toBeDefined()
-  await b.press({ key: 'attention-0-重载插件' })
+  expect(await b.find({ type: 'Button', key: 'attention-0-重载插件' }), 'at the machine').toBeDefined()
   await b.unmount()
-  expect(w.toasts.at(-1)).toBe('要在本机重载插件')
+  await $.session.attach({ surface: 'mobile', clientId: 'phone-1' })
   b = await band()
   expect(await b.find({ type: 'Button', key: 'attention-0-重载插件' }), 'no button that cannot work').toBeUndefined()
   expect(shown((await b.drawn()) as unknown as Drawn).join(' ')).toMatch(/需在本机重载/)
@@ -2280,8 +2293,8 @@ test('the questions the person has not answered stand on the work items tab: one
   const w = world(on)
   w.sessionsDir = LOGS
   w.files.set(`${ROOT}/.geml/coach/bugfix.geml`, BUGFIX)
-  const said: string[] = []
-  on('prompt.submit', ($, e) => { said.push(e.text); return { text: e.text } })
+  const said = promptBox(on)
+  on('prompt.submit', ($, e) => ({ text: e.text }))
   on('turn.complete', ($, e) => ({ text: e.answer }))
   const clock = await start($, on)
   await clock.advance(1)
@@ -2309,8 +2322,8 @@ test('the coach: the model reports the steps met with the work tool; the work it
   // The project's own bugfix flow, beside its sessions, before the one the plugin ships.
   w.files.set(`${ROOT}/.geml/coach/bugfix.geml`, BUGFIX_JUDGED)
   const contexts: (readonly string[] | undefined)[] = []
-  const said: string[] = []
-  on('prompt.submit', ($, e) => { contexts.push(e.context); said.push(e.text); return { text: e.text } })
+  const said = promptBox(on)
+  on('prompt.submit', ($, e) => { contexts.push(e.context); return { text: e.text } })
   on('turn.complete', ($, e) => ({ text: e.answer }))
   const clock = await start($, on)
   await clock.advance(1)
@@ -2537,12 +2550,12 @@ test('the background critique switched off: an item reaching its critique step i
   expect(String(done.text ?? done.result)).not.toMatch(/closed with gaps/)
 })
 
-test('开始执行 pressed while a turn runs is sent once: the band says 排队中, then 进行中 through the turn it opened, and offers the button again only after that turn', async ($, on) => {
+test('开始执行 pressed while a turn runs is put in the prompt box once: the band says 回车发送 through that turn\'s end; sent, 进行中 through the turn it opened, and the button again only after that turn', async ($, on) => {
   const w = world(on)
   w.sessionsDir = LOGS
   w.files.set(`${ROOT}/.geml/coach/bugfix.geml`, BUGFIX_JUDGED)
-  const said: string[] = []
-  on('prompt.submit', ($, e) => { said.push(e.text); return { text: e.text } })
+  const said = promptBox(on)
+  on('prompt.submit', ($, e) => ({ text: e.text }))
   on('turn.complete', ($, e) => ({ text: e.answer }))
   const clock = await start($, on)
   await clock.advance(1)
@@ -2563,10 +2576,13 @@ test('开始执行 pressed while a turn runs is sent once: the band says 排队�
   await band.press({ key: 'band-go-on' })
   await clock.settle()
   await band.unmount()
-  expect(said.filter((x) => x === '改导出那一处'), 'said once').toHaveLength(1)
-  expect(await bandText($, 'desktop'), 'behind the running turn').toMatch(/排队中 改导出那一处/)
+  expect(said.filter((x) => x === '改导出那一处'), 'put in the box once').toHaveLength(1)
+  expect(await bandText($, 'desktop'), 'waiting for the person\'s Enter').toMatch(/回车发送 改导出那一处/)
   expect(await button(), 'not offered a second time').toBe(false)
   await $.turn.complete({ answer: '找到了。', durationMs: 5, isAborted: false, turnId: 't1', reason: 'answer' })
+  await clock.advance(1)
+  expect(await bandText($, 'desktop'), 'a turn that ends is not its own: still in the box').toMatch(/回车发送 改导出那一处/)
+  await send($, said.at(-1))
   await clock.advance(1)
   expect(await bandText($, 'desktop'), 'its own turn under way').toMatch(/进行中 改导出那一处/)
   expect(await button()).toBe(false)
@@ -2723,8 +2739,8 @@ test('a start the bridge did not answer tries again by itself: the band says so 
 test('a version bumped and not committed keeps a step on the band, whose press says 提交改动; the step goes once the commit is made', async ($, on) => {
   const w = world(on)
   w.bump = { version: '0.2.46', path: 'integrations/gemworks/.claude-plugin/plugin.json' }
-  const said: string[] = []
-  on('prompt.submit', ($, e) => { said.push(e.text); return { text: e.text } })
+  const said = promptBox(on)
+  on('prompt.submit', ($, e) => ({ text: e.text }))
   const clock = await start($, on)
   expect(await bandText($)).toMatch(/待提交：0\.2\.46/)
   const band = await $.ui.mount({ plugin: 'gemworks', surface: 'desktop', component: 'AbovePrompt', props: BAND })
@@ -2799,12 +2815,12 @@ test('the diagnosis trace is off unless its setting is on: no .geml/trace.log an
   expect(log).toContain('press tab items')
 })
 
-test("an answer pressed on the band for a registered question is recorded with its prompt, as it enters, as the person's decision and words; a note of status is left out and the model told", async ($, on) => {
+test("an answer pressed on the band for a registered question is recorded with its prompt, once the person sends it, as the person's decision and words; a note of status is left out and the model told", async ($, on) => {
   const w = world(on)
   w.sessionsDir = LOGS
   w.store.set(`init:${LOGS}`, true)
-  const said: string[] = []
-  on('prompt.submit', ($, e) => { said.push(e.text); return { text: e.text } })
+  const said = promptBox(on)
+  on('prompt.submit', ($, e) => ({ text: e.text }))
   on('turn.complete', ($, e) => ({ text: e.answer }))
   const clock = await start($, on)
   await $.prompt.submit({ text: '改好了吗', wait: false, origin: COMPOSER })
@@ -2818,14 +2834,13 @@ test("an answer pressed on the band for a registered question is recorded with i
   await band.unmount()
   await clock.settle()
   expect(said.at(-1)).toBe('要推到 origin 吗？：推')
-  // Its own prompt hook never sees it: the record waits for the row to enter, as one sent mid-turn enters only later.
-  expect(w.files.get(OWN_LOG) ?? '', 'not before it enters').not.toContain('"text":"要推到 origin 吗？：推"')
-  const PRESSED = { kind: 'plugin', name: 'gemworks', asUser: true } as const
-  await $.session.append({ message: { type: 'user', role: 'user', content: [{ type: 'text', text: '要推到 origin 吗？：推' }] }, door: 'prompt', origin: PRESSED, uuid: 'p1' })
+  // In the box: nothing is recorded until the person sends it.
+  expect(w.files.get(OWN_LOG) ?? '', 'not before it is sent').not.toContain('"text":"要推到 origin 吗？：推"')
+  await send($, said.at(-1))
   await clock.settle()
   const log = w.files.get(OWN_LOG) ?? ''
   expect(log, 'the pressed words are the person\'s prompt, a turn of their own').toContain('"t":"prompt","turn":2,')
-  expect(log, 'its row').toContain('"text":"要推到 origin 吗？：推","uuid":"p1"')
+  expect(log.match(/"t":"prompt","turn":2,/g), 'recorded once').toHaveLength(1)
   expect(log, 'a press is the person\'s own decision, under its turn').toContain('"t":"decision","turn":2,')
   expect(log).toContain('"text":"要推到 origin 吗？：推","by":"person","pressed":true')
   // The note tool: a status line is left out, the choice kept; a choice in the pressed words is the person's.
@@ -3099,9 +3114,9 @@ test('on Windows a picture among the artifacts opens in the default browser, ask
 
 test('整理 on the sessions tab: a press on a row picks it, 连同之后的 picks the later ones, the picked turns split into one new session by their record ids after a yes; 完成 leaves and unpicks', async ($, on) => {
   const w = world(on)
-  const prompted: string[] = []
+  const prompted = promptBox(on)
   const asked: string[] = []
-  on('prompt.submit', ($, e) => { if (e.origin.kind === 'plugin') prompted.push(e.text); return { text: e.text } })
+  on('prompt.submit', ($, e) => ({ text: e.text }))
   on('tool.call', { tool: 'AskUserQuestion' }, ($, e) => {
     const q = (e.questions as { question: string; options: { label: string }[] }[])[0]!
     asked.push(q.question)
@@ -3152,7 +3167,7 @@ test('整理 on the sessions tab: a press on a row picks it, 连同之后的 pic
   pane = await mount()
   expect(await pane.find({ type: 'Button', key: 'tidy-on' }), '完成: 整理 is back on the heading').toBeDefined()
   await pane.unmount()
-  expect(w.toasts.at(-1)).toBe('已交给模型，结果看对话')
+  expect(w.toasts.at(-1)).toBe('已放进输入框，回车交给模型')
 })
 
 test('questions stay on the band until settled: a typed prompt settles what the judgement reads, the rest come back after the next reply\'s own; one asked again is asked once; lines pasted back answer what they name', async ($, on) => {
@@ -3329,8 +3344,8 @@ test('a typed prompt about something else leaves the question shown on the band;
 
 test('a question answered while a turn runs is not asked again when that turn, which has not seen the answer, registers it once more', async ($, on) => {
   world(on)
-  const said: string[] = []
-  on('prompt.submit', ($, e) => { said.push(e.text); return { text: e.text } })
+  const said = promptBox(on)
+  on('prompt.submit', ($, e) => ({ text: e.text }))
   on('turn.complete', ($, e) => ({ text: e.answer }))
   on('model.complete', () => ({ value: { isAnswered: true as const, text: '{"settled": [1]}', usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } } }))
   const clock = await start($, on)
@@ -3365,8 +3380,8 @@ test('a question answered while a turn runs is not asked again when that turn, w
 test('a question answered on the board while a turn runs leaves the board at once, and that turn\'s end does not put it back on the band', async ($, on) => {
   const w = world(on)
   w.sessionsDir = LOGS
-  const said: string[] = []
-  on('prompt.submit', ($, e) => { said.push(e.text); return { text: e.text } })
+  const said = promptBox(on)
+  on('prompt.submit', ($, e) => ({ text: e.text }))
   on('turn.complete', ($, e) => ({ text: e.answer }))
   // The prompt typed between is about something else: the judgement settles none of the open questions.
   on('model.complete', () => ({ value: { isAnswered: true as const, text: '{"settled": []}', usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } } }))
@@ -3449,8 +3464,8 @@ test('a commit draft named the Git Bash way on Windows (/c/Users/…) is the fil
 
 test('整理: a message typed mid-turn is picked on its own; its row id is learned from the transcript before the split is handed over, and one the transcript does not hold stops it', async ($, on) => {
   const w = world(on)
-  const prompted: string[] = []
-  on('prompt.submit', ($, e) => { if (e.origin.kind === 'plugin') prompted.push(e.text); return { text: e.text } })
+  const prompted = promptBox(on)
+  on('prompt.submit', ($, e) => ({ text: e.text }))
   on('tool.call', { tool: 'AskUserQuestion' }, ($, e) => {
     const q = (e.questions as { question: string; options: { label: string }[] }[])[0]!
     return { result: { questions: e.questions, answers: { [q.question]: q.options[0]!.label } }, text: q.options[0]!.label }

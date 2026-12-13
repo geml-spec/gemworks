@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { asksAfterTurn, asksOf, bandLine, heldSteps, leadOf, newsOf, NO_FACTS, NO_MEMORY, nowRows, openAfter, optionsFor, outcomeOf, picksText, pressablesFor, remember, spokenOf, standingOf, stepPressables, WIDTH } from "../../dist/shell/attention.js";
+import { asksAfterTurn, asksOf, bandLine, heldSteps, leadOf, newsOf, NO_FACTS, NO_MEMORY, nowRows, openAfter, optionsFor, outcomeOf, picksText, pressablesFor, queuedSent, remember, spokenOf, standingOf, stepPressables, WIDTH } from "../../dist/shell/attention.js";
 
 const NOW = Date.parse("2026-10-18T10:00:00Z");
 const cells = (s) => [...s].reduce((w, c) => w + (/[ᄀ-￿]/.test(c) ? 2 : 1), 0);
@@ -187,14 +187,18 @@ test("what became of a request: the reply's first whole sentence, past a line cu
   assert.equal(outcomeOf("个码，每个后面是它\n25 个码全部归并好了。", true), "25 个码全部归并好了。");
 });
 
-test("a step already pressed shows what became of it, not its buttons; 重载插件 runs the command", () => {
+test("a step already pressed shows what became of it, not its buttons: 回车发送 while it waits in the prompt box, 进行中 once sent; 重载插件 is the command", () => {
   const standing = [{ key: "green:32", kind: "you", short: "合并 #32", text: "只差你 #32 全绿，可以合并", options: ["合并"] }];
   const fresh = nowRows({ reply: "", standing, memory: NO_MEMORY });
   assert.deepEqual(fresh[1].actions.map((a) => a.action), [{ op: "say", text: "合并 #32", confirm: { question: "合并 #32？此操作不可撤销。", yes: "合并" } }]);
-  const queued = nowRows({ reply: "", standing, memory: NO_MEMORY, queued: [{ text: "合并 #32", entered: false }] });
-  assert.deepEqual([queued[1].actions, queued[1].detail], [[], ["排队中 合并 #32"]]);
+  const filled = nowRows({ reply: "", standing, memory: NO_MEMORY, queued: [{ text: "合并 #32", entered: false }] });
+  assert.deepEqual([filled[1].actions, filled[1].detail], [[], ["回车发送 合并 #32"]]);
   const doing = nowRows({ reply: "", standing, memory: NO_MEMORY, queued: [{ text: "合并 #32", entered: true }] });
   assert.deepEqual(doing[1].detail, ["进行中 合并 #32"]);
+  // The person sends a prompt: the press whose words it is, as they stood, is entered; one left in the box goes.
+  const waiting = [{ text: "合并 #32", entered: false }, { text: "先不提交，改动先留着。", entered: false }, { text: "推 feat/x", entered: true }];
+  assert.deepEqual(queuedSent(waiting, "合并 #32\n"), [{ text: "合并 #32", entered: true }, { text: "推 feat/x", entered: true }]);
+  assert.deepEqual(queuedSent(waiting, "合并 #32，顺便删分支"), [{ text: "推 feat/x", entered: true }], "words changed before sending are the person's own");
   const reload = pressablesFor({ key: "reload", kind: "you", text: "重载插件", options: ["重载插件"] }, ["重载插件"]);
   assert.deepEqual(reload[0].action, { op: "command", command: "reload-plugins" });
   assert.equal(spokenOf(reload[0].action), "/reload-plugins");

@@ -166,11 +166,11 @@ installs nothing.
   the steps of the project's flows.
 - Reminders before your prompt: the work items on the way, the current step and its practices, a critique that is
   due, a question that was left open, and once per project an offer to move Claude Code's memory onto the steps.
-- A board button you press can fill the prompt box or send a prompt in your name, such as "continue from session
-  …" or the text of a step. It shows in the transcript as yours.
-- One slash command, `/reload-plugins`, and only when you press the band's or the board's reload button after the
-  plugin was updated. It runs once the session is idle; where Claude Code will not run it, it waits in the prompt
-  box for you to press Enter.
+- A button you press on the band or the board puts its words in the prompt box, such as "continue from session …",
+  the text of a step, or the steps for splitting a session. Nothing is sent until you press Enter, and what you send
+  is your own prompt.
+- It runs no slash command itself. After the plugin was updated, the band's or the board's reload button puts
+  `/reload-plugins` in the prompt box for you to run.
 - At the end of a turn that changed files and reported no work item, it asks the model once to report one.
 
 **What it changes.**
