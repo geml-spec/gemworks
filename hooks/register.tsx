@@ -5269,6 +5269,13 @@ export const register: Register = (on) => {
   })
 
   // The dialogs (settings, upgrade, about, share): one pane, its content by the dialog atom.
+  // The diagnosis alone: who moves the board's window, by how much, and how many rows the engine counts in the tree.
+  // Passed on untouched.
+  on('ui.scroll', { component: 'Pane', requestId: 'gemworks-board' }, ($, e, next) => {
+    traceLine($, `scroll board by ${e.by} to ${e.offset}, ${e.origin.kind}, tree ${e.contentRows} rows, window ${e.bodyRows}${e.pointer !== undefined ? `, pointer row ${e.pointer.row}` : ''}`)
+    return next(e)
+  })
+
   on('ui.render', { component: 'Pane', requestId: 'gemworks-dialog' }, async ($, e) => {
     const els = elementsOf($, e)
     const { Box, Text, Button } = els
