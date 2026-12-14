@@ -82,6 +82,7 @@ import { MADE_VIEW, type MadeView } from '../dist/shell/made.js'
 import type { MadeAll } from '../dist/shell/protocol.js'
 import type { MemoryList } from '../dist/store/memory.js'
 import { fitToBudget, stepDown } from '../dist/hosts/claude-code/budget.js'
+import { isEcho } from '../dist/hosts/claude-code/echo.js'
 import { hhmm } from '../dist/shell/time.js'
 import { dayKey, mergeBooks, noteUse, pruneBook, usageKeys, usesSince } from '../dist/shell/usage.js'
 import type { UsageBook } from '../dist/shell/usage.js'
@@ -2174,6 +2175,9 @@ async function findNode($: EngineInterface): Promise<{ node: string } | { proble
  * news: the band says so only once none has come back for QUIET_MS; a board
  * or an export the person asked for says so at once.
  */
+/** The surface the board was last drawn on, and when the last move of its window was passed on (echo.ts); both start over with the session. */
+let boardSurface = ''
+let scrollPassed: number | undefined
 let missedSince: number | undefined
 /** Whether a turn of the main loop is under way: background reading waits for it to end. */
 let turnBusy = false
@@ -4517,6 +4521,8 @@ function drawHeader($: EngineInterface, els: Els, head: Header | undefined, t: T
 export const register: Register = (on) => {
   on('session.start', async ($, e, next) => {
     resetHeld()
+    boardSurface = ''
+    scrollPassed = undefined
     // The root is the checkout's top, where .geml/ is: a session started (or reloaded) in a subdirectory moves up to it.
     const top = await checkoutOf($, e.cwd).catch(() => undefined)
     await update($, rootAtom, () => top ?? e.cwd)
@@ -5209,6 +5215,7 @@ export const register: Register = (on) => {
   // The board (spec §8.2): the header, five tabs as a row of buttons over the tab atom, and rows from board.ts.
   // The matcher spells BOARD_ID's value: the engine reads matchers statically (an imported constant shows as requestId=?).
   on('ui.render', { component: 'Pane', requestId: 'gemworks-board' }, async ($, e) => {
+    boardSurface = e.surface
     traceLine($, `draw board on ${e.surface}, tab ${String(await read($, tabAtom))}, window at ${e.props.scroll.offset} of ${e.props.scroll.bodyRows} rows`)
     const els = elementsOf($, e)
     const { Box, Text, Button } = els
@@ -5269,10 +5276,14 @@ export const register: Register = (on) => {
   })
 
   // The dialogs (settings, upgrade, about, share): one pane, its content by the dialog atom.
-  // The diagnosis alone: who moves the board's window, by how much, and how many rows the engine counts in the tree.
-  // Passed on untouched.
+  // The board's window: every move passed on, but the desktop's echo of the one before (echo.ts), which would walk the
+  // window back to the top a row at each drawing. The diagnosis says who moved it, by how much, over how many rows.
   on('ui.scroll', { component: 'Pane', requestId: 'gemworks-board' }, ($, e, next) => {
-    traceLine($, `scroll board by ${e.by} to ${e.offset}, ${e.origin.kind}, tree ${e.contentRows} rows, window ${e.bodyRows}${e.pointer !== undefined ? `, pointer row ${e.pointer.row}` : ''}`)
+    const at = Date.now()
+    const echo = isEcho({ surface: boardSurface, kind: e.origin.kind, by: e.by, at, passed: scrollPassed })
+    traceLine($, `scroll board by ${e.by} to ${e.offset}, ${e.origin.kind}, tree ${e.contentRows} rows, window ${e.bodyRows}${echo ? ', taken for the echo: not passed on' : ''}`)
+    if (echo) { scrollPassed = undefined; return {} }
+    scrollPassed = at
     return next(e)
   })
 
