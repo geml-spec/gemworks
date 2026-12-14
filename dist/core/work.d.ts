@@ -77,7 +77,8 @@ export interface WorkItem {
     finding?: string;
     unreviewed?: true;
     answered?: Answered[];
-    accepted?: Accepted[];
+    accepted?: Accepted[]; /** The steps the person sent it back to that it would not have owed (stepOwed): owed from then on. */
+    owes?: string[];
 }
 /**
  * Whether the item owes a background step (the critique). A step the flow gained on a day (`since`, YYYY-MM-DD) is owed
@@ -90,8 +91,9 @@ export declare function backgroundOwed(item: Pick<WorkItem, "met">, flow: Pick<C
  * place before that day: a background step as backgroundOwed has it; any other step when the item met the step before
  * it, or a step after it, before that day. Not owed, it is never skipped, counts no gap and no skip toward taking the
  * step out. An item with neither met owes it (it is not yet there), and a step with no `since` is owed by every item.
+ * So is a step the person sent the item back to or past (`owes`): going back is asking for it.
  */
-export declare function stepOwed(item: Pick<WorkItem, "met">, flow: Pick<CoachFlow, "states">, step: CoachState): boolean;
+export declare function stepOwed(item: Pick<WorkItem, "met" | "owes">, flow: Pick<CoachFlow, "states">, step: CoachState): boolean;
 /** Where the board looks when a work item's arrow is pressed: its flow first, the item marked. */
 export interface CoachFocus {
     flow: string;
@@ -109,7 +111,7 @@ export declare function readCoachFlow(name: string, text: string, reference?: Co
  */
 export declare function metOf(e: Pick<ItemEvent, "state" | "met" | "at" | "turn">, flow: CoachFlow | undefined): MetStep[];
 /** Where an item stands on its flow (progress.ts); `running` the fact steps a check is under way for. */
-export declare function itemProgress(item: Pick<WorkItem, "met">, flow: CoachFlow, running?: ReadonlySet<string>): Progress;
+export declare function itemProgress(item: Pick<WorkItem, "met" | "owes">, flow: CoachFlow, running?: ReadonlySet<string>): Progress;
 /** A step's checklist on an item: each thing it asks, with the item's answer where it gave one. */
 export interface ChecklistRow {
     id: string;

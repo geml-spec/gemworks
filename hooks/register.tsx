@@ -4200,6 +4200,11 @@ function drawGlyph(els: Els, g: Glyph, tone: Tone | 'active' = 'dim', size = 15)
   return Svg !== undefined ? <Svg source={glyphSvg(g, tone)} alt={g} width={size} height={size} /> : null
 }
 
+/** The columns a picture of `size` pixels takes, as the blank box that keeps its place in the flow: a column is about 9 px. */
+function glyphCells(size: number): number {
+  return Math.max(1, Math.ceil(size / 9))
+}
+
 /**
  * An icon that is a press by itself (the dialogs): a Button holds only words, so a blank one is laid over the icon,
  * named by the label; the label shows under the pointer. Where the surface draws no pictures, the label as a button.
@@ -4210,9 +4215,16 @@ function iconButton($: EngineInterface, els: Els, b: Pressable, g: Glyph, o: { t
   const edge = o.from === 'left' ? { left: 0 } : { right: 0 }
   // The rows the icon stands in (a row of two lines stretches it): each takes the press.
   const lines = Math.max(1, o.lines ?? 1)
+  const size = o.size ?? 18
   return (
     <Box key={`${b.key}-icon`} flexShrink={0} alignItems="center" paddingLeft={o.pad?.left ?? 1} paddingRight={o.pad?.right ?? 1}>
-      {drawGlyph(els, g, o.tone ?? 'dim', o.size ?? 18)}
+      {/* The picture out of the flow, under the press, and a blank box of about its size in its place: a picture in the
+          flow of a box that holds a press walks the desktop's pane (19.9903) back up a row at each drawing once the pane
+          holds the keys, until the press is in view again (found with a test pane, 2026-12-14). */}
+      <Box width={glyphCells(size)} height={1} />
+      <Box position="absolute" top={0} left={0} right={0} bottom={0} justifyContent="center" alignItems="center">
+        {drawGlyph(els, g, o.tone ?? 'dim', size)}
+      </Box>
       {/* Its name under the pointer, below the box, so it never lies over the press; `tip: false` shows none (the 整理 box). */}
       {o.tip !== false && (
         <Box position="absolute" top={lines} {...edge} width={cellWidth(b.label) + 2} paddingX={1} display="none" hover={{ display: 'flex' }} backgroundColor="inverseText">
@@ -4289,7 +4301,7 @@ async function dialogRows($: EngineInterface, t: T, dialog: Dialog, columns: num
   const version = stored ?? shell?.versions?.gemworks ?? '?'
   if (dialog === 'settings') {
     // Only what works on the light flows; a strict workflow's own (its stage changes) shows where one is open. The
-    // diagnosis is /gemworks trace: it is for chasing a board problem, not for the person.
+    // diagnosis last, off by default: the same setting /gemworks trace switches.
     const system = langOf('system', shell?.locale ?? locale ?? undefined)
     const names: Record<string, string> = { zh: '中文', en: 'English', ja: '日本語' }
     const languages: [string, string][] = [['system', t('跟随系统（{0}）', names[system] ?? system)], ['zh', '中文'], ['en', 'English'], ['ja', '日本語']]
@@ -4308,6 +4320,7 @@ async function dialogRows($: EngineInterface, t: T, dialog: Dialog, columns: num
         check('notify.refusal', s.notify.refusal, t('被规定拦下'), t('同一原因 3 分钟内只提一次')))
       if (shell?.status !== null && shell?.status !== undefined) rows.push(label('strict', t('固化流程')), check('notify.stage', s.notify.stage, t('阶段变更时提醒')))
     }
+    rows.push(label('trace', t('诊断')), check('trace.enabled', s.trace.enabled, t('记录看板的点击和画面'), t('写进对话和 .geml/trace.log，排查看板问题时打开；打开后对话里会多出很多行。')))
   } else if (dialog === 'upgrade') {
     // Gemworks asks no server for its newest version: the update command says whether there is one.
     rows.push({ kind: 'panel', key: 'version', lines: [{ text: t('当前 {0}', version), tone: 'normal', bold: true }] })
@@ -5209,7 +5222,7 @@ export const register: Register = (on) => {
   // The board (spec §8.2): the header, five tabs as a row of buttons over the tab atom, and rows from board.ts.
   // The matcher spells BOARD_ID's value: the engine reads matchers statically (an imported constant shows as requestId=?).
   on('ui.render', { component: 'Pane', requestId: 'gemworks-board' }, async ($, e) => {
-    traceLine($, `draw board on ${e.surface}, tab ${String(await read($, tabAtom))}`)
+    traceLine($, `draw board on ${e.surface}, tab ${String(await read($, tabAtom))}, window at ${e.props.scroll.offset} of ${e.props.scroll.bodyRows} rows`)
     const els = elementsOf($, e)
     const { Box, Text, Button } = els
     const columns = e.props.bodyColumns
@@ -5269,6 +5282,12 @@ export const register: Register = (on) => {
   })
 
   // The dialogs (settings, upgrade, about, share): one pane, its content by the dialog atom.
+  // The board's window: every move passed on. The diagnosis says who moved it, by how much, over how many rows.
+  on('ui.scroll', { component: 'Pane', requestId: 'gemworks-board' }, ($, e, next) => {
+    traceLine($, `scroll board by ${e.by} to ${e.offset}, ${e.origin.kind}, tree ${e.contentRows} rows, window ${e.bodyRows}`)
+    return next(e)
+  })
+
   on('ui.render', { component: 'Pane', requestId: 'gemworks-dialog' }, async ($, e) => {
     const els = elementsOf($, e)
     const { Box, Text, Button } = els
@@ -5283,8 +5302,10 @@ export const register: Register = (on) => {
     return (
       <Box flexDirection="column">
         {rows.map((r, i) => drawRow($, els, r, i))}
-        <Box>
-          <Button key="close" role="dismiss" plain dimColor label={t('关闭')} onPress={pressFor($, { op: 'dialog', dialog: null })} />
+        {/* Set apart from the last row by a rule, and in the middle with its frame: a dim word at the left edge read as one more row. */}
+        {hairline(els, 'close-rule')}
+        <Box key="close-row" justifyContent="center">
+          <Button key="close" role="dismiss" label={t('关闭')} onPress={pressFor($, { op: 'dialog', dialog: null })} />
         </Box>
         {dialog === null && <Text dimColor> </Text>}
       </Box>

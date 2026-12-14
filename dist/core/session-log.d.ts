@@ -85,6 +85,7 @@ export type SessionEvent =
     unreviewed?: boolean;
     answered?: Answered[];
     accepted?: Accepted[];
+    owes?: string[];
 }
 /**
  * A question the turn ends with, as the model registered it (the ask tool) on a host with no status band: what the
