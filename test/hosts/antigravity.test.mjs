@@ -134,3 +134,102 @@ test("the Antigravity plugin in this folder: its manifest has what the Marketpla
   assert.deepEqual(json("hooks.json"), { gemworks: hooksFor("node ./dist/gemworks.mjs") });
   assert.deepEqual(json("mcp_config.json"), { mcpServers: { gemworks: { command: "node", args: ["${PLUGIN_ROOT}/dist/gemworks.mjs", "mcp", "--host", "antigravity"] } } });
 });
+
+/** Drive `gemworks mcp --host <host>` as Antigravity does, from outside any project, with `home` as the person's home: the answers by id. */
+function agyServe(home, messages, host = "antigravity") {
+  const r = spawnSync(process.execPath, [BUNDLE, "mcp", "--host", host], {
+    cwd: tmpdir(), encoding: "utf8", timeout: 60_000, env: { ...process.env, HOME: home, USERPROFILE: home, GEMWORKS_OPEN_BOARD: "0", GEMWORKS_LANG: "zh" },
+    input: `${messages.map((m) => JSON.stringify(m)).join("\n")}\n`,
+  });
+  assert.equal(r.status, 0, r.stderr);
+  return new Map(r.stdout.trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)).map((m) => [m.id, m]));
+}
+/** A request tagged as Antigravity tags it: MCP 2026-07-28, and the conversation it comes from. */
+const tagged = (id, method, params = {}, cid) => ({ jsonrpc: "2.0", id, method, params: { ...params, _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28", ...(cid !== undefined ? { "antigravity.google/conversation_id": cid } : {}) } } });
+
+test("the hooks keep each conversation's project; the MCP server finds a call's project by the conversation it names; the panel shows no other conversation's project, nor its own decisions as another's", async () => {
+  const { conversationOf } = await import("../../dist/hosts/antigravity/adapter.js");
+  const { recordWork } = await import("../../dist/loop.js");
+  const { basename, resolve } = await import("node:path");
+  const home = mkdtempSync(join(tmpdir(), "gemworks-agy-home-"));
+  const [rootA, rootB] = [gitRepo(), gitRepo()];
+  runAntigravity("SessionStart", JSON.stringify({ conversationId: "conv-A", workspacePaths: [rootA], transcriptPath: join(home, "a.jsonl") }), home);
+  runAntigravity("SessionStart", JSON.stringify({ conversationId: "conv-C", workspacePaths: [rootA], transcriptPath: join(home, "c.jsonl") }), home);
+  runAntigravity("SessionStart", JSON.stringify({ conversationId: "conv-B", workspacePaths: [rootB], transcriptPath: join(home, "b.jsonl") }), home);
+  assert.equal(conversationOf("conv-A", home)?.root, resolve(rootA));
+  assert.equal(conversationOf("conv-B", home)?.root, resolve(rootB));
+  assert.equal(conversationOf("conv-unknown", home), undefined);
+  recordWork(rootA, "antigravity", "conv-A", { items: [{ title: "甲的事", flow: "feature" }] });
+  recordWork(rootB, "antigravity", "conv-B", { items: [{ title: "乙的事", flow: "feature" }] });
+  const out = agyServe(home, [
+    tagged(1, "tools/call", { name: "panel_data", arguments: {} }, "conv-A"),
+    tagged(2, "tools/call", { name: "panel_data", arguments: {} }, "conv-B"),
+    tagged(3, "tools/call", { name: "panel_data", arguments: {} }, "conv-unknown"),
+    tagged(4, "tools/call", { name: "note", arguments: { decisions: ["甲这边定的"] } }, "conv-A"),
+    tagged(5, "tools/call", { name: "panel_data", arguments: {} }, "conv-A"),
+    tagged(6, "tools/call", { name: "panel_data", arguments: {} }, "conv-C"),
+    tagged(7, "tools/call", { name: "note", arguments: { decisions: ["没说是哪个对话定的"] } }, "conv-unknown"),
+  ]);
+  const rows = (id) => out.get(id).result.structuredContent;
+  assert.deepEqual([rows(1).project, rows(1).items.map((i) => i.title)], [basename(rootA), ["甲的事"]], "conv-A's own project, though conv-B was seen last");
+  assert.deepEqual([rows(2).project, rows(2).items.map((i) => i.title)], [basename(rootB), ["乙的事"]]);
+  assert.deepEqual([rows(3).project, rows(3).items, rows(3).waiting], ["", [], []], "a conversation no hook has named shows no project, not the one the hooks saw last");
+  assert.deepEqual(rows(5).decisions.map((d) => d.text), [], "conv-A's own decision is not another session's");
+  assert.deepEqual(rows(6).decisions.map((d) => d.text), ["甲这边定的"], "conv-C, in the same project, sees conv-A's");
+  const e = parseLog(readFileSync(join(sessionsDirOf(rootA), logName("antigravity", "conv-A")), "utf8"));
+  assert.deepEqual(e.filter((x) => x.t === "decision").map((x) => x.text), ["甲这边定的"], "the note goes to the conversation the call names");
+  const b = parseLog(readFileSync(join(sessionsDirOf(rootB), logName("antigravity", "conv-B")), "utf8"));
+  assert.deepEqual(b.filter((x) => x.t === "decision").map((x) => x.text), ["没说是哪个对话定的"], "a tool call from a conversation no hook has named still records where the hooks were last");
+});
+
+test("Antigravity's side panel over MCP: the 2026-07-28 handshake, the page as an app resource, a tool that opens it in the side pane only, a rows tool for the page only; another host gets none of it", () => {
+  const home = mkdtempSync(join(tmpdir(), "gemworks-agy-home-"));
+  const version = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")).version;
+  const out = agyServe(home, [
+    tagged(1, "server/discover"),
+    tagged(2, "tools/list"),
+    tagged(3, "resources/list"),
+    tagged(4, "resources/read", { uri: "ui://gemworks/panel.html" }),
+    tagged(5, "resources/read", { uri: "ui://gemworks/other.html" }),
+    tagged(6, "tools/call", { name: "panel", arguments: {} }, "conv-none"),
+    { jsonrpc: "2.0", id: 7, method: "tools/list" },
+  ]);
+  const discover = out.get(1).result;
+  assert.deepEqual(discover.supportedVersions, ["2026-07-28"]);
+  assert.deepEqual(discover.capabilities, { tools: {}, resources: {} });
+  assert.equal(discover.resultType, "complete");
+  assert.deepEqual(discover._meta["io.modelcontextprotocol/serverInfo"], { name: "gemworks", version });
+  const tools = out.get(2).result.tools;
+  const panel = tools.find((t) => t.name === "panel");
+  const rows = tools.find((t) => t.name === "panel_data");
+  assert.deepEqual(panel._meta, { ui: { resourceUri: "ui://gemworks/panel.html" }, "com.google.antigravity/ui": { entrypoints: [{ type: "aux_pane", title: "Gemworks" }] } }, "the side pane only: the sidebar's view has no conversation to find a project by");
+  assert.deepEqual(rows._meta, { ui: { visibility: ["app"] } }, "the model never sees the rows tool");
+  assert.deepEqual(out.get(3).result.resources.map((r) => [r.uri, r.mimeType]), [["ui://gemworks/panel.html", "text/html;profile=mcp-app"]]);
+  const page = out.get(4).result.contents[0];
+  assert.equal(page.mimeType, "text/html;profile=mcp-app");
+  assert.match(page.text, /^<!DOCTYPE html>/);
+  assert.equal(out.get(5).error.code, -32002);
+  const opened = out.get(6).result;
+  assert.match(opened.content[0].text, /^The Gemworks panel is open beside the conversation/);
+  assert.deepEqual([opened.structuredContent.project, opened.structuredContent.items], ["", []], "no hook has named a project yet: an empty panel");
+  assert.equal(out.get(7).result.resultType, undefined, "a request that names no version of its own is answered as before");
+  assert.deepEqual(out.get(7).result.tools.map((t) => t.name), tools.map((t) => t.name));
+  const codex = agyServe(home, [tagged(1, "server/discover"), { jsonrpc: "2.0", id: 2, method: "tools/list" }, { jsonrpc: "2.0", id: 3, method: "resources/list" }], "codex");
+  assert.deepEqual(codex.get(1).result.capabilities, { tools: {} });
+  assert.ok(!codex.get(2).result.tools.some((t) => t.name.startsWith("panel")));
+  assert.equal(codex.get(3).error.code, -32601);
+});
+
+test("the panel's page: one document that fetches nothing, puts no word of the record in as markup, parses, and reads only labels the rows carry", async () => {
+  const { PANEL_HTML, PANEL_DATA_TOOL } = await import("../../dist/hosts/antigravity/panel-page.js");
+  const { PANEL_WORDS } = await import("../../dist/shell/panel.js");
+  const { Script } = await import("node:vm");
+  assert.doesNotMatch(PANEL_HTML, /<script[^>]*\ssrc=|<link[^>]*\shref=|@import/i, "nothing loaded from elsewhere");
+  const script = /<script>([\s\S]*)<\/script>/.exec(PANEL_HTML)[1];
+  assert.doesNotMatch(script, /\bfetch\(|XMLHttpRequest|WebSocket|innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function/);
+  assert.doesNotThrow(() => new Script(script), "the page's script parses");
+  assert.match(script, new RegExp(`var DATA_TOOL = "${PANEL_DATA_TOOL}"`));
+  const read = [...script.matchAll(/\b(?:w|heading)\("([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(read.length >= 10, `found ${read.length} labels`);
+  assert.deepEqual(read.filter((k) => !PANEL_WORDS.includes(k)), [], "every label the page reads is one the rows carry");
+});

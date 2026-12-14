@@ -84,14 +84,18 @@ const sayOne = (answers: readonly string[], t: Say): string => answers.map((a) =
  * One thing that waits on the person, in plain words: what it is about (a work item, or a label), what they decide,
  * and the answers they can say. The GEML board and Pi's band and board draw the same list.
  */
-export interface Waiting { item?: Pick<WorkItem, "id" | "title">; label?: string; ask: string; say: readonly string[] }
+export interface Waiting {
+  item?: Pick<WorkItem, "id" | "title">; label?: string; ask: string; say: readonly string[];
+  /** What waits: a question the turn registered, a step the person judges (`step` its title), a proposal. */
+  kind: "ask" | "step" | "proposal"; step?: string;
+}
 
 /** What waits on the person: the questions the last turn ended with, the steps they judge, the open proposals. */
 export function waitingOf(flows: readonly CoachFlow[], items: readonly WorkItem[], asks: readonly BoardAsk[], proposals: readonly Proposal[], t: Say = SAY_ZH): Waiting[] {
   const out: Waiting[] = [];
   for (const q of asks) {
     const item = q.item !== undefined ? items.find((x) => x.id === q.item) : undefined;
-    out.push({ ...(item !== undefined ? { item } : { label: t("提问") }), ask: q.question, say: q.options });
+    out.push({ kind: "ask", ...(item !== undefined ? { item } : { label: t("提问") }), ask: q.question, say: q.options });
   }
   for (const item of items) {
     const flow = flows.find((f) => f.name === item.flow);
@@ -99,14 +103,14 @@ export function waitingOf(flows: readonly CoachFlow[], items: readonly WorkItem[
     const p = itemProgress(item, flow);
     const step = flow.states.find((s) => s.id === p.here);
     if (p.whose !== "you" || step === undefined) continue;
-    out.push({ item, ask: t("{0}：{1}", step.title, step.need), say: step.answers ?? [t("好了"), t("没好")] });
+    out.push({ kind: "step", item, step: step.title, ask: t("{0}：{1}", step.title, step.need), say: step.answers ?? [t("好了"), t("没好")] });
   }
   for (const p of proposals.filter((x) => x.status === "open")) {
     const what = p.kind === "new-flow"
       ? t("新流程「{0}」：{1}", p.title ?? p.flow, (p.steps ?? []).map((s) => s.title).join(" → "))
       : p.kind === "add-step" ? t("{0} 加一步「{1}」", p.flow, p.step?.title ?? "") : t("{0} 去掉「{1}」", p.flow, p.remove ?? "");
     const name = p.title ?? p.step?.title ?? p.remove ?? p.flow;
-    out.push({ label: t("提议 {0}", p.id), ask: `${what}${p.why !== "" ? t("（{0}）", p.why) : ""}`, say: [t("加上{0}", name), t("不用{0}", name)] });
+    out.push({ kind: "proposal", label: t("提议 {0}", p.id), ask: `${what}${p.why !== "" ? t("（{0}）", p.why) : ""}`, say: [t("加上{0}", name), t("不用{0}", name)] });
   }
   return out;
 }

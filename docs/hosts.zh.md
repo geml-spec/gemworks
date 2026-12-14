@@ -196,10 +196,15 @@ gemworks antigravity install
 Antigravity 的 App、CLI 和 IDE 共用这套 hooks。两种装法只选一种：都装的话，每个事件会跑两遍。
 
 装上之后，模型用 MCP 工具记工作项、做法、提议、产物和定下的事；会话开始时 hook 交代这些工具和
-流程的步骤，每条提示词旁边带上进行中的工作项、这一步的做法和别的会话新定下的事。工作台是上面那页
-GEML 看板（`.geml/board.geml`），每条提示词和每轮结束时重写。和 Codex 一样，没有状态带和看板按钮，
-要你定的事在对话里回答；「改成规定」和从纠正里学的纠正账本这里都没有，规定也拦不了调用：Antigravity 没有调用前的钩子。geml 插件目前没有 Antigravity
-版，看这页看板要用 VS Code 一类编辑器（Antigravity IDE 也行）的 GEML 扩展，或者 Chrome 的 GEML Viewer。
+流程的步骤，每条提示词旁边带上进行中的工作项、这一步的做法和别的会话新定下的事。
+
+在 Antigravity 的 App 里，工作台是对话旁边的 Gemworks 面板：从主窗口的「…」菜单选 Plugins → gemworks 打开，
+也可以让模型打开 Gemworks 面板。面板上有要你定的事，每个答案是一个按钮，点了就替你在对话里说出来；有进行中的
+工作项和它们走到了哪一步；有它们最新的产物，文件在对话旁边另开标签页打开；还有别的会话定下的事。面板每 3 秒
+重读一次记录。上面那页 GEML 看板（`.geml/board.geml`）照样在每条提示词和每轮结束时重写，CLI 里就看它。没有
+提示词上方的状态带；「改成规定」和从纠正里学的纠正账本这里都没有，规定也拦不了调用：Antigravity 没有调用前的
+钩子。geml 插件目前没有 Antigravity 版，看这页看板要用 VS Code 一类编辑器（Antigravity IDE 也行）的 GEML
+扩展，或者 Chrome 的 GEML Viewer。
 
 ### Cursor
 

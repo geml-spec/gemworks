@@ -278,10 +278,17 @@ event runs twice.
 
 Once installed, the model records work items, practices, proposals, artifacts and decisions through the MCP
 tools; the session's start tells it those tools and the flows' steps, and each prompt carries the work items on
-the way, the current step's practices and what other sessions decided since. The workbench is the GEML board
-page above (`.geml/board.geml`), written again at each prompt and each turn's end. As on Codex there is no band
-and no board button: answer what waits for you in the chat; "Make it a rule" and the corrections ledger are not here, and no rule holds a call here: Antigravity has no hook before a call. The geml plugin has no Antigravity version yet, so view the page with the GEML extension in a VS Code–style
-editor (Antigravity IDE included) or with Chrome's GEML Viewer.
+the way, the current step's practices and what other sessions decided since.
+
+In Antigravity's app the workbench is the Gemworks panel beside the conversation: open it from the main window's
+"…" menu under Plugins → gemworks, or ask the model to open the Gemworks panel. It shows what waits for you, each
+answer a button that says it in the conversation for you; the work items on the way and the step each has reached;
+their latest artifacts, a file opening in a tab beside the conversation; and what other sessions decided. It reads
+the record again every three seconds. The GEML board page above (`.geml/board.geml`) is still written at each prompt
+and each turn's end; in the CLI, that page is what you read. There is no band above the prompt; "Make it a rule" and
+the corrections ledger are not here, and no rule holds a call here: Antigravity has no hook before a call. The geml
+plugin has no Antigravity version yet, so view the board page with the GEML extension in a VS Code–style editor
+(Antigravity IDE included) or with Chrome's GEML Viewer.
 
 ### Cursor
 
