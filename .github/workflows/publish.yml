@@ -10,10 +10,14 @@ name: Publish
 #   and `gemwork`, so that what was installed by them keeps getting the new versions. Every name brings the commands
 #   `gemworks` and `gwx`. The gemworks marketplace (.claude-plugin/marketplace.json) installs the plugin from the
 #   `@geml/gemworks` package. npm packs a scoped name as `geml-<name>-<version>.tgz`.
-# - to the `plugin` branch: the files of that same `@geml/gemworks` package cut to the Claude Code plugin, with the
-#   sources its bundle was built from (scripts/plugin-branch.mjs), committed, for Anthropic's plugin directory. The
-#   directory reads a plugin from a GitHub branch and people get only that folder, so it cannot follow main, where
-#   dist/ is built and gitignored.
+# - to two branches, one per plugin listing, because their rules conflict. Each listing reads a plugin from a GitHub
+#   branch and people get only that folder, so neither can follow main, where dist/ is built and gitignored.
+#   - `plugin`: the files of that same `@geml/gemworks` package, uncut, for Antigravity. `agy plugin install
+#     https://github.com/geml-spec/gemworks/tree/plugin` reads .antigravity-plugin/, hooks.json and mcp_config.json at
+#     the branch root, and that address is the one the Antigravity marketplace application names.
+#   - `claude-plugin`: the package cut to the Claude Code plugin, with the sources its bundle was built from
+#     (scripts/plugin-branch.mjs), for Anthropic's plugin directory, which refuses from an organization that is not
+#     Verified the other hosts' files the `plugin` branch needs.
 #
 # One-time setup: an npm token that can publish both names (npmjs.com → Access Tokens → Generate New Token: read and
 # write on all packages, bypassing two-factor authentication) as the secret NPM_TOKEN. geml-spec keeps it as an
@@ -21,12 +25,12 @@ name: Publish
 #
 # Three jobs, so the token never shares a runner with an install script. `build` installs, tests and packs with nothing
 # to steal; `npm` installs nothing and runs no script, it hands npm the tarballs `build` packed (a tarball's lifecycle
-# scripts do not run on publish); `branch` commits the plugin tree `build` made and holds no npm token.
+# scripts do not run on publish); `branches` commits the two trees `build` made and holds no npm token.
 on:
   workflow_dispatch:
     inputs:
       npm:
-        description: "Publish to npm. Off: only update the plugin branch, e.g. to validate it in the directory portal first."
+        description: "Publish to npm. Off: only update the two plugin branches, e.g. to validate one in a directory portal first."
         type: boolean
         default: true
 
@@ -81,21 +85,25 @@ jobs:
           path: ${{ runner.temp }}/pack/*.tgz
           retention-days: 7
 
-      # What the plugin branch holds: the @geml/gemworks tarball cut to the Claude Code plugin, with the sources its
-      # bundle was built from (scripts/plugin-branch.mjs says why each part goes or comes).
-      - name: Plugin branch tree
+      # What the two plugin branches hold (the top of this file says why there are two): the @geml/gemworks tarball as
+      # packed for Antigravity's `plugin`, and cut to the Claude Code plugin with the sources its bundle was built from
+      # for Anthropic's `claude-plugin` (scripts/plugin-branch.mjs says why each part goes or comes).
+      - name: Plugin branch trees
         env:
           VERSION: ${{ steps.pack.outputs.version }}
         run: |
-          mkdir -p "$RUNNER_TEMP/plugin"
-          tar -xzf "$RUNNER_TEMP/pack/geml-gemworks-$VERSION.tgz" -C "$RUNNER_TEMP/plugin" --strip-components=1
-          node scripts/plugin-branch.mjs "$RUNNER_TEMP/plugin" .
-          tar -czf "$RUNNER_TEMP/plugin-tree.tgz" -C "$RUNNER_TEMP/plugin" .
+          tarball="$RUNNER_TEMP/pack/geml-gemworks-$VERSION.tgz"
+          mkdir -p "$RUNNER_TEMP/trees" "$RUNNER_TEMP/antigravity" "$RUNNER_TEMP/claude"
+          tar -xzf "$tarball" -C "$RUNNER_TEMP/antigravity" --strip-components=1
+          tar -czf "$RUNNER_TEMP/trees/plugin.tgz" -C "$RUNNER_TEMP/antigravity" .
+          tar -xzf "$tarball" -C "$RUNNER_TEMP/claude" --strip-components=1
+          node scripts/plugin-branch.mjs "$RUNNER_TEMP/claude" .
+          tar -czf "$RUNNER_TEMP/trees/claude-plugin.tgz" -C "$RUNNER_TEMP/claude" .
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: plugin-tree
-          path: ${{ runner.temp }}/plugin-tree.tgz
+          name: plugin-trees
+          path: ${{ runner.temp }}/trees/*.tgz
           retention-days: 7
 
   npm:
@@ -136,10 +144,10 @@ jobs:
             npm publish "$tarball" --provenance --access public
           done
 
-  branch:
-    name: Update the plugin branch
+  branches:
+    name: Update the plugin branches
     needs: [build, npm]
-    # After npm, so the directory never lists a version npm refused; on its own when the run skips npm.
+    # After npm, so no listing ever offers a version npm refused; on its own when the run skips npm.
     if: ${{ !cancelled() && needs.build.result == 'success' && (needs.npm.result == 'success' || needs.npm.result == 'skipped') }}
     runs-on: ubuntu-latest
     permissions:
@@ -151,28 +159,35 @@ jobs:
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: plugin-tree
-          path: ${{ runner.temp }}/plugin
+          name: plugin-trees
+          path: ${{ runner.temp }}/trees
 
-      # The branch holds exactly the plugin tree: every tracked file goes, the tarball's files come in. Its history is
-      # one commit per published version.
-      - name: Commit the package to the plugin branch
+      # Each branch holds exactly its tree: every tracked file goes, the tree's files come in. Its history is one commit
+      # per published version, and a branch that already holds its tree is left as it is.
+      - name: Commit each tree to its branch
         env:
           VERSION: ${{ needs.build.outputs.version }}
         run: |
-          if git ls-remote --exit-code --heads origin plugin >/dev/null; then
-            git switch -c plugin --track origin/plugin
-          else
-            git switch --orphan plugin
-          fi
-          git rm -rq --ignore-unmatch .
-          git clean -fdxq
-          tar -xzf "$RUNNER_TEMP/plugin/plugin-tree.tgz"
-          git add -A
-          if git diff --cached --quiet; then
-            echo "the plugin branch already holds gemworks $VERSION"
-            exit 0
-          fi
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-            commit -q -m "gemworks $VERSION" -m "The Claude Code plugin of the @geml/gemworks@$VERSION npm package, with its sources, from $GITHUB_SHA."
-          git push origin plugin
+          commit_tree() {
+            branch=$1 tree=$2 body=$3
+            if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+              git switch -q -C "$branch" --track "origin/$branch"
+            else
+              git switch -q --orphan "$branch"
+            fi
+            git rm -rq --ignore-unmatch .
+            git clean -fdxq
+            tar -xzf "$tree"
+            git add -A
+            if git diff --cached --quiet; then
+              echo "the $branch branch already holds gemworks $VERSION"
+              return 0
+            fi
+            git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -q -m "gemworks $VERSION" -m "$body"
+            git push origin "$branch"
+          }
+          commit_tree plugin "$RUNNER_TEMP/trees/plugin.tgz" \
+            "The @geml/gemworks@$VERSION npm package as packed, for Antigravity, from $GITHUB_SHA."
+          commit_tree claude-plugin "$RUNNER_TEMP/trees/claude-plugin.tgz" \
+            "The Claude Code plugin of the @geml/gemworks@$VERSION npm package, with its sources, from $GITHUB_SHA."

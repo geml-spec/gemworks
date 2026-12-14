@@ -1,5 +1,7 @@
-// Turn an unpacked @geml/gemworks package into what the `plugin` branch holds: the Claude Code plugin alone, for
-// Anthropic's plugin directory, which reads the plugin from that branch and scans every file in it.
+// Turn an unpacked @geml/gemworks package into what the `claude-plugin` branch holds: the Claude Code plugin alone,
+// for Anthropic's plugin directory, which reads the plugin from that branch and scans every file in it. The `plugin`
+// branch keeps the package uncut for Antigravity, which needs at its root the very files this cut removes; one branch
+// cannot serve both listings.
 //
 // The npm package carries every host's entry; the directory refuses, from an organization that is not Verified, what
 // Claude Code does not read: Antigravity's root hooks.json and mcp_config.json, the other hosts' manifests and skills

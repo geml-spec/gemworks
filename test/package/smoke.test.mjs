@@ -104,7 +104,7 @@ test("one build, four names on npm: @geml/gemworks, and @geml/gemwork for the na
   const workflow = readFileSync(new URL("../.github/workflows/publish.yml", here), "utf8");
   assert.match(workflow, /for name in @geml\/gemworks @geml\/gemwork gemworks gemwork; do/, "the Publish workflow publishes the same names");
   assert.match(workflow, /for name in @geml\/gemwork gemworks gemwork; do\s+npm pkg set name="\$name"/, "and packs each of them");
-  assert.match(workflow, /pack\/geml-gemworks-\$VERSION\.tgz/, "the plugin branch unpacks the tarball npm names after the scope");
+  assert.match(workflow, /pack\/geml-gemworks-\$VERSION\.tgz/, "the plugin branches unpack the tarball npm names after the scope");
   assert.match(script, /finally \{\s*writeFileSync\(file, original\);/, "the name is always put back");
   assert.equal(pkg.name, "@geml/gemworks");
   assert.equal(pkg.publishConfig?.access, "public", "a scoped name is private on its first publish unless told otherwise");
