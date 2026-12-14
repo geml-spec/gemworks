@@ -37,7 +37,7 @@ export type SessionEvent =
    * checklists answered so far (Answered); an event that names none leaves the earlier ones standing. `accepted`: its
    * acceptance lines with the evidence of each (Accepted), kept the same way.
    */
-  | { t: "item"; turn: number; at: string; id: string; flow: string; title: string; state: string; needs: string; goal: string; status: ItemStatus; met?: MetStep[]; next?: string; parent?: string; finding?: string; unreviewed?: boolean; answered?: Answered[]; accepted?: Accepted[] }
+  | { t: "item"; turn: number; at: string; id: string; flow: string; title: string; state: string; needs: string; goal: string; status: ItemStatus; met?: MetStep[]; next?: string; parent?: string; finding?: string; unreviewed?: boolean; answered?: Answered[]; accepted?: Accepted[]; owes?: string[] }
   /**
    * A question the turn ends with, as the model registered it (the ask tool) on a host with no status band: what the
    * GEML board lists under 等你 until the session's next prompt, which answers it or leaves it for the model to ask again.
@@ -220,7 +220,8 @@ function isEvent(v: unknown): v is SessionEvent {
       && (e["parent"] === undefined || typeof e["parent"] === "string") && (e["finding"] === undefined || typeof e["finding"] === "string")
       && (e["unreviewed"] === undefined || typeof e["unreviewed"] === "boolean")
       && (e["answered"] === undefined || (Array.isArray(e["answered"]) && e["answered"].every(isAnswered)))
-      && (e["accepted"] === undefined || (Array.isArray(e["accepted"]) && e["accepted"].every(isAccepted)));
+      && (e["accepted"] === undefined || (Array.isArray(e["accepted"]) && e["accepted"].every(isAccepted)))
+      && (e["owes"] === undefined || (Array.isArray(e["owes"]) && e["owes"].every((x) => typeof x === "string")));
     case "findings": return typeof e["turn"] === "number" && typeof e["item"] === "string" && Array.isArray(e["findings"]) && e["findings"].every(isFinding)
       && (e["size"] === undefined || e["size"] === "small" || e["size"] === "medium" || e["size"] === "large");
     case "triage": return typeof e["turn"] === "number" && typeof e["item"] === "string" && typeof e["critique"] === "string" && Array.isArray(e["picks"]) && e["picks"].every(isPick);
@@ -370,7 +371,9 @@ export function summarize(events: readonly SessionEvent[]): SessionSummary | und
       case "item": {
         const before = (s.items ?? []).find((x) => x.id === e.id);
         const answered = mergeAnswered(before?.answered, e.answered), accepted = mergeAccepted(before?.accepted, e.accepted);
-        s.items = [...(s.items ?? []).filter((x) => x.id !== e.id), { ...e, ...(answered.length > 0 ? { answered } : {}), ...(accepted.length > 0 ? { accepted } : {}) }];
+        // The steps the person sent it back to (owes): an event that names none leaves them standing.
+        const owes = e.owes ?? before?.owes;
+        s.items = [...(s.items ?? []).filter((x) => x.id !== e.id), { ...e, ...(answered.length > 0 ? { answered } : {}), ...(accepted.length > 0 ? { accepted } : {}), ...(owes !== undefined ? { owes } : {}) }];
         // The turn that moved it: the steps met in that turn, its latest event of the turn standing for it.
         const tn = turn(e.turn, e.at);
         const move: TurnMove = { id: e.id, title: e.title, flow: e.flow, state: e.state, met: (e.met ?? []).filter((m) => m.turn === e.turn), status: e.status, at: e.at };

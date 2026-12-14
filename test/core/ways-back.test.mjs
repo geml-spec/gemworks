@@ -63,3 +63,32 @@ test("the board and the band put one button on each way back, in the person's la
   assert.equal(english.length, 3);
   assert.ok(english.every((label) => !/[\u4e00-\u9fff]/.test(label)), english.join(" / "));
 });
+
+test("an item sent back to a step the flow gained after it was past that step owes the step from then on: it stands there, in every session's reading and after the model's next report", async () => {
+  const { workEvents } = await import("../../dist/core/work.js");
+  // Discussed before 定稿 came into the flow (2026-12-11): the item was past its place, so it did not owe it.
+  const OLD = "2026-12-01T08:00:00.000Z";
+  const old = (...steps) => steps.map((step) => ({ step, at: OLD, turn: 1 }));
+  const d = { ...item("design", [], "approve"), met: old("discuss", "mockup") };
+  assert.equal(itemProgress(d, DESIGN).here, "approve", "exempt: never asked to settle");
+  const back = pressEvent(d, DESIGN, "approve", false, AT, 2, "方向不对", "settle");
+  assert.deepEqual([back.state, back.met.map((m) => m.step), back.owes], ["settle", ["discuss"], ["settle"]]);
+  // The other way back goes past no step the item was exempt from: nothing owed anew.
+  const redo = pressEvent(d, DESIGN, "approve", false, AT, 2, "你要改", "mockup");
+  assert.deepEqual([redo.state, redo.owes], ["mockup", undefined]);
+  // Read back from the record, and after a report by the model that names no such thing.
+  const log = [{ t: "session", id: "s1", host: "claude-code", at: OLD }, { t: "item", turn: 1, at: OLD, id: "a1", flow: "design", title: "导出", state: "approve", needs: "", goal: "", status: "open", met: d.met }, back];
+  const read = (events) => workItemsOf([summarize(events)], [DESIGN])[0];
+  assert.equal(itemProgress(read(log), DESIGN).here, "settle");
+  const { events, errors } = workEvents({ items: [{ id: "a1", title: "导出", flow: "design", next: "再问一遍" }] }, [DESIGN], [read(log)], "2026-12-21T08:00:00.000Z", 3, () => "n1");
+  assert.deepEqual(errors, []);
+  assert.equal(events[0].state, "settle", "the report keeps it at 定稿");
+  assert.equal(itemProgress(read([...log, ...events]), DESIGN).here, "settle");
+  // Met, it is behind the item like any other step.
+  const settled = { ...read(log), met: [...read(log).met, { step: "settle", at: AT, turn: 4 }] };
+  assert.equal(itemProgress(settled, DESIGN).here, "mockup");
+  // The feature flow's 你确认 the same way.
+  const f = { ...item("feature", [], "confirm"), met: old("mockup", "build", "verify") };
+  assert.equal(itemProgress(f, FEATURE).here, "confirm");
+  assert.equal(pressEvent(f, FEATURE, "confirm", false, AT, 2, "方向不对", "settle").state, "settle");
+});

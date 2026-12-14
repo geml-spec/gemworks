@@ -35,7 +35,7 @@ export interface CoachFlow { name: string; title: string; states: CoachState[]; 
 export type ItemEvent = Extract<SessionEvent, { t: "item" }>;
 
 /** A work item as it stands: the newest event of its id, from whichever session reported it; `met` the steps met, `next` what the model will do next. */
-export interface WorkItem { id: string; flow: string; title: string; state: string; needs: string; goal: string; status: ItemStatus; at: string; session: string; met: MetStep[]; next: string; parent?: string; finding?: string; unreviewed?: true; answered?: Answered[]; accepted?: Accepted[] }
+export interface WorkItem { id: string; flow: string; title: string; state: string; needs: string; goal: string; status: ItemStatus; at: string; session: string; met: MetStep[]; next: string; parent?: string; finding?: string; unreviewed?: true; answered?: Answered[]; accepted?: Accepted[]; /** The steps the person sent it back to that it would not have owed (stepOwed): owed from then on. */ owes?: string[] }
 
 /**
  * Whether the item owes a background step (the critique). A step the flow gained on a day (`since`, YYYY-MM-DD) is owed
@@ -54,11 +54,12 @@ export function backgroundOwed(item: Pick<WorkItem, "met">, flow: Pick<CoachFlow
  * place before that day: a background step as backgroundOwed has it; any other step when the item met the step before
  * it, or a step after it, before that day. Not owed, it is never skipped, counts no gap and no skip toward taking the
  * step out. An item with neither met owes it (it is not yet there), and a step with no `since` is owed by every item.
+ * So is a step the person sent the item back to or past (`owes`): going back is asking for it.
  */
-export function stepOwed(item: Pick<WorkItem, "met">, flow: Pick<CoachFlow, "states">, step: CoachState): boolean {
+export function stepOwed(item: Pick<WorkItem, "met" | "owes">, flow: Pick<CoachFlow, "states">, step: CoachState): boolean {
   if (step.background === true) return backgroundOwed(item, flow, step);
   const since = step.since;
-  if (since === undefined) return true;
+  if (since === undefined || (item.owes ?? []).includes(step.id)) return true;
   const work = flow.states.filter((s) => !s.final && s.background !== true);
   const at = work.findIndex((s) => s.id === step.id);
   const past = work.filter((_, i) => i === at - 1 || i > at);
@@ -144,7 +145,7 @@ export function metOf(e: Pick<ItemEvent, "state" | "met" | "at" | "turn">, flow:
 }
 
 /** Where an item stands on its flow (progress.ts); `running` the fact steps a check is under way for. */
-export function itemProgress(item: Pick<WorkItem, "met">, flow: CoachFlow, running?: ReadonlySet<string>): Progress {
+export function itemProgress(item: Pick<WorkItem, "met" | "owes">, flow: CoachFlow, running?: ReadonlySet<string>): Progress {
   const met = new Set(item.met.map((m) => m.step));
   // A step the flow gained after the item was past its place is not the item's to skip.
   const exempt = new Set(flow.states.filter((s) => s.since !== undefined && s.background !== true && !s.final && !met.has(s.id) && !stepOwed(item, flow, s)).map((s) => s.id));
@@ -210,13 +211,15 @@ export function workItemsOf(sessions: readonly SessionSummary[], flows: readonly
         if (e.answered !== undefined) by.set(e.id, { ...(by.get(e.id) as WorkItem), answered: mergeAnswered(e.answered, (by.get(e.id) as WorkItem).answered) });
         // And its acceptance lines, the same way.
         if (e.accepted !== undefined) by.set(e.id, { ...(by.get(e.id) as WorkItem), accepted: mergeAccepted(e.accepted, (by.get(e.id) as WorkItem).accepted) });
+        // And the steps it was sent back to, where the newest event names none.
+        if (was.owes === undefined && e.owes !== undefined) by.set(e.id, { ...(by.get(e.id) as WorkItem), owes: e.owes });
         continue;
       }
       const met = metOf(e, flows.find((f) => f.name === e.flow));
       // Made from a finding: an older event of the id says so when the newest does not (the work tool's report).
       const parent = e.parent ?? was?.parent, finding = e.finding ?? was?.finding, unreviewed = e.unreviewed === true || was?.unreviewed === true;
-      const answered = mergeAnswered(was?.answered, e.answered), accepted = mergeAccepted(was?.accepted, e.accepted);
-      by.set(e.id, { id: e.id, flow: e.flow, title: e.title, state: e.state, needs: e.needs, goal: e.goal, status: e.status, at: e.at, session: s.id, met, next: e.next ?? "", ...(parent !== undefined ? { parent } : {}), ...(finding !== undefined ? { finding } : {}), ...(unreviewed ? { unreviewed: true as const } : {}), ...(answered.length > 0 ? { answered } : {}), ...(accepted.length > 0 ? { accepted } : {}) });
+      const answered = mergeAnswered(was?.answered, e.answered), accepted = mergeAccepted(was?.accepted, e.accepted), owes = e.owes ?? was?.owes;
+      by.set(e.id, { id: e.id, flow: e.flow, title: e.title, state: e.state, needs: e.needs, goal: e.goal, status: e.status, at: e.at, session: s.id, met, next: e.next ?? "", ...(parent !== undefined ? { parent } : {}), ...(finding !== undefined ? { finding } : {}), ...(unreviewed ? { unreviewed: true as const } : {}), ...(answered.length > 0 ? { answered } : {}), ...(accepted.length > 0 ? { accepted } : {}), ...(owes !== undefined ? { owes } : {}) });
     }
   }
   return [...by.values()].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
@@ -412,13 +415,14 @@ export function workEvents(args: Record<string, unknown>, flows: readonly CoachF
     }
     if (wrong !== "") { errors.push(wrong); return; }
     const accepted = mergeAccepted(was?.accepted, lines);
-    const p = itemProgress({ met }, flow);
+    const owes = was?.flow === flow.name ? was.owes : undefined;
+    const p = itemProgress({ met, ...(owes !== undefined ? { owes } : {}) }, flow);
     const status = p.whose === "done" ? "done" : x["status"] === "done" || x["status"] === "dropped" ? x["status"] : was?.status === "held" ? "held" : "open";
     const next = typeof x["next"] === "string" ? x["next"].trim() : was?.next ?? "";
     events.push({
       t: "item", turn, at, id: was?.id ?? newId(n), flow: flow.name, title, state: p.here ?? finalOf(flow),
       needs: typeof x["needs"] === "string" ? x["needs"].trim() : was?.needs ?? "", goal: typeof x["goal"] === "string" ? x["goal"].trim() : was?.goal ?? "", status,
-      met, ...(next !== "" ? { next } : {}), ...(was?.unreviewed === true && was.flow === flow.name ? { unreviewed: true } : {}), ...(answered.length > 0 ? { answered } : {}), ...(accepted.length > 0 ? { accepted } : {}),
+      met, ...(next !== "" ? { next } : {}), ...(was?.unreviewed === true && was.flow === flow.name ? { unreviewed: true } : {}), ...(answered.length > 0 ? { answered } : {}), ...(accepted.length > 0 ? { accepted } : {}), ...(owes !== undefined ? { owes } : {}),
     });
   });
   return { events, errors };
@@ -459,16 +463,20 @@ export function pressEvent(item: WorkItem, flow: CoachFlow, step: string, yes: b
   const back = (to !== undefined ? flow.edges.find((e) => e.from === step && e.back && e.to === to) : undefined) ?? flow.edges.find((e) => e.from === step && e.back);
   const from = order.indexOf(back?.to ?? step);
   const met = yes ? [...item.met.filter((m) => m.step !== step), { step, at, turn, pressed: true, ...(label !== undefined && label !== "" ? { said: label } : {}) }] : item.met.filter((m) => order.indexOf(m.step) < from);
-  const p = itemProgress({ met }, flow);
+  // Sent back: a step from there on that the flow gained after the item was past it is owed now, or the item would
+  // stand past the very step it was sent back to.
+  const sent = yes || back === undefined ? [] : flow.states.filter((s, i) => i >= from && s.since !== undefined && s.background !== true && !s.final && !stepOwed({ met, ...(item.owes !== undefined ? { owes: item.owes } : {}) }, flow, s)).map((s) => s.id);
+  const owes = sent.length > 0 ? [...(item.owes ?? []), ...sent] : item.owes;
+  const p = itemProgress({ met, ...(owes !== undefined ? { owes } : {}) }, flow);
   return {
     t: "item", turn, at, id: item.id, flow: item.flow, title: item.title, state: p.here ?? finalOf(flow), needs: item.needs, goal: item.goal,
-    status: p.whose === "done" ? "done" : item.status === "held" ? "held" : "open", met, ...(item.next !== "" ? { next: item.next } : {}),
+    status: p.whose === "done" ? "done" : item.status === "held" ? "held" : "open", met, ...(item.next !== "" ? { next: item.next } : {}), ...(owes !== undefined ? { owes } : {}),
   };
 }
 
 /** The person putting an item aside, or taking it up again: the item as it stands, with that status. */
 export function holdEvent(item: WorkItem, held: boolean, at: string, turn: number): ItemEvent {
-  return { t: "item", turn, at, id: item.id, flow: item.flow, title: item.title, state: item.state, needs: item.needs, goal: item.goal, status: held ? "held" : "open", met: item.met, ...(item.next !== "" ? { next: item.next } : {}) };
+  return { t: "item", turn, at, id: item.id, flow: item.flow, title: item.title, state: item.state, needs: item.needs, goal: item.goal, status: held ? "held" : "open", met: item.met, ...(item.next !== "" ? { next: item.next } : {}), ...(item.owes !== undefined ? { owes: item.owes } : {}) };
 }
 
 /**
