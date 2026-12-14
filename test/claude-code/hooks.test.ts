@@ -730,6 +730,28 @@ test('an engine that lacks a call the module needs: the band names it with the v
   expect(w.sent.length, 'nothing more is asked of the bridge').toBe(sent)
 })
 
+test('on the desktop, no icon of the board keeps its picture in the flow beside its press', async ($, on) => {
+  // A picture in the flow of a box that also holds a press made the desktop app (19.9903) walk the pane back up a row at
+  // each drawing once the pane held the keys, until the press was in view again: every tab, the moment it was scrolled
+  // (2026-12-14, found with a test pane that drew the board's own tree). The picture floats under the press instead.
+  world(on)
+  await start($, on)
+  await $.command.run({ command: 'gemworks', args: 'board', origin: COMPOSER, presentation: PRESENTATION })
+  const pane = await $.ui.mount({ plugin: 'gemworks', surface: 'desktop', component: 'Pane', requestId: 'gemworks-board', props: PANE })
+  const isPress = (c: Drawn | string): boolean => typeof c !== 'string' && c.props?.position === 'absolute' && buttonsOf(c) > 0
+  // Each box that lays a press over itself, by its key, where a picture is one of its own children in the flow.
+  const inFlow = (el: Drawn | string): string[] => typeof el === 'string' ? []
+    : [...((el.children ?? []).some(isPress) && (el.children ?? []).some((c) => typeof c !== 'string' && c.type === 'Svg') ? [String(keyOf(el))] : []),
+      ...(el.children ?? []).flatMap(inFlow)]
+  const tree = (await pane.drawn()) as unknown as Drawn
+  expect(findKey(tree, 'tab-items-icon'), 'the tab is an icon with its press laid over it').toBeDefined()
+  expect(hasSvg(findKey(tree, 'tab-items-icon') as Drawn, 'items'), 'its picture is still drawn').toBe(true)
+  expect(inFlow(tree), 'no picture in the flow of a box its press lies over').toEqual([])
+  await pane.press({ key: 'tab-sessions' })
+  expect(inFlow((await pane.drawn()) as unknown as Drawn), 'on another tab as well').toEqual([])
+  await pane.unmount()
+})
+
 test('the board draws its header and its four tabs on every surface, opening on the work items', async ($, on) => {
   world(on)
   await start($, on)
@@ -3070,8 +3092,10 @@ test('the sessions tab stays within the desktop\'s press budget: twelve folded t
   expect(rows.every((r) => r !== undefined)).toBe(true)
   // Ten nodes, and a Text for each of the three buttons' labels, drawn one size down (budget.ts stepDown).
   expect(rows.map((r) => [nodesOf(r), buttonsOf(r)]).every(([n, b]) => n <= 13 && b <= 3), 'each folded row within thirteen nodes and three buttons').toBe(true)
-  // The rows and the day heading, and nothing drawn between the rows: the whole tab stays a few hundred nodes.
-  expect(nodesOf(tree), 'the tab').toBeLessThanOrEqual(12 * 10 + 120)
+  // The rows and the day heading, and nothing drawn between the rows: the whole tab stays a few hundred nodes. The
+  // header's and the tab bar's nine icons take two nodes each beyond their picture (a blank box in its place, a box
+  // that floats it): a picture in the flow walked the desktop's pane back up.
+  expect(nodesOf(tree), 'the tab').toBeLessThanOrEqual(12 * 10 + 120 + 9 * 2)
   expect(buttonsOf(tree), 'its buttons').toBeLessThanOrEqual(12 * 3 + 16)
   await pane.unmount()
 })

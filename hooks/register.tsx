@@ -82,7 +82,6 @@ import { MADE_VIEW, type MadeView } from '../dist/shell/made.js'
 import type { MadeAll } from '../dist/shell/protocol.js'
 import type { MemoryList } from '../dist/store/memory.js'
 import { fitToBudget, stepDown } from '../dist/hosts/claude-code/budget.js'
-import { isEcho } from '../dist/hosts/claude-code/echo.js'
 import { hhmm } from '../dist/shell/time.js'
 import { dayKey, mergeBooks, noteUse, pruneBook, usageKeys, usesSince } from '../dist/shell/usage.js'
 import type { UsageBook } from '../dist/shell/usage.js'
@@ -2175,9 +2174,6 @@ async function findNode($: EngineInterface): Promise<{ node: string } | { proble
  * news: the band says so only once none has come back for QUIET_MS; a board
  * or an export the person asked for says so at once.
  */
-/** The surface the board was last drawn on, and when the last move of its window was passed on (echo.ts); both start over with the session. */
-let boardSurface = ''
-let scrollPassed: number | undefined
 let missedSince: number | undefined
 /** Whether a turn of the main loop is under way: background reading waits for it to end. */
 let turnBusy = false
@@ -4204,6 +4200,11 @@ function drawGlyph(els: Els, g: Glyph, tone: Tone | 'active' = 'dim', size = 15)
   return Svg !== undefined ? <Svg source={glyphSvg(g, tone)} alt={g} width={size} height={size} /> : null
 }
 
+/** The columns a picture of `size` pixels takes, as the blank box that keeps its place in the flow: a column is about 9 px. */
+function glyphCells(size: number): number {
+  return Math.max(1, Math.ceil(size / 9))
+}
+
 /**
  * An icon that is a press by itself (the dialogs): a Button holds only words, so a blank one is laid over the icon,
  * named by the label; the label shows under the pointer. Where the surface draws no pictures, the label as a button.
@@ -4214,9 +4215,16 @@ function iconButton($: EngineInterface, els: Els, b: Pressable, g: Glyph, o: { t
   const edge = o.from === 'left' ? { left: 0 } : { right: 0 }
   // The rows the icon stands in (a row of two lines stretches it): each takes the press.
   const lines = Math.max(1, o.lines ?? 1)
+  const size = o.size ?? 18
   return (
     <Box key={`${b.key}-icon`} flexShrink={0} alignItems="center" paddingLeft={o.pad?.left ?? 1} paddingRight={o.pad?.right ?? 1}>
-      {drawGlyph(els, g, o.tone ?? 'dim', o.size ?? 18)}
+      {/* The picture out of the flow, under the press, and a blank box of about its size in its place: a picture in the
+          flow of a box that holds a press walks the desktop's pane (19.9903) back up a row at each drawing once the pane
+          holds the keys, until the press is in view again (found with a test pane, 2026-12-14). */}
+      <Box width={glyphCells(size)} height={1} />
+      <Box position="absolute" top={0} left={0} right={0} bottom={0} justifyContent="center" alignItems="center">
+        {drawGlyph(els, g, o.tone ?? 'dim', size)}
+      </Box>
       {/* Its name under the pointer, below the box, so it never lies over the press; `tip: false` shows none (the 整理 box). */}
       {o.tip !== false && (
         <Box position="absolute" top={lines} {...edge} width={cellWidth(b.label) + 2} paddingX={1} display="none" hover={{ display: 'flex' }} backgroundColor="inverseText">
@@ -4521,8 +4529,6 @@ function drawHeader($: EngineInterface, els: Els, head: Header | undefined, t: T
 export const register: Register = (on) => {
   on('session.start', async ($, e, next) => {
     resetHeld()
-    boardSurface = ''
-    scrollPassed = undefined
     // The root is the checkout's top, where .geml/ is: a session started (or reloaded) in a subdirectory moves up to it.
     const top = await checkoutOf($, e.cwd).catch(() => undefined)
     await update($, rootAtom, () => top ?? e.cwd)
@@ -5215,7 +5221,6 @@ export const register: Register = (on) => {
   // The board (spec §8.2): the header, five tabs as a row of buttons over the tab atom, and rows from board.ts.
   // The matcher spells BOARD_ID's value: the engine reads matchers statically (an imported constant shows as requestId=?).
   on('ui.render', { component: 'Pane', requestId: 'gemworks-board' }, async ($, e) => {
-    boardSurface = e.surface
     traceLine($, `draw board on ${e.surface}, tab ${String(await read($, tabAtom))}, window at ${e.props.scroll.offset} of ${e.props.scroll.bodyRows} rows`)
     const els = elementsOf($, e)
     const { Box, Text, Button } = els
@@ -5276,14 +5281,9 @@ export const register: Register = (on) => {
   })
 
   // The dialogs (settings, upgrade, about, share): one pane, its content by the dialog atom.
-  // The board's window: every move passed on, but the desktop's echo of the one before (echo.ts), which would walk the
-  // window back to the top a row at each drawing. The diagnosis says who moved it, by how much, over how many rows.
+  // The board's window: every move passed on. The diagnosis says who moved it, by how much, over how many rows.
   on('ui.scroll', { component: 'Pane', requestId: 'gemworks-board' }, ($, e, next) => {
-    const at = Date.now()
-    const echo = isEcho({ surface: boardSurface, kind: e.origin.kind, by: e.by, at, passed: scrollPassed })
-    traceLine($, `scroll board by ${e.by} to ${e.offset}, ${e.origin.kind}, tree ${e.contentRows} rows, window ${e.bodyRows}${echo ? ', taken for the echo: not passed on' : ''}`)
-    if (echo) { scrollPassed = undefined; return {} }
-    scrollPassed = at
+    traceLine($, `scroll board by ${e.by} to ${e.offset}, ${e.origin.kind}, tree ${e.contentRows} rows, window ${e.bodyRows}`)
     return next(e)
   })
 
