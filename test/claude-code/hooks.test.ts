@@ -1571,9 +1571,32 @@ test('the about dialog names the Claude Code the session runs in, as session.ver
   expect(await band.find({ type: 'Text', text: /改了插件接口/ })).toBeUndefined()
 })
 
+test('a setting changed in another session reaches this one: at the next prompt, and within five seconds while it draws', async ($, on) => {
+  const w = world(on)
+  on('prompt.submit', ($, e) => ({ text: e.text }))
+  const clock = await start($, on)
+  await $.command.run({ command: 'gemworks', args: 'board', origin: COMPOSER, presentation: PRESENTATION })
+  const board = await $.ui.mount({ plugin: 'gemworks', surface: 'terminal', component: 'Pane', requestId: 'gemworks-board', props: PANE })
+  await board.press({ key: 'dialog-settings' })
+  await board.unmount()
+  const dialog = await $.ui.mount({ plugin: 'gemworks', surface: 'terminal', component: 'Pane', requestId: 'gemworks-dialog', props: { ...PANE, title: '设置' } })
+  expect(await dialog.find({ type: 'Button', key: 'set-trace.enabled' })).toMatchObject({ text: '[ ] 记录看板的点击和画面' })
+  // Another session turns the diagnosis on: it writes the store every session shares.
+  w.store.set('settings', { ...(w.store.get('settings') as object ?? {}), trace: { enabled: true } })
+  await clock.advance(6_000)
+  await dialog.redraw()
+  expect(await dialog.find({ type: 'Button', key: 'set-trace.enabled' }), 'read again from the store after five seconds').toMatchObject({ text: '[x] 记录看板的点击和画面' })
+  // And off again, then a prompt: read at once, with no wait.
+  w.store.set('settings', { ...(w.store.get('settings') as object), trace: { enabled: false } })
+  await send($, 'go on')
+  await dialog.redraw()
+  expect(await dialog.find({ type: 'Button', key: 'set-trace.enabled' }), 'a prompt reads the store again').toMatchObject({ text: '[ ] 记录看板的点击和画面' })
+  await dialog.unmount()
+})
+
 test('the settings dialog: a toggle is kept in the store and read back at the next start; the language changes the words', async ($, on) => {
   const w = world(on)
-  await start($, on)
+  const clock = await start($, on)
   await $.command.run({ command: 'gemworks', args: 'board', origin: COMPOSER, presentation: PRESENTATION })
   const board = await $.ui.mount({ plugin: 'gemworks', surface: 'desktop', component: 'Pane', requestId: 'gemworks-board', props: PANE })
   await board.press({ key: 'dialog-settings' })
@@ -1595,9 +1618,12 @@ test('the settings dialog: a toggle is kept in the store and read back at the ne
   const drawn = (await dialog.drawn()) as unknown as Drawn
   const keys = (el: Drawn | string): string[] => typeof el === 'string' ? [] : [String(keyOf(el) ?? ''), ...(el.children ?? []).flatMap(keys)]
   expect(keys(drawn).filter((k) => /^set-/.test(k)).pop(), 'the last switch of the dialog').toBe('set-trace.enabled')
+  // A press hands its action on without waiting: the change is in once it has run.
   await dialog.press({ key: 'set-trace.enabled' })
+  await clock.settle()
   expect(w.store.get('settings'), 'the switch is the setting /gemworks trace switches').toMatchObject({ trace: { enabled: true } })
   await dialog.press({ key: 'set-trace.enabled' })
+  await clock.settle()
   expect(w.store.get('settings')).toMatchObject({ trace: { enabled: false } })
   expect(await dialog.find({ type: 'Text', text: /流程在「流程」页换和调整/ }), 'a sentence that is no setting is gone').toBeUndefined()
   expect((await $.command.run({ command: 'gemworks', args: 'trace on', origin: COMPOSER, presentation: PRESENTATION })).text).toBe('诊断已打开：点击和画面记到 .geml/trace.log')
@@ -1606,6 +1632,7 @@ test('the settings dialog: a toggle is kept in the store and read back at the ne
   expect(w.store.get('settings')).toMatchObject({ trace: { enabled: false } })
   expect(await dialog.find({ type: 'Select', key: 'lang' }), 'the language is a pick from a list, as the design draws it').toBeDefined()
   await dialog.select({ key: 'lang', value: 'en' })
+  await clock.settle()
   expect(await dialog.find({ type: 'Text', text: 'Desktop notifications' })).toBeDefined()
   expect(await dialog.find({ type: 'Button', key: 'set-notify.stage' })).toMatchObject({ text: '[x] When the stage changes' })
   await dialog.unmount()
