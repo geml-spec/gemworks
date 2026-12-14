@@ -1,0 +1,29 @@
+{
+  "name": "@geml/gemworks",
+  "version": "0.4.49",
+  "description": "A workbench right beside your agent chat: it keeps your artifacts in order, sums up what you've learned, remembers what you've decided, and lets your workflow grow on its own. A Claude Code plugin, adapters for Codex, Antigravity, DeepSeek Harness and Pi, an MCP server for other hosts, and a CLI.",
+  "keywords": [
+    "dsh-plugin",
+    "dsh",
+    "deepseek-harness",
+    "pi-package",
+    "pi",
+    "geml",
+    "agent",
+    "statechart",
+    "state-machine",
+    "journal",
+    "mcp"
+  ],
+  "homepage": "https://github.com/geml-spec/gemworks",
+  "bugs": "https://github.com/geml-spec/gemworks/issues",
+  "license": "AGPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/geml-spec/gemworks.git"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  }
+}
