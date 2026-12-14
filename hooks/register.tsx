@@ -5209,7 +5209,7 @@ export const register: Register = (on) => {
   // The board (spec §8.2): the header, five tabs as a row of buttons over the tab atom, and rows from board.ts.
   // The matcher spells BOARD_ID's value: the engine reads matchers statically (an imported constant shows as requestId=?).
   on('ui.render', { component: 'Pane', requestId: 'gemworks-board' }, async ($, e) => {
-    traceLine($, `draw board on ${e.surface}, tab ${String(await read($, tabAtom))}`)
+    traceLine($, `draw board on ${e.surface}, tab ${String(await read($, tabAtom))}, window at ${e.props.scroll.offset} of ${e.props.scroll.bodyRows} rows`)
     const els = elementsOf($, e)
     const { Box, Text, Button } = els
     const columns = e.props.bodyColumns
