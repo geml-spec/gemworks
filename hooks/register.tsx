@@ -4301,7 +4301,7 @@ async function dialogRows($: EngineInterface, t: T, dialog: Dialog, columns: num
   const version = stored ?? shell?.versions?.gemworks ?? '?'
   if (dialog === 'settings') {
     // Only what works on the light flows; a strict workflow's own (its stage changes) shows where one is open. The
-    // diagnosis is /gemworks trace: it is for chasing a board problem, not for the person.
+    // diagnosis last, off by default: the same setting /gemworks trace switches.
     const system = langOf('system', shell?.locale ?? locale ?? undefined)
     const names: Record<string, string> = { zh: '中文', en: 'English', ja: '日本語' }
     const languages: [string, string][] = [['system', t('跟随系统（{0}）', names[system] ?? system)], ['zh', '中文'], ['en', 'English'], ['ja', '日本語']]
@@ -4320,6 +4320,7 @@ async function dialogRows($: EngineInterface, t: T, dialog: Dialog, columns: num
         check('notify.refusal', s.notify.refusal, t('被规定拦下'), t('同一原因 3 分钟内只提一次')))
       if (shell?.status !== null && shell?.status !== undefined) rows.push(label('strict', t('固化流程')), check('notify.stage', s.notify.stage, t('阶段变更时提醒')))
     }
+    rows.push(label('trace', t('诊断')), check('trace.enabled', s.trace.enabled, t('记录看板的点击和画面'), t('写进对话和 .geml/trace.log，排查看板问题时打开；打开后对话里会多出很多行。')))
   } else if (dialog === 'upgrade') {
     // Gemworks asks no server for its newest version: the update command says whether there is one.
     rows.push({ kind: 'panel', key: 'version', lines: [{ text: t('当前 {0}', version), tone: 'normal', bold: true }] })
@@ -5301,8 +5302,10 @@ export const register: Register = (on) => {
     return (
       <Box flexDirection="column">
         {rows.map((r, i) => drawRow($, els, r, i))}
-        <Box>
-          <Button key="close" role="dismiss" plain dimColor label={t('关闭')} onPress={pressFor($, { op: 'dialog', dialog: null })} />
+        {/* Set apart from the last row by a rule, and in the middle with its frame: a dim word at the left edge read as one more row. */}
+        {hairline(els, 'close-rule')}
+        <Box key="close-row" justifyContent="center">
+          <Button key="close" role="dismiss" label={t('关闭')} onPress={pressFor($, { op: 'dialog', dialog: null })} />
         </Box>
         {dialog === null && <Text dimColor> </Text>}
       </Box>

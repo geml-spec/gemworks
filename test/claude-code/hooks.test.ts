@@ -1591,7 +1591,14 @@ test('the settings dialog: a toggle is kept in the store and read back at the ne
   expect(await dialog.find({ type: 'Button', key: 'set-notify.confirm' })).toMatchObject({ text: '[x] 工作项到了要你确认的一步' })
   expect(await dialog.find({ type: 'Button', key: 'set-learn.enabled' })).toMatchObject({ text: '[x] 从你的纠正里提议做法和流程步骤' })
   expect(await dialog.find({ type: 'Button', key: 'set-critique.enabled' }), 'the background critique, beside learning, on by default').toMatchObject({ text: '[x] 工作项完成后，在后台请多个视角找问题' })
-  expect(await dialog.find({ type: 'Button', key: 'set-trace.enabled' }), 'the diagnosis is /gemworks trace, not a setting').toBeUndefined()
+  expect(await dialog.find({ type: 'Button', key: 'set-trace.enabled' }), 'the diagnosis, last, off by default').toMatchObject({ text: '[ ] 记录看板的点击和画面' })
+  const drawn = (await dialog.drawn()) as unknown as Drawn
+  const keys = (el: Drawn | string): string[] => typeof el === 'string' ? [] : [String(keyOf(el) ?? ''), ...(el.children ?? []).flatMap(keys)]
+  expect(keys(drawn).filter((k) => /^set-/.test(k)).pop(), 'the last switch of the dialog').toBe('set-trace.enabled')
+  await dialog.press({ key: 'set-trace.enabled' })
+  expect(w.store.get('settings'), 'the switch is the setting /gemworks trace switches').toMatchObject({ trace: { enabled: true } })
+  await dialog.press({ key: 'set-trace.enabled' })
+  expect(w.store.get('settings')).toMatchObject({ trace: { enabled: false } })
   expect(await dialog.find({ type: 'Text', text: /流程在「流程」页换和调整/ }), 'a sentence that is no setting is gone').toBeUndefined()
   expect((await $.command.run({ command: 'gemworks', args: 'trace on', origin: COMPOSER, presentation: PRESENTATION })).text).toBe('诊断已打开：点击和画面记到 .geml/trace.log')
   expect(w.store.get('settings')).toMatchObject({ trace: { enabled: true } })
