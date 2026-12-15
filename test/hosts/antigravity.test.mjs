@@ -13,6 +13,12 @@ import { BUNDLE, gitRepo } from "../helpers/repo.mjs";
 
 // A session's start opens the GEML board: never a window from a test.
 process.env.GEMWORKS_OPEN_BOARD = "0";
+// The words a refusal and a question are put in.
+process.env.GEMWORKS_LANG = "zh";
+
+/** One hook event through the adapter, its answer as Antigravity reads it. */
+const agy = async (event, ev, home) => (await runAntigravity(event, ev, home)).stdout;
+const agyJson = async (event, ev, home) => JSON.parse(await agy(event, ev, home));
 
 const step = (i, type, extra) => JSON.stringify({ step_index: i, source: type === "USER_INPUT" ? "USER_EXPLICIT" : "MODEL", type, status: "DONE", created_at: "2026-10-19T05:55:51Z", ...extra });
 const ask = (i, text) => step(i, "USER_INPUT", { content: `<USER_REQUEST>\n${text}\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-10-19T13:55:51+08:00.\n</ADDITIONAL_METADATA>` });
@@ -27,7 +33,7 @@ test("the transcript: the prompt inside <USER_REQUEST>, the prompts after a step
   assert.equal(answerOf(steps.slice(0, 3)), "", "no words since the prompt yet");
 });
 
-test("the hooks into the project's record: a session's log and its note tool told; a prompt as a turn with the other sessions' decisions beside it; a file, a commit and the answer", () => {
+test("the hooks into the project's record: a session's log and its note tool told; a prompt as a turn with the other sessions' decisions beside it; a file, a commit and the answer", async () => {
   const home = mkdtempSync(join(tmpdir(), "gemworks-agy-home-"));
   const root = gitRepo();
   // `git log --since` counts whole seconds, and the repository's init commit is made in the same second as the
@@ -39,7 +45,7 @@ test("the hooks into the project's record: a session's log and its note tool tol
   const ev = (extra = {}) => JSON.stringify({ conversationId: "conv-1", workspacePaths: [root.split("\\").join("/")], transcriptPath: transcript, modelName: "m", ...extra });
   const log = () => parseLog(readFileSync(join(sessionsDirOf(root), logName("antigravity", "conv-1")), "utf8"));
 
-  const start = JSON.parse(runAntigravity("SessionStart", ev(), home).stdout);
+  const start = await agyJson("SessionStart", ev(), home);
   assert.match(start.injectSteps[0].systemMessage.systemMessage, /`note` tool of the gemworks MCP server/);
   assert.match(start.injectSteps[0].systemMessage.systemMessage, /gemworks `work` tool[\s\S]*feature 新功能: settle 定稿 \(you\) \[reference 参照物, definition 定义存在哪, current 现状, scope 不做什么, acceptance 怎么验收\] → mockup 样稿/, "and the work loop, with the flows' steps");
   assert.deepEqual(log().map((e) => [e.t, e.host]), [["session", "antigravity"]]);
@@ -48,22 +54,49 @@ test("the hooks into the project's record: a session's log and its note tool tol
   recordPrompt(root, "codex", "cx1", "问一句");
   recordDecisions(root, "codex", "cx1", ["合并前先跑三平台 CI"]);
   writeFileSync(transcript, `${ask(0, "接 Antigravity")}\n`);
-  const pre = JSON.parse(runAntigravity("PreInvocation", ev({ invocationNum: 0 }), home).stdout);
+  const pre = await agyJson("PreInvocation", ev({ invocationNum: 0 }), home);
   assert.match(pre.injectSteps[0].ephemeralMessage, /- 合并前先跑三平台 CI（Codex · feat\/x，\d\d:\d\d）/);
-  assert.equal(runAntigravity("PreInvocation", ev({ invocationNum: 1 }), home).stdout, "", "the same prompt again: nothing new");
+  assert.equal(await agy("PreInvocation", ev({ invocationNum: 1 }), home), "", "the same prompt again: nothing new");
 
-  runAntigravity("PostToolUse", ev({ toolCall: { name: "write_to_file", args: { TargetFile: join(root, "src", "agy.ts") } }, error: "" }), home);
-  runAntigravity("PostToolUse", ev({ toolCall: { name: "write_to_file", args: { TargetFile: join(tmpdir(), "elsewhere.ts") } }, error: "" }), home);
+  await agy("PostToolUse", ev({ toolCall: { name: "write_to_file", args: { TargetFile: join(root, "src", "agy.ts") } }, error: "" }), home);
+  await agy("PostToolUse", ev({ toolCall: { name: "write_to_file", args: { TargetFile: join(tmpdir(), "elsewhere.ts") } }, error: "" }), home);
   writeFileSync(join(root, "agy.txt"), "x");
   spawnSync("git", ["-C", root, "add", "agy.txt"]);
   spawnSync("git", ["-C", root, "commit", "-q", "-m", "agy commit"], { env: { ...process.env, GIT_COMMITTER_DATE: new Date(Date.now() + 60_000).toISOString() } });
-  runAntigravity("PostToolUse", ev({ toolCall: { name: "run_command", args: { CommandLine: "git commit -m 'agy commit'", Cwd: root } }, error: "" }), home);
+  await agy("PostToolUse", ev({ toolCall: { name: "run_command", args: { CommandLine: "git commit -m 'agy commit'", Cwd: root } }, result: "Command exited with code 0.\n\nCommand output:\n", error: "" }), home);
   writeFileSync(transcript, `${ask(0, "接 Antigravity")}\n${step(1, "PLANNER_RESPONSE", { content: "接好了。" })}\n`);
-  runAntigravity("Stop", ev({ fullyIdle: true, terminationReason: "NO_TOOL_CALL", error: "" }), home);
+  // The turn changed a file and reported no work item: it goes on once to report one, then ends.
+  const back = await agyJson("Stop", ev({ fullyIdle: true, terminationReason: "NO_TOOL_CALL", error: "" }), home);
+  assert.equal(back.decision, "continue");
+  assert.equal(await agy("Stop", ev({ fullyIdle: true, continuationActive: true, error: "" }), home), "", "sent back once only");
   assert.deepEqual(log().map((e) => [e.t, e.text ?? e.path ?? e.subject ?? e.host]), [
     ["session", "antigravity"], ["prompt", "接 Antigravity"], ["file", "src/agy.ts"], ["answer", "接好了。"], ["commit", "agy commit"],
   ], "a file outside the project is not the project's");
-  assert.equal(runAntigravity("Stop", "not json", home).stdout, "");
+  assert.equal(await agy("Stop", "not json", home), "");
+  assert.deepEqual(await agyJson("PreToolUse", "not json", home), { decision: "allow" }, "before a call, whatever it cannot read is let through, and said so: Antigravity refuses a call whose hook names no decision");
+});
+
+test("before a call: a project's rule refuses it with why, as the conversation's own when a subagent makes it; a push is put to the person every time; anything else is let through, said so", async () => {
+  const { recordWork } = await import("../../dist/loop.js");
+  const home = mkdtempSync(join(tmpdir(), "gemworks-agy-home-"));
+  const root = gitRepo();
+  const ev = (extra = {}) => JSON.stringify({ conversationId: "conv-g", workspacePaths: [root.split("\\").join("/")], transcriptPath: join(home, "g.jsonl"), ...extra });
+  await runAntigravity("SessionStart", ev(), home);
+  recordWork(root, "antigravity", "conv-g", { items: [{ title: "规定测试", flow: "feature" }] });
+  mkdirSync(join(root, ".geml"), { recursive: true });
+  writeFileSync(join(root, ".geml", "rules.geml"), "# 规定\n\n=== data {#rules format=jsonl}\n" + JSON.stringify({ id: "r1", flow: "feature", requires: "mockup", key: "Edit(src/x.ts)", text: "先过样稿", why: "测试", at: "2026-12-15T00:00:00Z" }) + "\n===\n");
+  const edit = { name: "replace_file_content", args: { TargetFile: join(root, "src", "x.ts") } };
+  const held = await agyJson("PreToolUse", ev({ toolCall: edit }), home);
+  assert.equal(held.decision, "deny");
+  assert.match(held.reason, /^gemworks: 规定：先过样稿（「规定测试」的「样稿」还没满足）/);
+  const sub = await agyJson("PreToolUse", ev({ conversationId: "sub-1", rootConversationId: "conv-g", toolCall: edit }), home);
+  assert.equal(sub.decision, "deny", "a subagent's call is its conversation's");
+  assert.equal(await agy("SessionStart", ev({ conversationId: "sub-1", rootConversationId: "conv-g" }), home), "", "a subagent's own start passes unseen");
+  const push = await agyJson("PreToolUse", ev({ toolCall: { name: "run_command", args: { CommandLine: "git push origin main", Cwd: root } } }), home);
+  assert.equal(push.decision, "force_ask", "Antigravity's own confirmation, every time: gemworks never answers it");
+  assert.match(push.reason, /git push origin main/);
+  assert.deepEqual(await agyJson("PreToolUse", ev({ toolCall: { name: "run_command", args: { CommandLine: "echo hi", Cwd: root } } }), home), { decision: "allow" });
+  assert.deepEqual(await agyJson("PreToolUse", ev({ toolCall: { name: "call_mcp_tool", args: { ServerName: "gemworks_gemworks", ToolName: "work", Arguments: {} } } }), home), { decision: "allow" }, "gemworks's own tools, under the plugin's server name");
 });
 
 test("install: the adapter's hooks under its own name in the global hooks file, the probe taken out and every other hook kept; the MCP server added beside the others", () => {
@@ -75,17 +108,18 @@ test("install: the adapter's hooks under its own name in the global hooks file, 
   installAntigravity("/opt/gemworks/dist/gemworks.mjs", home);
   const hooks = JSON.parse(readFileSync(join(dir, "hooks.json"), "utf8"));
   assert.deepEqual(Object.keys(hooks).sort(), ["gemworks", "my-linter"]);
-  assert.deepEqual(Object.keys(hooks.gemworks), ["SessionStart", "PreInvocation", "PostToolUse", "Stop"]);
+  assert.deepEqual(Object.keys(hooks.gemworks), ["SessionStart", "PreInvocation", "PreToolUse", "PostToolUse", "Stop"]);
+  assert.equal(hooks.gemworks.PreToolUse[0].hooks[0].timeout, 5, "before a call briefly: what is not decided in time is let through");
   assert.equal(hooks.gemworks.Stop[0].command, "node /opt/gemworks/dist/gemworks.mjs antigravity Stop", "no quotes: Antigravity passes them on as they are");
   const mcp = JSON.parse(readFileSync(join(dir, "mcp_config.json"), "utf8"));
   assert.deepEqual(Object.keys(mcp.mcpServers).sort(), ["gemworks", "pencil"]);
   assert.deepEqual(mcp.mcpServers.gemworks.args, ["/opt/gemworks/dist/gemworks.mjs", "mcp", "--host", "antigravity"]);
 });
 
-test("the MCP server for Antigravity, started outside the project: note writes to the conversation the hooks last saw, in its project", () => {
+test("the MCP server for Antigravity, started outside the project: note writes to the conversation the hooks last saw, in its project", async () => {
   const home = mkdtempSync(join(tmpdir(), "gemworks-agy-home-"));
   const root = gitRepo();
-  runAntigravity("SessionStart", JSON.stringify({ conversationId: "conv-9", workspacePaths: [root], transcriptPath: join(home, "t.jsonl") }), home);
+  await runAntigravity("SessionStart", JSON.stringify({ conversationId: "conv-9", workspacePaths: [root], transcriptPath: join(home, "t.jsonl") }), home);
   const r = spawnSync(process.execPath, [BUNDLE, "mcp", "--host", "antigravity"], {
     cwd: tmpdir(), encoding: "utf8", timeout: 60_000, env: { ...process.env, HOME: home, USERPROFILE: home },
     input: `${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "note", arguments: { decisions: ["Antigravity 也记进来"] } } })}\n`,
@@ -102,10 +136,10 @@ test("the work loop through Antigravity's hooks: a new prompt's transient messag
   const root = gitRepo();
   const transcript = join(home, "transcript_full.jsonl");
   const ev = (extra = {}) => JSON.stringify({ conversationId: "conv-2", workspacePaths: [root.split("\\").join("/")], transcriptPath: transcript, modelName: "m", ...extra });
-  runAntigravity("SessionStart", ev(), home);
+  await runAntigravity("SessionStart", ev(), home);
   recordWork(root, "antigravity", "conv-2", { items: [{ title: "看板", flow: "feature", needs: "你看样稿" }] });
   writeFileSync(transcript, `${JSON.stringify({ step_index: 0, type: "USER_INPUT", source: "USER_EXPLICIT", content: "<USER_REQUEST>接着做</USER_REQUEST>" })}\n`);
-  const pre = JSON.parse(runAntigravity("PreInvocation", ev({ invocationNum: 0 }), home).stdout);
+  const pre = await agyJson("PreInvocation", ev({ invocationNum: 0 }), home);
   assert.match(pre.injectSteps[0].ephemeralMessage, /^\[gemworks\] work items on the way: #\S+ «看板» \(feature: at settle 定稿, checklist unanswered: reference 参照物, definition 定义存在哪, current 现状, scope 不做什么, acceptance 怎么验收, needs 你看样稿\)/);
   assert.match(readFileSync(join(root, ".geml", "board.geml"), "utf8"), /看板/);
 });
@@ -147,52 +181,51 @@ function agyServe(home, messages, host = "antigravity") {
 /** A request tagged as Antigravity tags it: MCP 2026-07-28, and the conversation it comes from. */
 const tagged = (id, method, params = {}, cid) => ({ jsonrpc: "2.0", id, method, params: { ...params, _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28", ...(cid !== undefined ? { "antigravity.google/conversation_id": cid } : {}) } } });
 
-test("the hooks keep each conversation's project; the MCP server finds a call's project by the conversation it names; the panel shows no other conversation's project, nor its own decisions as another's", async () => {
+/** Every string a board's rows carry, deep: what the page could show. */
+const wordsIn = (x) => (typeof x === "string" ? [x] : Array.isArray(x) ? x.flatMap(wordsIn) : x !== null && typeof x === "object" ? Object.values(x).flatMap(wordsIn) : []);
+
+test("the hooks keep each conversation's project; the MCP server finds a call's project by the conversation it names; the board opened from a conversation shows its own project", async () => {
   const { conversationOf } = await import("../../dist/hosts/antigravity/adapter.js");
   const { recordWork } = await import("../../dist/loop.js");
-  const { basename, resolve } = await import("node:path");
+  const { resolve } = await import("node:path");
   const home = mkdtempSync(join(tmpdir(), "gemworks-agy-home-"));
   const [rootA, rootB] = [gitRepo(), gitRepo()];
-  runAntigravity("SessionStart", JSON.stringify({ conversationId: "conv-A", workspacePaths: [rootA], transcriptPath: join(home, "a.jsonl") }), home);
-  runAntigravity("SessionStart", JSON.stringify({ conversationId: "conv-C", workspacePaths: [rootA], transcriptPath: join(home, "c.jsonl") }), home);
-  runAntigravity("SessionStart", JSON.stringify({ conversationId: "conv-B", workspacePaths: [rootB], transcriptPath: join(home, "b.jsonl") }), home);
+  await runAntigravity("SessionStart", JSON.stringify({ conversationId: "conv-A", workspacePaths: [rootA], transcriptPath: join(home, "a.jsonl") }), home);
+  await runAntigravity("SessionStart", JSON.stringify({ conversationId: "conv-B", workspacePaths: [rootB], transcriptPath: join(home, "b.jsonl") }), home);
   assert.equal(conversationOf("conv-A", home)?.root, resolve(rootA));
   assert.equal(conversationOf("conv-B", home)?.root, resolve(rootB));
   assert.equal(conversationOf("conv-unknown", home), undefined);
   recordWork(rootA, "antigravity", "conv-A", { items: [{ title: "甲的事", flow: "feature" }] });
   recordWork(rootB, "antigravity", "conv-B", { items: [{ title: "乙的事", flow: "feature" }] });
   const out = agyServe(home, [
-    tagged(1, "tools/call", { name: "panel_data", arguments: {} }, "conv-A"),
-    tagged(2, "tools/call", { name: "panel_data", arguments: {} }, "conv-B"),
-    tagged(3, "tools/call", { name: "panel_data", arguments: {} }, "conv-unknown"),
+    tagged(1, "tools/call", { name: "panel", arguments: { columns: 60, rows: 40 } }, "conv-A"),
+    tagged(2, "tools/call", { name: "panel", arguments: { columns: 60, rows: 40 } }, "conv-B"),
+    tagged(3, "tools/call", { name: "panel", arguments: {} }, "conv-unknown"),
     tagged(4, "tools/call", { name: "note", arguments: { decisions: ["甲这边定的"] } }, "conv-A"),
-    tagged(5, "tools/call", { name: "panel_data", arguments: {} }, "conv-A"),
-    tagged(6, "tools/call", { name: "panel_data", arguments: {} }, "conv-C"),
-    tagged(7, "tools/call", { name: "note", arguments: { decisions: ["没说是哪个对话定的"] } }, "conv-unknown"),
+    tagged(5, "tools/call", { name: "note", arguments: { decisions: ["没说是哪个对话定的"] } }, "conv-unknown"),
   ]);
-  const rows = (id) => out.get(id).result.structuredContent;
-  assert.deepEqual([rows(1).project, rows(1).items.map((i) => i.title)], [basename(rootA), ["甲的事"]], "conv-A's own project, though conv-B was seen last");
-  assert.deepEqual([rows(2).project, rows(2).items.map((i) => i.title)], [basename(rootB), ["乙的事"]]);
-  assert.deepEqual([rows(3).project, rows(3).items, rows(3).waiting], ["", [], []], "a conversation no hook has named shows no project, not the one the hooks saw last");
-  assert.deepEqual(rows(5).decisions.map((d) => d.text), [], "conv-A's own decision is not another session's");
-  assert.deepEqual(rows(6).decisions.map((d) => d.text), ["甲这边定的"], "conv-C, in the same project, sees conv-A's");
+  const shown = (id) => wordsIn(out.get(id).result.structuredContent.rows);
+  assert.ok(shown(1).includes("甲的事") && !shown(1).includes("乙的事"), "conv-A's own project, though conv-B was seen last");
+  assert.ok(shown(2).includes("乙的事") && !shown(2).includes("甲的事"));
+  assert.deepEqual(out.get(3).result.structuredContent.rows.map((r) => r.text), ["这个对话发出第一条消息后，这里显示它所在项目的工作。"], "a conversation no hook has named shows no project, not the one the hooks saw last");
   const e = parseLog(readFileSync(join(sessionsDirOf(rootA), logName("antigravity", "conv-A")), "utf8"));
   assert.deepEqual(e.filter((x) => x.t === "decision").map((x) => x.text), ["甲这边定的"], "the note goes to the conversation the call names");
   const b = parseLog(readFileSync(join(sessionsDirOf(rootB), logName("antigravity", "conv-B")), "utf8"));
   assert.deepEqual(b.filter((x) => x.t === "decision").map((x) => x.text), ["没说是哪个对话定的"], "a tool call from a conversation no hook has named still records where the hooks were last");
 });
 
-test("Antigravity's side panel over MCP: the 2026-07-28 handshake, the page as an app resource, a tool that opens it in the side pane only, a rows tool for the page only; another host gets none of it", () => {
+test("Antigravity's board over MCP: the 2026-07-28 handshake, the page as an app resource, a tool that opens it in the side pane only, the page's own two tools hidden from the model; another host gets none of it", () => {
   const home = mkdtempSync(join(tmpdir(), "gemworks-agy-home-"));
   const version = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8")).version;
   const out = agyServe(home, [
     tagged(1, "server/discover"),
     tagged(2, "tools/list"),
     tagged(3, "resources/list"),
-    tagged(4, "resources/read", { uri: "ui://gemworks/panel.html" }),
+    tagged(4, "resources/read", { uri: "ui://gemworks/board.html" }),
     tagged(5, "resources/read", { uri: "ui://gemworks/other.html" }),
     tagged(6, "tools/call", { name: "panel", arguments: {} }, "conv-none"),
-    { jsonrpc: "2.0", id: 7, method: "tools/list" },
+    tagged(7, "tools/call", { name: "board", arguments: {} }, "conv-none"),
+    { jsonrpc: "2.0", id: 8, method: "tools/list" },
   ]);
   const discover = out.get(1).result;
   assert.deepEqual(discover.supportedVersions, ["2026-07-28"]);
@@ -201,35 +234,103 @@ test("Antigravity's side panel over MCP: the 2026-07-28 handshake, the page as a
   assert.deepEqual(discover._meta["io.modelcontextprotocol/serverInfo"], { name: "gemworks", version });
   const tools = out.get(2).result.tools;
   const panel = tools.find((t) => t.name === "panel");
-  const rows = tools.find((t) => t.name === "panel_data");
-  assert.deepEqual(panel._meta, { ui: { resourceUri: "ui://gemworks/panel.html" }, "com.google.antigravity/ui": { entrypoints: [{ type: "aux_pane", title: "Gemworks" }] } }, "the side pane only: the sidebar's view has no conversation to find a project by");
-  assert.deepEqual(rows._meta, { ui: { visibility: ["app"] } }, "the model never sees the rows tool");
-  assert.deepEqual(out.get(3).result.resources.map((r) => [r.uri, r.mimeType]), [["ui://gemworks/panel.html", "text/html;profile=mcp-app"]]);
+  assert.deepEqual(panel._meta, { ui: { resourceUri: "ui://gemworks/board.html" }, "com.google.antigravity/ui": { entrypoints: [{ type: "aux_pane", title: "Gemworks" }] } }, "the side pane only: the sidebar's view has no conversation to find a project by");
+  assert.equal(tools.find((t) => t.name === "rule")?._meta, undefined, "the rule tool is the model's, written only after the person's press");
+  for (const name of ["board", "board_act"]) assert.deepEqual(tools.find((t) => t.name === name)?._meta, { ui: { visibility: ["app"] } }, `the model never sees ${name}`);
+  assert.deepEqual(out.get(3).result.resources.map((r) => [r.uri, r.mimeType]), [["ui://gemworks/board.html", "text/html;profile=mcp-app"]]);
   const page = out.get(4).result.contents[0];
   assert.equal(page.mimeType, "text/html;profile=mcp-app");
   assert.match(page.text, /^<!DOCTYPE html>/);
+  const token = /var TOKEN = "([0-9a-f]+)"/.exec(page.text)?.[1];
+  assert.ok(token !== undefined && token.length === 32, "the page carries this server's token");
   assert.equal(out.get(5).error.code, -32002);
   const opened = out.get(6).result;
-  assert.match(opened.content[0].text, /^The Gemworks panel is open beside the conversation/);
-  assert.deepEqual([opened.structuredContent.project, opened.structuredContent.items], ["", []], "no hook has named a project yet: an empty panel");
-  assert.equal(out.get(7).result.resultType, undefined, "a request that names no version of its own is answered as before");
-  assert.deepEqual(out.get(7).result.tools.map((t) => t.name), tools.map((t) => t.name));
+  assert.match(opened.content[0].text, /^The Gemworks board is open/);
+  const stale = out.get(7).result;
+  assert.equal(stale.isError, true, "the page's own tool, called without the page's token");
+  assert.deepEqual(stale.structuredContent, { stale: true });
+  assert.ok(!JSON.stringify([opened, stale, out.get(2).result]).includes(token), "no result but the page carries the token");
+  assert.equal(out.get(8).result.resultType, undefined, "a request that names no version of its own is answered as before");
+  assert.deepEqual(out.get(8).result.tools.map((t) => t.name), tools.map((t) => t.name));
   const codex = agyServe(home, [tagged(1, "server/discover"), { jsonrpc: "2.0", id: 2, method: "tools/list" }, { jsonrpc: "2.0", id: 3, method: "resources/list" }], "codex");
   assert.deepEqual(codex.get(1).result.capabilities, { tools: {} });
-  assert.ok(!codex.get(2).result.tools.some((t) => t.name.startsWith("panel")));
+  assert.ok(!codex.get(2).result.tools.some((t) => ["panel", "board", "board_act", "rule"].includes(t.name)));
   assert.equal(codex.get(3).error.code, -32601);
 });
 
-test("the panel's page: one document that fetches nothing, puts no word of the record in as markup, parses, and reads only labels the rows carry", async () => {
-  const { PANEL_HTML, PANEL_DATA_TOOL } = await import("../../dist/hosts/antigravity/panel-page.js");
-  const { PANEL_WORDS } = await import("../../dist/shell/panel.js");
+test("the board's presses, as the page makes them: a tab, a question's answer said in the conversation as Claude Code's band would put it, nothing done for a page without the token", async () => {
+  const { boardCall, readBoardResource, BOARD_URI } = await import("../../dist/hosts/mcp-app.js");
+  const { recordAsk, recordWork } = await import("../../dist/loop.js");
+  const { fileURLToPath } = await import("node:url");
+  // The board keeps its store under the home folder: a test's own.
+  const home = mkdtempSync(join(tmpdir(), "gemworks-agy-home-"));
+  const was = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
+  process.env.HOME = home;
+  process.env.USERPROFILE = home;
+  try {
+    const root = gitRepo();
+    recordWork(root, "antigravity", "conv-p", { items: [{ title: "按钮测试", flow: "feature" }] });
+    recordAsk(root, "antigravity", "conv-p", { question: "按钮测试：选哪个？", options: ["A", "B"], recommended: "A" });
+    const token = /var TOKEN = "([0-9a-f]+)"/.exec(readBoardResource(BOARD_URI).contents[0].text)?.[1];
+    assert.ok(token !== undefined && token.length === 32, "the page carries a token of its own");
+    const place = { host: "antigravity", session: "conv-p", root, pluginRoot: fileURLToPath(new URL("../..", import.meta.url)), version: "0.0.0-test" };
+    const call = async (name, a) => (await boardCall(name, { columns: 60, rows: 40, token, ...a }, place, "0.0.0-test")).structuredContent;
+    const first = await call("board", {});
+    assert.ok(wordsIn(first.rows).includes("按钮测试"), "the conversation's project");
+    assert.match(first.band?.question ?? "", /：按钮测试：选哪个？$/, "the question the conversation registered leads the band");
+    assert.deepEqual(first.band.options.map((o) => o.label), ["A", "B"]);
+    const flow = await call("board_act", { action: { op: "open-board", tab: "flow" } });
+    assert.equal(flow.tab, "flow");
+    const answered = await call("board_act", { action: first.band.options[0].action });
+    assert.deepEqual(answered.told, [{ as: "say", text: "按钮测试：选哪个？：A" }], "said in the conversation, as typed");
+    // 改成规定: the press says it in the conversation; the model's rule tool writes it for that practice, and only once.
+    const { recordPractices } = await import("../../dist/loop.js");
+    const rule = async (a) => (await boardCall("rule", a, place, "0.0.0-test")).content[0].text;
+    const asked = { practice: "", key: "Bash(npm publish*)", requires: "verify", text: "发布前先验证" };
+    assert.match(await rule({ ...asked, practice: "p-none" }), /^Not recorded: a rule is written only for the practice whose 改成规定 the person pressed/, "no press, no rule");
+    recordPractices(root, "antigravity", "conv-p", { practices: [{ text: "发布前先在本机跑一遍", flow: "feature", step: "build", layer: "project", new: true }] });
+    // The board reads the record again every 3 seconds: a practice the model recorded shows by then.
+    await new Promise((r) => setTimeout(r, 3100));
+    await call("board_act", { action: { op: "open-board", tab: "flow" } });
+    const practice = JSON.parse(JSON.stringify((await call("board", {})).rows)).flatMap(function all(r) { return [r, ...Object.values(r).filter((v) => v !== null && typeof v === "object").flatMap((v) => (Array.isArray(v) ? v : [v])).flatMap(all)]; }).find((x) => x?.action?.op === "practice-rule")?.action;
+    assert.ok(practice !== undefined, "the flow tab offers 改成规定 on a step's practice");
+    const pressed = await call("board_act", { action: practice });
+    assert.match(pressed.told[0]?.text ?? "", new RegExp(`改成规定.*id ${practice.id}`), "said in the conversation for the model");
+    assert.match(await rule({ ...asked, practice: practice.id }), /^Rule written: Bash\(npm publish\*\) is held while/);
+    assert.match(readFileSync(join(root, ".geml", "rules.geml"), "utf8"), /"key":"Bash\(npm publish\*\)"/);
+    assert.match(await rule({ ...asked, practice: practice.id }), /^Not recorded/, "one press, one rule");
+    const refused = await boardCall("board_act", { token: "not-the-token", action: { op: "open-board", tab: "items" } }, place, "0.0.0-test");
+    assert.equal(refused.isError, true);
+    assert.equal((await call("board", {})).tab, "flow", "a press without the token changed nothing");
+  } finally {
+    for (const [k, v] of Object.entries(was)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+  }
+});
+
+test("a call of the board page's own tools by the model is refused before it runs: only the person presses on the board", async () => {
+  const home = mkdtempSync(join(tmpdir(), "gemworks-agy-home-"));
+  const root = gitRepo();
+  const ev = (extra = {}) => JSON.stringify({ conversationId: "conv-m", workspacePaths: [root.split("\\").join("/")], transcriptPath: join(home, "m.jsonl"), ...extra });
+  await runAntigravity("SessionStart", ev(), home);
+  for (const tool of ["board", "board_act"]) {
+    const held = await agyJson("PreToolUse", ev({ toolCall: { name: "call_mcp_tool", args: { ServerName: "gemworks_gemworks", ToolName: tool, Arguments: {} } } }), home);
+    assert.equal(held.decision, "deny", tool);
+    assert.match(held.reason, new RegExp(`^gemworks: ${tool} is the Gemworks board page's own tool`));
+  }
+  for (const tool of ["panel", "rule"]) assert.deepEqual(await agyJson("PreToolUse", ev({ toolCall: { name: "call_mcp_tool", args: { ServerName: "gemworks_gemworks", ToolName: tool, Arguments: {} } } }), home), { decision: "allow" }, `${tool} is the model's to call`);
+});
+
+test("the board's page: one document that fetches nothing, puts no word of the record in as markup, parses, and draws every kind of row the shared board makes", async () => {
+  const { boardPage } = await import("../../dist/shell/board-web.js");
   const { Script } = await import("node:vm");
-  assert.doesNotMatch(PANEL_HTML, /<script[^>]*\ssrc=|<link[^>]*\shref=|@import/i, "nothing loaded from elsewhere");
-  const script = /<script>([\s\S]*)<\/script>/.exec(PANEL_HTML)[1];
+  const html = boardPage("0123456789abcdef0123456789abcdef");
+  assert.doesNotMatch(html, /<script[^>]*\ssrc=|<link[^>]*\shref=|@import/i, "nothing loaded from elsewhere");
+  const script = /<script>([\s\S]*)<\/script>/.exec(html)[1];
   assert.doesNotMatch(script, /\bfetch\(|XMLHttpRequest|WebSocket|innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function/);
   assert.doesNotThrow(() => new Script(script), "the page's script parses");
-  assert.match(script, new RegExp(`var DATA_TOOL = "${PANEL_DATA_TOOL}"`));
-  const read = [...script.matchAll(/\b(?:w|heading)\("([^"]+)"/g)].map((m) => m[1]);
-  assert.ok(read.length >= 10, `found ${read.length} labels`);
-  assert.deepEqual(read.filter((k) => !PANEL_WORDS.includes(k)), [], "every label the page reads is one the rows carry");
+  const source = readFileSync(new URL("../../src/shell/board.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  const declared = source.slice(source.indexOf("export type BoardRow"), source.indexOf("\n\n", source.indexOf("export type BoardRow")));
+  const kinds = [...new Set([...declared.matchAll(/kind: "([a-z-]+)"/g)].map((m) => m[1]))];
+  assert.ok(kinds.length >= 10, `found ${kinds.length} row kinds`);
+  assert.deepEqual(kinds.filter((k) => !script.includes(`"${k}"`)), [], "every kind of row the board makes has its drawing");
 });

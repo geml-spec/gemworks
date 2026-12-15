@@ -9,13 +9,26 @@ const read = (f) => readFileSync(join(ROOT, f), "utf8").replace(/\r\n/g, "\n");
 
 // Anthropic's plugin directory lets a hook pass `$` only to a function declared at the top of the same file, so the
 // hooks module is one file: what was act.tsx, rows.tsx, critique.tsx, manual.tsx, artifacts.tsx and outward.tsx is in
-// register.tsx, and each atom is declared once.
+// register.tsx, and each atom is declared once. The board's logic, which every host runs, is in dist/shell/board-app.js:
+// it takes a BoardHost the module makes of its engine, each call a closure over $ (hostOf), never $ itself, and keeps
+// its values in slots (src/shell/board-state.ts), each read and written through the module's atom of its key.
 test("the hooks module is one file, and it declares each atom once", () => {
   const modules = readdirSync(join(ROOT, "hooks")).filter((n) => /\.(?:tsx?|jsx?|mjs)$/.test(n) && !n.endsWith(".d.ts"));
   assert.deepEqual(modules, ["register.tsx"]);
   const atoms = read("hooks/register.tsx").split("\n").map((l) => /^const (\w+Atom) = atom\(/.exec(l)?.[1]).filter(Boolean);
   assert.ok(atoms.length > 0);
   assert.deepEqual(atoms.filter((a, i) => atoms.indexOf(a) !== i), []);
+});
+
+test("each slot of the board's logic is the hooks module's atom of its key, read and written through it", () => {
+  const module = read("hooks/register.tsx");
+  const atomKeys = [...module.matchAll(/^const \w+Atom = atom\(\{ plugin: 'gemworks', key: '(\w+)' \}/gm)].map((m) => m[1]);
+  const slotKeys = [...read("src/shell/board-state.ts").matchAll(/^export const \w+Slot = slot\('(\w+)'/gm)].map((m) => m[1]);
+  assert.ok(slotKeys.length > 100, `${slotKeys.length} slots: the pattern no longer finds them`);
+  assert.deepEqual(slotKeys.filter((k, i) => slotKeys.indexOf(k) !== i), [], "one slot per key");
+  assert.deepEqual(slotKeys.filter((k) => !atomKeys.includes(k)), [], "every slot has its atom");
+  const cases = (fn) => [...module.slice(module.indexOf(`async function ${fn}<T>`)).split("\n}\n")[0].matchAll(/^\s+case '(\w+)':/gm)].map((m) => m[1]);
+  for (const fn of ["readSlot", "updateSlot"]) assert.deepEqual(cases(fn).sort(), [...slotKeys].sort(), `${fn} reads every slot through its atom`);
 });
 
 // Anthropic's plugin directory holds a version for a reviewer when a file other than an image or a font reaches
@@ -102,7 +115,7 @@ test("a function that receives $ or on is named only where it is declared, calle
     ...[...code.matchAll(/\.catch\(\s*([A-Za-z_]\w*)\s*\)/g)].map((m) => m[1]),
   ]);
   names.delete("register");
-  assert.ok(names.size > 100, `${names.size} names: the patterns above no longer find the module's functions`);
+  assert.ok(names.size > 50, `${names.size} names: the patterns above no longer find the module's functions`);
   const found = [];
   code.split("\n").forEach((line, n) => {
     for (const name of names) {

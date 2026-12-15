@@ -280,14 +280,21 @@ Once installed, the model records work items, practices, proposals, artifacts an
 tools; the session's start tells it those tools and the flows' steps, and each prompt carries the work items on
 the way, the current step's practices and what other sessions decided since.
 
-In Antigravity's app the workbench is the Gemworks panel beside the conversation: open it from the main window's
-"…" menu under Plugins → gemworks, or ask the model to open the Gemworks panel. It shows what waits for you, each
-answer a button that says it in the conversation for you; the work items on the way and the step each has reached;
-their latest artifacts, a file opening in a tab beside the conversation; and what other sessions decided. It reads
-the record again every three seconds. The GEML board page above (`.geml/board.geml`) is still written at each prompt
-and each turn's end; in the CLI, that page is what you read. There is no band above the prompt; "Make it a rule" and
-the corrections ledger are not here, and no rule holds a call here: Antigravity has no hook before a call. The geml
-plugin has no Antigravity version yet, so view the board page with the GEML extension in a VS Code–style editor
+In Antigravity's app the workbench is the Gemworks board beside the conversation: open it from the main window's
+"…" menu under Plugins → gemworks, or ask the model to open the Gemworks panel. It is the same board as Claude Code's:
+the band's one thing and its buttons on top, then the sessions, work items, artifacts, flows and tools tabs, with
+share, settings and about. A button such as an answer or "Done" says it in the conversation for you; what is for the
+model (the brief to carry on with a piece of work) goes to it with your next message. It reads the record again every
+three seconds. The GEML board page above (`.geml/board.geml`) is still written at each prompt and each turn's end; in
+the CLI, that page is what you read.
+
+The hook before a call does what it does on Codex: a blocked use, a verb only a person runs and a call the project's
+rules hold are refused before they run, with why; a command that reaches beyond this machine, such as `git push` or a
+publish, waits every time for you to let it through in Antigravity's own confirmation. "Make it a rule" is beside each
+practice on the flows tab; the model then writes the rule with the `rule` tool. Not here yet: the corrections ledger
+and the background critique (they need Claude Code's small model and subagents), and tidying or splitting a
+conversation (Antigravity lets no plugin change a conversation). After the plugin updates, restart Antigravity for it to
+take effect. The geml plugin has no Antigravity version yet, so view the board page with the GEML extension in a VS Code–style editor
 (Antigravity IDE included) or with Chrome's GEML Viewer.
 
 ### Cursor

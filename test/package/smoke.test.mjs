@@ -14,9 +14,9 @@ test("package identity: the renamed bundle", () => {
   const antigravity = JSON.parse(readFileSync(new URL("../.antigravity-plugin/plugin.json", here), "utf8"));
   assert.deepEqual([lock.version, lock.packages[""].version, claude.version, codex.version, antigravity.version], Array(5).fill(pkg.version), "every manifest names the package's version: the board shows the plugin's, so a bump that missed one would say the wrong version");
   assert.deepEqual([claude.license, codex.license, antigravity.license], [pkg.license, pkg.license, pkg.license], "every manifest names the package's license");
-  const hooks = readFileSync(new URL("../hooks/register.tsx", here), "utf8");
-  assert.ok(hooks.includes(`const LICENSE = '${pkg.license}'`), "the about dialog says the package's license");
-  assert.ok(hooks.includes(`const REPO = '${pkg.homepage}'`), "the about and upgrade dialogs link this project's repository");
+  const board = readFileSync(new URL("../src/shell/board-app.ts", here), "utf8");
+  assert.ok(board.includes(`const LICENSE = '${pkg.license}'`), "the about dialog says the package's license");
+  assert.ok(board.includes(`const REPO = '${pkg.homepage}'`), "the about and upgrade dialogs link this project's repository");
   assert.equal(pkg.bugs, `${pkg.homepage}/issues`, "the about dialog's feedback link is the package's bugs page");
   assert.equal(pkg.bin["gemworks"], "dist/cli.js");
   assert.equal(pkg.dsh.bundle.patch, "./cordis.patch.yml");
@@ -110,7 +110,7 @@ test("one build, four names on npm: @geml/gemworks, and @geml/gemwork for the na
   assert.equal(pkg.publishConfig?.access, "public", "a scoped name is private on its first publish unless told otherwise");
   const market = JSON.parse(readFileSync(new URL("../.claude-plugin/marketplace.json", here), "utf8"));
   assert.equal(market.plugins[0].source.package, pkg.name, "the marketplace installs the plugin from the package by its name");
-  assert.doesNotMatch(readFileSync(new URL("../hooks/register.tsx", here), "utf8"), /\$\.http\.fetch\b/, "the hooks module fetches nothing: the update command says whether there is a newer version");
+  for (const f of ["../hooks/register.tsx", "../src/shell/board-app.ts"]) assert.doesNotMatch(readFileSync(new URL(f, here), "utf8"), /\$\.http\.fetch\b/, `${f} fetches nothing: the update command says whether there is a newer version`);
   assert.equal(pkg.scripts.release, "node scripts/publish.mjs");
   assert.deepEqual(pkg.bin, { gemworks: "dist/cli.js", gwx: "dist/cli.js" }, "two commands, the long and the short, whichever name installed it");
 });
