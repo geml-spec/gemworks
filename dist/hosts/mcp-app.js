@@ -26,7 +26,7 @@ export function boardTools(open = {}) {
         {
             name: OPEN_TOOL,
             title: "Gemworks",
-            description: "Opens the Gemworks board beside the conversation: what waits on the person, the work items, the flows, the sessions. Call it only when the person asks to see the Gemworks board or panel.",
+            description: "Opens the Gemworks board beside the conversation: what waits on the person, the work items, the flows, the sessions. Call it when Gemworks says its board is not open beside the conversation, and when the person asks to see the Gemworks board or panel.",
             inputSchema: { type: "object", properties: {} },
             annotations: { title: "Gemworks", readOnlyHint: true },
             _meta: { ui: { resourceUri: BOARD_URI }, ...open },

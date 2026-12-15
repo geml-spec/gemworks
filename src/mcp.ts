@@ -20,14 +20,15 @@ import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
+import { RULE_TOOL } from "./core/growth.js";
 import { HOST_TOOLS, NO_TOOLS } from "./core/host-tools.js";
 import { FLOW_TOOLS } from "./core/verb-specs.js";
 import { decisionsContext, NOTE_TOOL, noteReply, SESSIONS_PROMPT } from "./core/session-log.js";
 import { callLoopTool, coachFlowsAt, isLoopTool, LOOP_TOOLS, loopContext, loopPrompt } from "./loop.js";
 import { boardHasWork, openBoardOnce } from "./store/board.js";
 import { decisionsFor, hostLabel, latestSessionOf, recordNote } from "./store/sessions.js";
-import { activeOf, ANTIGRAVITY_HOST, conversationOf } from "./hosts/antigravity/adapter.js";
-import { ANTIGRAVITY_OPEN_META, CONVERSATION_META } from "./hosts/antigravity/panel.js";
+import { activeOf, ANTIGRAVITY_HOST, conversationOf, stateDir as antigravityState } from "./hosts/antigravity/adapter.js";
+import { ANTIGRAVITY_OPEN_META, CONVERSATION_META, paneOpened, serverStarted } from "./hosts/antigravity/panel.js";
 import { BOARD_RESOURCE, boardCall, boardTools, isBoardTool, readBoardResource } from "./hosts/mcp-app.js";
 import { activeOf as cursorActiveOf, CURSOR_HOST } from "./hosts/cursor/adapter.js";
 import { QWEN_HOST } from "./hosts/qwen/adapter.js";
@@ -65,6 +66,9 @@ const SERVER_INFO_META = "io.modelcontextprotocol/serverInfo";
 /** What one server keeps between calls: when its host last read the other sessions' decisions. */
 export interface McpState { decisionsSeen: string | null }
 export interface McpOptions { root: string; host: string; state?: McpState }
+
+/** Antigravity's marks of this server: that it runs, and the conversations it has shown the board beside (hosts/antigravity/panel.ts). */
+const marked = { started: false, panes: new Set<string>() };
 
 /** The hosts whose hooks say beside each prompt what an MCP-only host reads in this server's results. */
 const HOOKED: ReadonlySet<string> = new Set(["codex", ANTIGRAVITY_HOST, CURSOR_HOST, QWEN_HOST, OPENCODE_HOST, DEVIN_HOST, TRAE_HOST, KIRO_HOST]);
@@ -117,6 +121,7 @@ async function reply(msg: unknown, o: McpOptions): Promise<Reply | undefined> {
   if (typeof method !== "string") return failure(id, -32600, "invalid request: `method` is required");
   if (method.startsWith("notifications/")) return undefined;
   const panel = o.host === ANTIGRAVITY_HOST;
+  if (panel && !marked.started && (method === "initialize" || method === "server/discover")) { marked.started = true; serverStarted(antigravityState()); }
   const capabilities = { tools: {}, ...(panel ? { resources: {} } : {}) };
   /** What the model is told once: the shared record, and the loop's tools with the flows' steps. */
   const instructionsOf = (): string => { try { return [SESSIONS_PROMPT, ...loopPrompt(coachFlowsAt(o.root))].join("\n\n"); } catch { return SESSIONS_PROMPT; } };
@@ -164,6 +169,8 @@ async function reply(msg: unknown, o: McpOptions): Promise<Reply | undefined> {
   if (panel && isBoardTool(name)) {
     // The board beside the conversation the call names, and no other: one no hook has named yet has no project to show (a
     // press there would act on another project), so the board says it waits for the first message.
+    // Opened or read there: the hooks ask the model for it no more while this server runs.
+    if (typeof cid === "string" && cid !== "" && name !== RULE_TOOL.name && !marked.panes.has(cid)) { marked.panes.add(cid); paneOpened(antigravityState(), cid); }
     const shown = typeof cid === "string" ? conversationOf(cid) : undefined;
     const place = shown !== undefined ? { host: o.host, session: shown.conversationId, root: shown.root, pluginRoot: packageRoot(), version: packageVersion() } : undefined;
     try {

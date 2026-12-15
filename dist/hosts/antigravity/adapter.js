@@ -44,6 +44,7 @@ import { outwardAllowed } from "../../store/dictionary.js";
 import { recordPrompt } from "../../store/sessions.js";
 import { wordsFor } from "../../shell/text.js";
 import { hostStateDir, runHooked } from "../hooked.js";
+import { OPEN_PROMPT, paneToOpen } from "./panel.js";
 export const ANTIGRAVITY_HOST = "antigravity";
 /** Where the adapter keeps a conversation's state and the pointer to the active one. */
 export function stateDir(home = homedir()) {
@@ -284,7 +285,9 @@ async function runEvent(event, text, home, now, o, quiet) {
                 catch { /* missed this once */ }
             }
             const a = await hooked({ kind: "prompt", words: last.text, turn: `${cid}#${last.step}`, personal: true });
-            return a?.kind === "context" ? say({ injectSteps: [{ ephemeralMessage: a.text }] }) : NOTHING;
+            // The board beside the conversation: the model opens it when no running server has shown it there.
+            const told = [...(a?.kind === "context" ? [a.text] : []), ...(paneToOpen(stateDir(home), cid) ? [OPEN_PROMPT] : [])];
+            return told.length > 0 ? say({ injectSteps: [{ ephemeralMessage: told.join("\n\n") }] }) : NOTHING;
         }
         case "PreToolUse": {
             const call = callIn();
