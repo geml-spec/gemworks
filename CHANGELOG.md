@@ -1,5 +1,68 @@
 # Changelog
 
+## [0.4.56] — 2026-12-15
+
+- **Antigravity gets the same board as Claude Code.** Installed as a plugin
+  from the `plugin` branch, gemworks shows its board in a side pane beside an
+  Antigravity conversation: the band's line at the top, the five tabs and the
+  dialogs, built by the same code as Claude Code's. A press that answers says
+  its words in the conversation, since there is no prompt box to fill; a brief
+  goes to the model with your next message. The board opens by itself at a
+  conversation's first message after Antigravity starts, and once closed stays
+  closed until the next start; … → Plugins → gemworks opens it too. The MCP
+  server answers Antigravity's newer handshake (`server/discover`), so its
+  model reaches the gemworks tools.
+
+- **Antigravity's calls are held before they run.** A call a project rule
+  holds, and a command only you may run, is refused before it runs, with the
+  reason; a push or anything else that leaves the machine is put to you in
+  Antigravity's own confirmation, every time. 改成规定 works from its flow tab.
+  What Antigravity cannot have is listed in `docs/hosts.md`: the corrections
+  ledger and the background critique (they need Claude Code's small model and
+  subagents), arranging a conversation's turns, the screenshot button and the
+  clipboard.
+
+- **Two plugin branches.** Publishing writes `plugin`, the whole package,
+  which Antigravity installs from, and `claude-plugin`, the cut Anthropic's
+  plugin directory reads.
+
+- **The upgrade dialog gives this host's update command.** Claude Code's is
+  `claude plugin update`; in an Antigravity plugin folder cloned from the
+  `plugin` branch, it is the two git commands that bring the folder up to
+  date, and a restart loads them.
+
+- **No update check against npm.** The board no longer asks the npm registry
+  for the newest version: the plugin makes no network call of its own. The
+  upgrade dialog shows the version and the update command, which says itself
+  whether there is a newer one. The README says what the plugin reads and
+  where that goes.
+
+- **A press fills the prompt box; nothing is sent until you press Enter.** In
+  Claude Code, every button that used to send a prompt in your name (an answer
+  on the band, 好，做吧, coming back to a work item, splitting or removing
+  turns, closing a merged item) puts its words in the prompt box at the
+  cursor, and 重载插件 puts `/reload-plugins` there instead of running it.
+
+- **A step with two ways back asks which one.** Where a step you judge has
+  several ways back (你要改 to the mockup, 方向不对 to 定稿), each gets its own
+  button. An item sent back to a step owes it from then on, even a step its
+  flow gained after the item had passed that place.
+
+- **Settings reach every open session.** A switch turned in one session (the
+  language, the diagnosis, …) reaches the sessions already open at their next
+  prompt, without a restart. The diagnosis is a switch in the settings dialog
+  again, and every dialog's close button sits centred under a rule.
+
+- **Hosts by name.** The sessions tab, the decisions beside a prompt and the
+  board page name every host from one table, Antigravity included; a session
+  exported as Markdown says which host it ran on.
+
+- **The background critique may spend up to 1M tokens a project a day**, up
+  from 660k.
+
+- **The board stays where it was scrolled** on the desktop app, which had
+  walked it back up a row at each drawing.
+
 ## [0.4.28] — 2026-12-12
 
 - **A step before the mockup: 定稿 (settle).** The feature and design flows

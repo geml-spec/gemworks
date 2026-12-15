@@ -18,10 +18,11 @@ remembers your decisions, and lets your workflow grow. Everything stays on your 
 
 ## What you get in Antigravity
 
-- **The Gemworks board beside the conversation.** Open it from the main window's "…" menu under Plugins →
-  gemworks, or ask the agent to open the Gemworks panel. What waits for you is on top with its buttons, then the
-  sessions, work items, artifacts, flows and tools tabs. A button such as an answer or "Done" says it in the
-  conversation for you.
+- **The Gemworks board beside the conversation.** It opens by itself when a conversation sends its first message
+  after Antigravity starts; closed, it stays closed until the next start. To open it yourself, use the main window's
+  "…" menu under Plugins → gemworks, or ask the agent to open the Gemworks panel. What waits for you is on top with
+  its buttons, then the sessions, work items, artifacts, flows and tools tabs. A button such as an answer or "Done"
+  says it in the conversation for you.
 - **Work items and their steps.** The agent reports each piece of work (a feature, a bugfix, a design…) and the
   step of its flow it has reached; the board shows where each one stands and what it still needs.
 - **Practices at the step they matter.** What the project has learned is kept on the step it belongs to and comes
