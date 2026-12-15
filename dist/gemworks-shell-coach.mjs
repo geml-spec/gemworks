@@ -21,7 +21,7 @@ import {
   triageRows,
   turnWords,
   workRows
-} from "./gemworks-chunk-RCS7NEGT.mjs";
+} from "./gemworks-chunk-DXRO6CAG.mjs";
 import {
   COACH_FLOWS,
   WORK_REMINDER,
@@ -38,7 +38,7 @@ import {
   workItemsOf,
   workPrompt
 } from "./gemworks-chunk-BGZTEZ6C.mjs";
-import "./gemworks-chunk-POYAISHM.mjs";
+import "./gemworks-chunk-SBAX4MHV.mjs";
 export {
   ANSWER_SHOWN,
   ANYWHERE_FOLDED,

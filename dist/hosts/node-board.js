@@ -23,6 +23,27 @@ import { NO_MEMORY } from "../shell/attention.js";
 import { BRIDGE_TIMEOUT_MS } from "../shell/protocol.js";
 /** What a web view can do where its host is an MCP Apps host: no prompt box to fill, no clipboard, no model, no scroll, no screenshot. */
 export const WEB_CAN = Object.freeze({ fill: false, copy: false, model: false, scroll: false, capture: false, critique: false, edit: false });
+/**
+ * How a plugin installed as a clone of the plugin branch is updated, in a terminal: the branch's newest commit fetched alone,
+ * and the folder set to it (the clone holds nothing of the person's own). None for a folder that is no clone of that branch,
+ * such as one a marketplace installed and its host updates, a development checkout on another branch, or a path that would
+ * not survive being quoted.
+ */
+export function gitUpdate(root) {
+    if (/["$`]/.test(root))
+        return [];
+    let head;
+    try {
+        head = readFileSync(join(root, ".git", "HEAD"), "utf8");
+    }
+    catch {
+        return [];
+    }
+    if (head.trim() !== "ref: refs/heads/plugin")
+        return [];
+    const at = `git -C "${root}"`;
+    return [`${at} fetch --depth 1 origin plugin`, `${at} reset --hard FETCH_HEAD`];
+}
 /** The surface the board's rows are built for: one that draws pictures, as the desktop does. */
 export const WEB_SURFACE = "web";
 /** How often a view reads the record again: the hooks and the model's tools write it from other processes. */
@@ -169,7 +190,7 @@ export class NodeBoard {
                 }),
             },
             env: { get: async (name) => process.env[name] },
-            plugin: { root: o.pluginRoot },
+            plugin: { root: o.pluginRoot, update: gitUpdate(o.pluginRoot) },
             session: { id: async () => o.session },
             store: fileStore(join(o.home ?? join(homedir(), ".gemworks"), o.host, "store.json")),
             prompt: {

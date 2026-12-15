@@ -33,7 +33,7 @@ import {
   versionSlot,
   wordsNow,
   writeRule
-} from "./gemworks-chunk-THL4WJ4V.mjs";
+} from "./gemworks-chunk-UGJT3AUG.mjs";
 import {
   BOARD_ID,
   DIALOG_ID,
@@ -41,7 +41,7 @@ import {
   inputAction,
   outwardOf,
   outwardQuestion
-} from "./gemworks-chunk-EN5O5KBH.mjs";
+} from "./gemworks-chunk-NKCKMIBG.mjs";
 import {
   BOARD_ACT_TOOL,
   BOARD_MIME,
@@ -87,10 +87,10 @@ import {
   unlabelledPrompts,
   useWorkflow,
   writeBoard
-} from "./gemworks-chunk-TN3VHM23.mjs";
+} from "./gemworks-chunk-QDNMH447.mjs";
 import {
   RULE_TOOL
-} from "./gemworks-chunk-ORJZFEVB.mjs";
+} from "./gemworks-chunk-JACLHJJS.mjs";
 import {
   LABEL_GUIDE,
   defaultPeriods,
@@ -99,12 +99,12 @@ import {
   report,
   reportText
 } from "./gemworks-chunk-MGXW2C6H.mjs";
-import "./gemworks-chunk-JIR53QGW.mjs";
+import "./gemworks-chunk-CBFWQHYA.mjs";
 import {
   BRIDGE_TIMEOUT_MS,
   cellWidth,
   decodeRequest
-} from "./gemworks-chunk-RCS7NEGT.mjs";
+} from "./gemworks-chunk-DXRO6CAG.mjs";
 import {
   NOTE_TOOL,
   SESSIONS_PROMPT,
@@ -116,7 +116,7 @@ import {
 import {
   langOf,
   wordsFor
-} from "./gemworks-chunk-POYAISHM.mjs";
+} from "./gemworks-chunk-SBAX4MHV.mjs";
 import {
   FLOW_TOOLS,
   canonical,
@@ -2239,6 +2239,18 @@ import { existsSync as existsSync4, mkdirSync as mkdirSync10, readdirSync, readF
 import { homedir as homedir9 } from "node:os";
 import { dirname as dirname2, join as join11 } from "node:path";
 var WEB_CAN = Object.freeze({ fill: false, copy: false, model: false, scroll: false, capture: false, critique: false, edit: false });
+function gitUpdate(root) {
+  if (/["$`]/.test(root)) return [];
+  let head;
+  try {
+    head = readFileSync5(join11(root, ".git", "HEAD"), "utf8");
+  } catch {
+    return [];
+  }
+  if (head.trim() !== "ref: refs/heads/plugin") return [];
+  const at = `git -C "${root}"`;
+  return [`${at} fetch --depth 1 origin plugin`, `${at} reset --hard FETCH_HEAD`];
+}
 var WEB_SURFACE = "web";
 var FRESH_MS = 3e3;
 function fileStore(path) {
@@ -2412,7 +2424,7 @@ var NodeBoard = class {
         })
       },
       env: { get: async (name) => process.env[name] },
-      plugin: { root: o.pluginRoot },
+      plugin: { root: o.pluginRoot, update: gitUpdate(o.pluginRoot) },
       session: { id: async () => o.session },
       store: fileStore(join11(o.home ?? join11(homedir9(), ".gemworks"), o.host, "store.json")),
       prompt: {
