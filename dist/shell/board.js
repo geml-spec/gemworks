@@ -9,6 +9,7 @@ import { othersWaiting, pendingList, shortReason } from "./inbox.js";
 import { MADE_VIEW, madeTabRows } from "./made.js";
 import { promptLine, promptTail } from "./sessions.js";
 import { promptShown } from "../core/transcript.js";
+import { hostName } from "../core/session-log.js";
 import { CRITIQUE_DAILY, pendingTriage, spendByDay } from "../core/critique.js";
 import { manualRows, workRows } from "./coach.js";
 import { ZH } from "./text.js";
@@ -1073,17 +1074,7 @@ function turnRows(p, until, commits, t, columns, unfold = { scrolls: true, expan
     }
     return rows;
 }
-/** A host's name for people. */
-export function hostName(host) {
-    switch (host) {
-        case "claude-code": return "Claude";
-        case "codex": return "Codex";
-        case "gemini": return "Gemini";
-        case "dsh": return "DeepSeek";
-        case "pi": return "pi";
-        default: return host;
-    }
-}
+export { hostName };
 /** A session as the session tab names it: this one, or the tool and where it works. */
 export function sessionLabel(s, own, t = ZH) {
     if (s.id === own)

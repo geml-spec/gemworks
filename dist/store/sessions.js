@@ -209,10 +209,8 @@ export function branchesElsewhere(open, own) {
     }
     return out;
 }
-/** A host's name for the line beside a prompt. */
-export function hostLabel(host) {
-    return { "claude-code": "Claude", codex: "Codex", cursor: "Cursor", qwen: "Qwen", opencode: "OpenCode", devin: "Devin", trae: "TRAE", kiro: "Kiro", gemini: "Gemini", dsh: "DeepSeek", pi: "pi" }[host] ?? host;
-}
+/** A host's name for the line beside a prompt: the one table, core/session-log.ts. */
+export { hostName as hostLabel } from "../core/session-log.js";
 /** Whether a shell command makes a commit. */
 export function commits(command) {
     return /\bgit\b[^\n|;&]*\bcommit\b/.test(command);

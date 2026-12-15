@@ -228,6 +228,8 @@ export interface SeenRun {
     exit: number;
     at: string;
 }
+/** A host's name for people: the session tab, the decisions beside a prompt, the board page, an export; a host it does not know, as recorded. */
+export declare function hostName(host: string): string;
 /** A log's file name: the host and the session's id, neither able to leave the directory. */
 export declare function logName(host: string, id: string): string;
 /** The name an earlier log had (plain JSON lines): read, and carried into the GEML one when the session writes next. */

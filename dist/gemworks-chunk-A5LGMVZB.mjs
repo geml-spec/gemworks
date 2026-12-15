@@ -25,7 +25,7 @@ import {
   proposalsText,
   ruleRefusal,
   rulesText
-} from "./gemworks-chunk-JACLHJJS.mjs";
+} from "./gemworks-chunk-YIFAJIEW.mjs";
 import {
   EMPTY_LEDGER,
   FAILING_AFTER,
@@ -61,7 +61,7 @@ import {
   slugOf,
   transcriptEvents,
   waitsOnPerson
-} from "./gemworks-chunk-CBFWQHYA.mjs";
+} from "./gemworks-chunk-TCRCTII7.mjs";
 import {
   TODO_CAP,
   closestPractices,
@@ -74,7 +74,7 @@ import {
   practicesText,
   processGaps,
   servedRequest
-} from "./gemworks-chunk-DXRO6CAG.mjs";
+} from "./gemworks-chunk-UYNPA3EJ.mjs";
 import {
   COACH_FLOWS,
   ENVIRONMENT_WORDS,
@@ -87,6 +87,7 @@ import {
   currentTurn,
   decisionsSince,
   formatLog,
+  hostName,
   isLogName,
   itemProgress,
   legacyLogName,
@@ -105,7 +106,7 @@ import {
   workEvents,
   workItemsOf,
   workPrompt
-} from "./gemworks-chunk-BGZTEZ6C.mjs";
+} from "./gemworks-chunk-LMRMRRP7.mjs";
 import {
   langOf,
   wordsFor
@@ -1559,9 +1560,6 @@ function branchesElsewhere(open, own) {
   }
   return out;
 }
-function hostLabel(host) {
-  return { "claude-code": "Claude", codex: "Codex", cursor: "Cursor", qwen: "Qwen", opencode: "OpenCode", devin: "Devin", trae: "TRAE", kiro: "Kiro", gemini: "Gemini", dsh: "DeepSeek", pi: "pi" }[host] ?? host;
-}
 function commits(command) {
   return /\bgit\b[^\n|;&]*\bcommit\b/.test(command);
 }
@@ -2352,7 +2350,7 @@ function boardInput(root, now, lang, updated) {
     decisions: decisionsFor(root, "", null, now.toISOString()),
     linkOf: (row) => linkOf(row, home),
     clock,
-    hostName: hostLabel,
+    hostName,
     t
   };
 }
@@ -3669,7 +3667,6 @@ export {
   recordFile2 as recordFile,
   recordAnswer,
   decisionsFor,
-  hostLabel,
   commits,
   runVerb,
   LOOP_TOOLS,

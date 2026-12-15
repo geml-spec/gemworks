@@ -33,7 +33,7 @@ import {
   versionSlot,
   wordsNow,
   writeRule
-} from "./gemworks-chunk-UGJT3AUG.mjs";
+} from "./gemworks-chunk-72SATUJJ.mjs";
 import {
   BOARD_ID,
   DIALOG_ID,
@@ -41,7 +41,7 @@ import {
   inputAction,
   outwardOf,
   outwardQuestion
-} from "./gemworks-chunk-NKCKMIBG.mjs";
+} from "./gemworks-chunk-SIDUUIET.mjs";
 import {
   BOARD_ACT_TOOL,
   BOARD_MIME,
@@ -67,7 +67,6 @@ import {
   contextOf,
   decisionsFor,
   handleRequest,
-  hostLabel,
   isLoopTool,
   labelledRows,
   latestSessionOf,
@@ -87,10 +86,10 @@ import {
   unlabelledPrompts,
   useWorkflow,
   writeBoard
-} from "./gemworks-chunk-QDNMH447.mjs";
+} from "./gemworks-chunk-A5LGMVZB.mjs";
 import {
   RULE_TOOL
-} from "./gemworks-chunk-JACLHJJS.mjs";
+} from "./gemworks-chunk-YIFAJIEW.mjs";
 import {
   LABEL_GUIDE,
   defaultPeriods,
@@ -99,20 +98,21 @@ import {
   report,
   reportText
 } from "./gemworks-chunk-MGXW2C6H.mjs";
-import "./gemworks-chunk-CBFWQHYA.mjs";
+import "./gemworks-chunk-TCRCTII7.mjs";
 import {
   BRIDGE_TIMEOUT_MS,
   cellWidth,
   decodeRequest
-} from "./gemworks-chunk-DXRO6CAG.mjs";
+} from "./gemworks-chunk-UYNPA3EJ.mjs";
 import {
   NOTE_TOOL,
   SESSIONS_PROMPT,
   WORK_REMINDER,
   currentTurn,
   decisionsContext,
+  hostName,
   noteReply
-} from "./gemworks-chunk-BGZTEZ6C.mjs";
+} from "./gemworks-chunk-LMRMRRP7.mjs";
 import {
   langOf,
   wordsFor
@@ -491,7 +491,7 @@ async function runCodex(text3, env, platform = process.platform) {
         const fresh = decisionsFor(root, sid, state.decisionsSeen, now);
         state.decisionsSeen = now;
         writeState(file, state);
-        if (fresh.length > 0) shared = decisionsContext(fresh, (d) => `${hostLabel(d.host)}${d.branch !== void 0 ? ` \xB7 ${d.branch}` : ""}\uFF0C${new Date(d.at).toTimeString().slice(0, 5)}`);
+        if (fresh.length > 0) shared = decisionsContext(fresh, (d) => `${hostName(d.host)}${d.branch !== void 0 ? ` \xB7 ${d.branch}` : ""}\uFF0C${new Date(d.at).toTimeString().slice(0, 5)}`);
       });
       if (state.acted === true) {
         state.acted = false;
@@ -807,7 +807,7 @@ async function runCursor(text3, env, o = {}) {
         if (ev.prompt !== void 0 && ev.prompt.trim() !== "" && ev.prompt.trim() !== WORK_REMINDER.trim()) recordPrompt(root, CURSOR_HOST, sid, ev.prompt, now);
         const fresh = decisionsFor(root, sid, state.decisionsSeen, now);
         state.decisionsSeen = now;
-        if (fresh.length > 0) pending.push(decisionsContext(fresh, (d) => `${hostLabel(d.host)}${d.branch !== void 0 ? ` \xB7 ${d.branch}` : ""}\uFF0C${new Date(d.at).toTimeString().slice(0, 5)}`));
+        if (fresh.length > 0) pending.push(decisionsContext(fresh, (d) => `${hostName(d.host)}${d.branch !== void 0 ? ` \xB7 ${d.branch}` : ""}\uFF0C${new Date(d.at).toTimeString().slice(0, 5)}`));
       });
       Object.assign(state, { acted: false, answer: "" });
       record(() => {
@@ -1080,7 +1080,7 @@ async function runHooked(host, tools, sid, root, ev, o = {}) {
         if (words !== void 0 && words.trim() !== "") recordPrompt(root, host, sid, words, now);
         const fresh = decisionsFor(root, sid, state.decisionsSeen, now);
         state.decisionsSeen = now;
-        if (fresh.length > 0) shared = decisionsContext(fresh, (d) => `${hostLabel(d.host)}${d.branch !== void 0 ? ` \xB7 ${d.branch}` : ""}\uFF0C${new Date(d.at).toTimeString().slice(0, 5)}`);
+        if (fresh.length > 0) shared = decisionsContext(fresh, (d) => `${hostName(d.host)}${d.branch !== void 0 ? ` \xB7 ${d.branch}` : ""}\uFF0C${new Date(d.at).toTimeString().slice(0, 5)}`);
       });
       state.acted = false;
       state.reminded = false;
@@ -2841,7 +2841,7 @@ async function reply(msg, o) {
       const now = (/* @__PURE__ */ new Date()).toISOString();
       const fresh = decisionsFor(root, sessionOf(), state.decisionsSeen, now);
       state.decisionsSeen = now;
-      if (fresh.length > 0) news = decisionsContext(fresh, (d) => `${hostLabel(d.host)}${d.branch !== void 0 ? ` \xB7 ${d.branch}` : ""}\uFF0C${new Date(d.at).toTimeString().slice(0, 5)}`);
+      if (fresh.length > 0) news = decisionsContext(fresh, (d) => `${hostName(d.host)}${d.branch !== void 0 ? ` \xB7 ${d.branch}` : ""}\uFF0C${new Date(d.at).toTimeString().slice(0, 5)}`);
     } catch {
     }
     return text2(id, news !== "" ? `${body}

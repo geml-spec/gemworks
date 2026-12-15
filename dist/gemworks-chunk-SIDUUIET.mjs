@@ -1,7 +1,7 @@
 import {
   promptShown,
   waitsOnPerson
-} from "./gemworks-chunk-CBFWQHYA.mjs";
+} from "./gemworks-chunk-TCRCTII7.mjs";
 import {
   CRITIQUE_DAILY,
   MADE_VIEW,
@@ -23,10 +23,11 @@ import {
   waitedText,
   workRows,
   wrapCells
-} from "./gemworks-chunk-DXRO6CAG.mjs";
+} from "./gemworks-chunk-UYNPA3EJ.mjs";
 import {
-  SAME_PROMPT_MS
-} from "./gemworks-chunk-BGZTEZ6C.mjs";
+  SAME_PROMPT_MS,
+  hostName
+} from "./gemworks-chunk-LMRMRRP7.mjs";
 import {
   ZH
 } from "./gemworks-chunk-SBAX4MHV.mjs";
@@ -483,7 +484,7 @@ function logExport(s, t, format = "geml", project) {
   const title = t("\u4F1A\u8BDD {0}", s.id);
   const turns = [...s.turns].sort((a, b) => a.turn - b.turn);
   if (format === "md") {
-    const lines = [`# ${title}`, ""];
+    const lines = [`# ${title} \xB7 ${hostName(s.host)}`, ""];
     for (const turn of turns) {
       lines.push(`## ${t("\u7B2C {0} \u8F6E \xB7 {1}", turn.turn, hhmm(turn.at))}`, "", `**${t("\u63D0\u95EE")}**`, "", promptShown(turn.prompt).replace(/\r\n?/g, "\n"), "");
       if (turn.answer !== void 0) lines.push(`**${t("\u56DE\u7B54")}**`, "", turn.answer.replace(/\r\n?/g, "\n"), "");
@@ -1502,22 +1503,6 @@ function turnRows(p, until, commits, t, columns, unfold = { scrolls: true, expan
   }
   return rows;
 }
-function hostName(host) {
-  switch (host) {
-    case "claude-code":
-      return "Claude";
-    case "codex":
-      return "Codex";
-    case "gemini":
-      return "Gemini";
-    case "dsh":
-      return "DeepSeek";
-    case "pi":
-      return "pi";
-    default:
-      return host;
-  }
-}
 function sessionLabel(s, own, t = ZH) {
   if (s.id === own) return t("\u672C\u4F1A\u8BDD");
   const where = s.branch ?? (s.checkout !== void 0 ? s.checkout.split(/[\\/]/).filter((x) => x !== "").pop() : void 0);
@@ -1668,7 +1653,6 @@ export {
   entryWords,
   journalRows,
   sessionRows,
-  hostName,
   sessionLabel,
   decisionRows,
   memoryRows,
