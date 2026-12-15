@@ -280,8 +280,10 @@ Once installed, the model records work items, practices, proposals, artifacts an
 tools; the session's start tells it those tools and the flows' steps, and each prompt carries the work items on
 the way, the current step's practices and what other sessions decided since.
 
-In Antigravity's app the workbench is the Gemworks board beside the conversation: open it from the main window's
-"…" menu under Plugins → gemworks, or ask the model to open the Gemworks panel. It is the same board as Claude Code's:
+In Antigravity's app the workbench is the Gemworks board beside the conversation. It opens by itself when a
+conversation sends its first message after Antigravity starts (the model opens it); closed, it stays closed until
+Antigravity starts again. To open it yourself, use the main window's "…" menu under Plugins → gemworks, or ask the model
+to open the Gemworks panel. It is the same board as Claude Code's:
 the band's one thing and its buttons on top, then the sessions, work items, artifacts, flows and tools tabs, with
 share, settings and about. A button such as an answer or "Done" says it in the conversation for you; what is for the
 model (the brief to carry on with a piece of work) goes to it with your next message. It reads the record again every

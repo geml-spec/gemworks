@@ -373,3 +373,41 @@ test("updating the plugin where Antigravity installed it: a clone of the plugin 
     for (const [k, v] of Object.entries(was)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
   }
 });
+
+test("the board opens by itself beside a conversation: a new prompt asks the model to open it while a gemworks server runs and none still running has shown it there; once shown, not again until Antigravity starts again", async () => {
+  const { OPEN_PROMPT, paneOpened, paneToOpen, serverStarted } = await import("../../dist/hosts/antigravity/panel.js");
+  const { stateDir } = await import("../../dist/hosts/antigravity/adapter.js");
+  const home = mkdtempSync(join(tmpdir(), "gemworks-agy-home-"));
+  const dir = stateDir(home);
+  // A process that has ended: a server or a board of an earlier start of Antigravity.
+  const gone = spawnSync(process.execPath, ["-e", ""]).pid;
+  assert.equal(paneToOpen(dir, "conv-o"), false, "no server: nothing could open it");
+  serverStarted(dir, gone);
+  assert.equal(paneToOpen(dir, "conv-o"), false, "a server that has stopped");
+  serverStarted(dir);
+  assert.equal(paneToOpen(dir, "conv-o"), true, "a running server, the board never beside the conversation");
+  paneOpened(dir, "conv-o", gone);
+  assert.equal(paneToOpen(dir, "conv-o"), true, "shown under an earlier start: closed since");
+  paneOpened(dir, "conv-o");
+  assert.equal(paneToOpen(dir, "conv-o"), false, "shown by the running server: left as the person left it");
+  // Through the hook: the prompt's transient message carries the ask, for the conversation the board has not been beside only.
+  const root = gitRepo();
+  const transcript = join(home, "transcript_full.jsonl");
+  const ev = (cid, extra = {}) => JSON.stringify({ conversationId: cid, workspacePaths: [root.split("\\").join("/")], transcriptPath: transcript, modelName: "m", ...extra });
+  writeFileSync(transcript, `${JSON.stringify({ step_index: 0, type: "USER_INPUT", source: "USER_EXPLICIT", content: "<USER_REQUEST>你好</USER_REQUEST>" })}\n`);
+  for (const cid of ["conv-new", "conv-o"]) await runAntigravity("SessionStart", ev(cid), home);
+  const fresh = await agyJson("PreInvocation", ev("conv-new", { invocationNum: 0 }), home);
+  assert.ok(fresh.injectSteps[0].ephemeralMessage.includes(OPEN_PROMPT), JSON.stringify(fresh));
+  assert.ok(!(await agy("PreInvocation", ev("conv-o", { invocationNum: 0 }), home)).includes(OPEN_PROMPT), "the board already beside it");
+  // The server marks itself when it starts, and a conversation when its board opens or is read there; the model's rule tool is no board.
+  const serve = mkdtempSync(join(tmpdir(), "gemworks-agy-home-"));
+  agyServe(serve, [
+    tagged(1, "server/discover"),
+    tagged(2, "tools/call", { name: "panel", arguments: {} }, "conv-m"),
+    tagged(3, "tools/call", { name: "rule", arguments: {} }, "conv-r"),
+  ]);
+  const pidOf = (file) => JSON.parse(readFileSync(join(stateDir(serve), file), "utf8")).pid;
+  assert.equal(typeof pidOf("server.json"), "number");
+  assert.equal(pidOf(join("panes", "conv-m.json")), pidOf("server.json"), "the board shown by that server");
+  assert.throws(() => pidOf(join("panes", "conv-r.json")), "no board for a rule");
+});
