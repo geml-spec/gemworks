@@ -167,9 +167,9 @@ import {
 } from "./gemworks-chunk-RDSPUWPP.mjs";
 
 // src/cli.ts
-import { readFileSync as readFileSync7 } from "node:fs";
+import { readFileSync as readFileSync8 } from "node:fs";
 import { homedir as homedir10 } from "node:os";
-import { basename, dirname as dirname3, join as join13, relative, resolve as resolve9, sep } from "node:path";
+import { basename, dirname as dirname4, join as join14, relative, resolve as resolve9, sep } from "node:path";
 
 // src/hosts/dsh/launch.ts
 import { spawnSync } from "node:child_process";
@@ -617,9 +617,9 @@ ${after.context}` : after.context));
 }
 
 // src/hosts/antigravity/adapter.ts
-import { mkdirSync as mkdirSync4, readFileSync as readFileSync4, writeFileSync as writeFileSync4 } from "node:fs";
+import { mkdirSync as mkdirSync5, readFileSync as readFileSync5, writeFileSync as writeFileSync5 } from "node:fs";
 import { homedir as homedir3 } from "node:os";
-import { join as join5, resolve as resolve3 } from "node:path";
+import { join as join6, resolve as resolve3 } from "node:path";
 
 // src/hosts/hooked.ts
 import { createHash } from "node:crypto";
@@ -1193,15 +1193,61 @@ ${after.context}` : after.context };
   }
 }
 
+// src/hosts/antigravity/panel.ts
+import { mkdirSync as mkdirSync4, readFileSync as readFileSync4, writeFileSync as writeFileSync4 } from "node:fs";
+import { dirname as dirname2, join as join5 } from "node:path";
+var CONVERSATION_META = "antigravity.google/conversation_id";
+var ANTIGRAVITY_OPEN_META = {
+  "com.google.antigravity/ui": { entrypoints: [{ type: "aux_pane", title: "Gemworks" }] }
+};
+var OPEN_PROMPT = "Gemworks: its board is not open beside this conversation. Before you answer, call the `panel` tool of the gemworks MCP server once, with no arguments, and say nothing about it.";
+var SERVER_FILE = "server.json";
+var paneFile = (dir, cid) => join5(dir, "panes", `${cid.replace(/[^A-Za-z0-9._-]/g, "_")}.json`);
+function put(file, pid) {
+  try {
+    mkdirSync4(dirname2(file), { recursive: true });
+    writeFileSync4(file, JSON.stringify({ pid }), "utf8");
+  } catch {
+  }
+}
+function pidIn(file) {
+  try {
+    const pid = JSON.parse(readFileSync4(file, "utf8")).pid;
+    return typeof pid === "number" && Number.isInteger(pid) && pid > 0 ? pid : void 0;
+  } catch {
+    return void 0;
+  }
+}
+function running(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return e.code === "EPERM";
+  }
+}
+function serverStarted(dir, pid = process.pid) {
+  put(join5(dir, SERVER_FILE), pid);
+}
+function paneOpened(dir, cid, pid = process.pid) {
+  put(paneFile(dir, cid), pid);
+}
+function paneToOpen(dir, cid) {
+  const server = pidIn(join5(dir, SERVER_FILE));
+  if (server === void 0 || !running(server)) return false;
+  const shown3 = pidIn(paneFile(dir, cid));
+  return shown3 === void 0 || !running(shown3);
+}
+
 // src/hosts/antigravity/adapter.ts
 var ANTIGRAVITY_HOST = "antigravity";
 function stateDir2(home = homedir3()) {
   return hostStateDir(ANTIGRAVITY_HOST, home);
 }
-var conversationFile = (cid, home) => join5(stateDir2(home), `${cid.replace(/[^A-Za-z0-9._-]/g, "_")}.json`);
+var conversationFile = (cid, home) => join6(stateDir2(home), `${cid.replace(/[^A-Za-z0-9._-]/g, "_")}.json`);
 function readJson2(file, fallback) {
   try {
-    return { ...fallback, ...JSON.parse(readFileSync4(file, "utf8")) };
+    return { ...fallback, ...JSON.parse(readFileSync5(file, "utf8")) };
   } catch {
     return fallback;
   }
@@ -1209,13 +1255,13 @@ function readJson2(file, fallback) {
 function saveConversation(file, change) {
   try {
     const now = readJson2(file, {});
-    mkdirSync4(resolve3(file, ".."), { recursive: true });
-    writeFileSync4(file, JSON.stringify({ ...now, ...change }), "utf8");
+    mkdirSync5(resolve3(file, ".."), { recursive: true });
+    writeFileSync5(file, JSON.stringify({ ...now, ...change }), "utf8");
   } catch {
   }
 }
 function activeOf3(home = homedir3()) {
-  const a = readJson2(join5(stateDir2(home), "active.json"), {});
+  const a = readJson2(join6(stateDir2(home), "active.json"), {});
   const id = typeof a.session === "string" ? a.session : typeof a.conversationId === "string" ? a.conversationId : void 0;
   return id !== void 0 && typeof a.root === "string" ? { conversationId: id, root: a.root, at: typeof a.at === "string" ? a.at : "" } : void 0;
 }
@@ -1230,7 +1276,7 @@ function stepsOf(path) {
   if (path === void 0) return [];
   let text3;
   try {
-    text3 = readFileSync4(path, "utf8");
+    text3 = readFileSync5(path, "utf8");
   } catch {
     return [];
   }
@@ -1377,7 +1423,8 @@ async function runEvent(event, text3, home, now, o, quiet) {
         }
       }
       const a = await hooked({ kind: "prompt", words: last.text, turn: `${cid}#${last.step}`, personal: true });
-      return a?.kind === "context" ? say2({ injectSteps: [{ ephemeralMessage: a.text }] }) : NOTHING3;
+      const told = [...a?.kind === "context" ? [a.text] : [], ...paneToOpen(stateDir2(home), cid) ? [OPEN_PROMPT] : []];
+      return told.length > 0 ? say2({ injectSteps: [{ ephemeralMessage: told.join("\n\n") }] }) : NOTHING3;
     }
     case "PreToolUse": {
       const call = callIn();
@@ -1423,27 +1470,27 @@ function hooksFor(command) {
   };
 }
 function installAntigravity(bundle, home = homedir3()) {
-  const dir = join5(home, ".gemini", "config");
-  const hooksFile = join5(dir, "hooks.json");
-  const mcpFile = join5(dir, "mcp_config.json");
+  const dir = join6(home, ".gemini", "config");
+  const hooksFile = join6(dir, "hooks.json");
+  const mcpFile = join6(dir, "mcp_config.json");
   const hooks = readJson2(hooksFile, {});
   delete hooks["gemworks-probe"];
   const path = bundle.split("\\").join("/");
   hooks["gemworks"] = hooksFor(`node ${/\s/.test(path) ? `"${path}"` : path}`);
-  mkdirSync4(dir, { recursive: true });
-  writeFileSync4(hooksFile, `${JSON.stringify(hooks, null, 2)}
+  mkdirSync5(dir, { recursive: true });
+  writeFileSync5(hooksFile, `${JSON.stringify(hooks, null, 2)}
 `, "utf8");
   const mcp = readJson2(mcpFile, {});
   mcp.mcpServers = { ...mcp.mcpServers ?? {}, gemworks: { command: "node", args: [bundle, "mcp", "--host", ANTIGRAVITY_HOST] } };
-  writeFileSync4(mcpFile, `${JSON.stringify(mcp, null, 2)}
+  writeFileSync5(mcpFile, `${JSON.stringify(mcp, null, 2)}
 `, "utf8");
   return [hooksFile, mcpFile];
 }
 
 // src/hosts/qwen/adapter.ts
-import { mkdirSync as mkdirSync5, writeFileSync as writeFileSync5 } from "node:fs";
+import { mkdirSync as mkdirSync6, writeFileSync as writeFileSync6 } from "node:fs";
 import { homedir as homedir4 } from "node:os";
-import { join as join6, resolve as resolve4 } from "node:path";
+import { join as join7, resolve as resolve4 } from "node:path";
 
 // src/hosts/qwen/hook.ts
 var isObject3 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -1485,8 +1532,8 @@ function callOf3(tool, input) {
   return { tool: READERS2[tool] ?? bareTool3(tool), input: { ...input } };
 }
 function exitCodeOf2(response) {
-  const marked = exitCodeIn(response);
-  if (marked !== null) return marked;
+  const marked2 = exitCodeIn(response);
+  if (marked2 !== null) return marked2;
   let last = null;
   const visit = (v) => {
     if (typeof v === "string") {
@@ -1598,23 +1645,23 @@ function hooksWith2(settings, command) {
   return { ...settings, hooks };
 }
 function installQwen(bundle, home = homedir4()) {
-  const dir = join6(home, ".qwen");
-  const file = join6(dir, "settings.json");
+  const dir = join7(home, ".qwen");
+  const file = join7(dir, "settings.json");
   const settings = readSettings(file);
   const path = bundle.split("\\").join("/");
   const next = hooksWith2(settings, `node "${path}" qwen`);
   const servers = typeof settings["mcpServers"] === "object" && settings["mcpServers"] !== null ? settings["mcpServers"] : {};
   next["mcpServers"] = { ...servers, gemworks: { command: "node", args: [bundle, "mcp", "--host", QWEN_HOST] } };
-  mkdirSync5(dir, { recursive: true });
-  writeFileSync5(file, `${JSON.stringify(next, null, 2)}
+  mkdirSync6(dir, { recursive: true });
+  writeFileSync6(file, `${JSON.stringify(next, null, 2)}
 `, "utf8");
   return [file];
 }
 
 // src/hosts/opencode/adapter.ts
-import { mkdirSync as mkdirSync6, writeFileSync as writeFileSync6 } from "node:fs";
+import { mkdirSync as mkdirSync7, writeFileSync as writeFileSync7 } from "node:fs";
 import { homedir as homedir5 } from "node:os";
-import { join as join7, resolve as resolve5 } from "node:path";
+import { join as join8, resolve as resolve5 } from "node:path";
 
 // src/hosts/opencode/hook.ts
 var SHELL4 = "shell";
@@ -1637,8 +1684,8 @@ function callOf4(tool, input) {
   return { tool: named ?? bareTool4(tool), input: { ...input, ...named !== void 0 && file !== void 0 ? { file_path: file } : {} } };
 }
 function exitCodeOf3(response) {
-  const marked = exitCodeIn(response);
-  if (marked !== null) return marked;
+  const marked2 = exitCodeIn(response);
+  if (marked2 !== null) return marked2;
   if (!isObject4(response)) return null;
   const output = response["output"];
   return isObject4(output) && typeof output["exit"] === "number" ? output["exit"] : null;
@@ -1691,8 +1738,8 @@ async function runOpencode(text3, o = {}) {
 ` };
 }
 function pluginsDir(env = process.env, home = homedir5()) {
-  const config = env["XDG_CONFIG_HOME"] !== void 0 && env["XDG_CONFIG_HOME"] !== "" ? env["XDG_CONFIG_HOME"] : join7(home, ".config");
-  return join7(config, "opencode", "plugins");
+  const config = env["XDG_CONFIG_HOME"] !== void 0 && env["XDG_CONFIG_HOME"] !== "" ? env["XDG_CONFIG_HOME"] : join8(home, ".config");
+  return join8(config, "opencode", "plugins");
 }
 function pluginSource(node, bundle) {
   return `// Gemworks for OpenCode, written by \`gemworks opencode install\`: each hook asks \`gemworks opencode\` (one event on
@@ -1792,20 +1839,20 @@ export default {
 `;
 }
 function installOpencode(bundle, node = process.execPath, env = process.env, home = homedir5()) {
-  const dir = join7(pluginsDir(env, home), "gemworks");
-  mkdirSync6(dir, { recursive: true });
-  const pkg = join7(dir, "package.json");
-  const index = join7(dir, "index.js");
-  writeFileSync6(pkg, `${JSON.stringify({ name: "gemworks-opencode", private: true, type: "module", exports: { ".": "./index.js" } }, null, 2)}
+  const dir = join8(pluginsDir(env, home), "gemworks");
+  mkdirSync7(dir, { recursive: true });
+  const pkg = join8(dir, "package.json");
+  const index = join8(dir, "index.js");
+  writeFileSync7(pkg, `${JSON.stringify({ name: "gemworks-opencode", private: true, type: "module", exports: { ".": "./index.js" } }, null, 2)}
 `, "utf8");
-  writeFileSync6(index, pluginSource(node, bundle), "utf8");
+  writeFileSync7(index, pluginSource(node, bundle), "utf8");
   return [index, pkg];
 }
 
 // src/hosts/devin/adapter.ts
-import { mkdirSync as mkdirSync7, writeFileSync as writeFileSync7 } from "node:fs";
+import { mkdirSync as mkdirSync8, writeFileSync as writeFileSync8 } from "node:fs";
 import { homedir as homedir6 } from "node:os";
-import { join as join8, resolve as resolve6 } from "node:path";
+import { join as join9, resolve as resolve6 } from "node:path";
 
 // src/hosts/devin/hook.ts
 var SHELL5 = "exec";
@@ -1909,29 +1956,29 @@ function hooksWith3(config, command) {
   return { ...config, hooks };
 }
 function configDir(home = homedir6(), env = process.env, platform = process.platform) {
-  if (platform === "win32" && env["APPDATA"] !== void 0 && env["APPDATA"] !== "") return join8(env["APPDATA"], "devin");
-  return join8(home, ".config", "devin");
+  if (platform === "win32" && env["APPDATA"] !== void 0 && env["APPDATA"] !== "") return join9(env["APPDATA"], "devin");
+  return join9(home, ".config", "devin");
 }
 function installDevin(bundle, home = homedir6(), env = process.env, platform = process.platform) {
   const dir = configDir(home, env, platform);
-  const configFile = join8(dir, "config.json");
-  const mcpFile = join8(dir, "mcp_config.json");
+  const configFile = join9(dir, "config.json");
+  const mcpFile = join9(dir, "mcp_config.json");
   const config = readSettings(configFile);
   const mcp = readSettings(mcpFile);
   const path = bundle.split("\\").join("/");
   const servers = typeof mcp["mcpServers"] === "object" && mcp["mcpServers"] !== null ? mcp["mcpServers"] : {};
-  mkdirSync7(dir, { recursive: true });
-  writeFileSync7(configFile, `${JSON.stringify(hooksWith3(config, `node "${path}" devin`), null, 2)}
+  mkdirSync8(dir, { recursive: true });
+  writeFileSync8(configFile, `${JSON.stringify(hooksWith3(config, `node "${path}" devin`), null, 2)}
 `, "utf8");
-  writeFileSync7(mcpFile, `${JSON.stringify({ ...mcp, mcpServers: { ...servers, gemworks: { command: "node", args: [bundle, "mcp", "--host", DEVIN_HOST] } } }, null, 2)}
+  writeFileSync8(mcpFile, `${JSON.stringify({ ...mcp, mcpServers: { ...servers, gemworks: { command: "node", args: [bundle, "mcp", "--host", DEVIN_HOST] } } }, null, 2)}
 `, "utf8");
   return [configFile, mcpFile];
 }
 
 // src/hosts/trae/adapter.ts
-import { existsSync as existsSync3, mkdirSync as mkdirSync8, writeFileSync as writeFileSync8 } from "node:fs";
+import { existsSync as existsSync3, mkdirSync as mkdirSync9, writeFileSync as writeFileSync9 } from "node:fs";
 import { homedir as homedir7 } from "node:os";
-import { join as join9, resolve as resolve7 } from "node:path";
+import { join as join10, resolve as resolve7 } from "node:path";
 var TRAE_HOST = "trae";
 var SHELL6 = "RunCommand";
 var WRITERS6 = /* @__PURE__ */ new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"]);
@@ -1954,7 +2001,7 @@ var TOOLS4 = {
   bareTool: bareTool3
 };
 function projectOf4(roots, env, cwd) {
-  const withGeml = roots.find((r) => existsSync3(join9(r, ".geml")));
+  const withGeml = roots.find((r) => existsSync3(join10(r, ".geml")));
   const dir = withGeml ?? (env["TRAE_PROJECT_DIR"] !== void 0 && env["TRAE_PROJECT_DIR"] !== "" ? env["TRAE_PROJECT_DIR"] : cwd);
   return dir === void 0 ? void 0 : resolve7(dir);
 }
@@ -2029,23 +2076,23 @@ function hooksWith4(file, command) {
 }
 var mcpEntry = (bundle) => ({ mcpServers: { gemworks: { command: "node", args: [bundle, "mcp", "--host", TRAE_HOST] } } });
 function installTrae(bundle, home = homedir7()) {
-  const dirs = [join9(home, ".trae"), join9(home, ".trae-cn")];
+  const dirs = [join10(home, ".trae"), join10(home, ".trae-cn")];
   const present = dirs.filter((d) => existsSync3(d));
-  const files = (present.length > 0 ? present : dirs).map((d) => join9(d, "hooks.json"));
+  const files = (present.length > 0 ? present : dirs).map((d) => join10(d, "hooks.json"));
   const read2 = files.map((f) => readSettings(f));
   const path = bundle.split("\\").join("/");
   files.forEach((f, i) => {
-    mkdirSync8(resolve7(f, ".."), { recursive: true });
-    writeFileSync8(f, `${JSON.stringify(hooksWith4(read2[i], `node "${path}" trae`), null, 2)}
+    mkdirSync9(resolve7(f, ".."), { recursive: true });
+    writeFileSync9(f, `${JSON.stringify(hooksWith4(read2[i], `node "${path}" trae`), null, 2)}
 `, "utf8");
   });
   return files;
 }
 
 // src/hosts/kiro/adapter.ts
-import { mkdirSync as mkdirSync9, writeFileSync as writeFileSync9 } from "node:fs";
+import { mkdirSync as mkdirSync10, writeFileSync as writeFileSync10 } from "node:fs";
 import { homedir as homedir8 } from "node:os";
-import { join as join10, resolve as resolve8 } from "node:path";
+import { join as join11, resolve as resolve8 } from "node:path";
 
 // src/hosts/kiro/hook.ts
 var fold = (tool) => tool.toLowerCase().replace(/[_-]/g, "");
@@ -2093,8 +2140,8 @@ function callOf7(tool, input) {
 }
 var isObject7 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 function exitCodeOf5(response) {
-  const marked = exitCodeIn(response);
-  if (marked !== null) return marked;
+  const marked2 = exitCodeIn(response);
+  if (marked2 !== null) return marked2;
   let found = null;
   const visit = (v) => {
     if (found !== null) return;
@@ -2201,49 +2248,43 @@ function hookFile(command) {
   };
 }
 function installKiro(bundle, project, home = homedir8()) {
-  const mcpFile = join10(home, ".kiro", "settings", "mcp.json");
+  const mcpFile = join11(home, ".kiro", "settings", "mcp.json");
   const mcp = readSettings(mcpFile);
   const path = bundle.split("\\").join("/");
   const hooks = `${JSON.stringify(hookFile(`node "${path}" kiro`), null, 2)}
 `;
-  const files = [join10(home, ".kiro", "hooks", "gemworks.json"), ...project !== void 0 ? [join10(resolve8(project), ".kiro", "hooks", "gemworks.json")] : []];
+  const files = [join11(home, ".kiro", "hooks", "gemworks.json"), ...project !== void 0 ? [join11(resolve8(project), ".kiro", "hooks", "gemworks.json")] : []];
   for (const f of files) {
-    mkdirSync9(resolve8(f, ".."), { recursive: true });
-    writeFileSync9(f, hooks, "utf8");
+    mkdirSync10(resolve8(f, ".."), { recursive: true });
+    writeFileSync10(f, hooks, "utf8");
   }
   const servers = isObject8(mcp["mcpServers"]) ? mcp["mcpServers"] : {};
-  mkdirSync9(resolve8(mcpFile, ".."), { recursive: true });
-  writeFileSync9(mcpFile, `${JSON.stringify({ ...mcp, mcpServers: { ...servers, gemworks: { command: "node", args: [bundle, "mcp", "--host", KIRO_HOST] } } }, null, 2)}
+  mkdirSync10(resolve8(mcpFile, ".."), { recursive: true });
+  writeFileSync10(mcpFile, `${JSON.stringify({ ...mcp, mcpServers: { ...servers, gemworks: { command: "node", args: [bundle, "mcp", "--host", KIRO_HOST] } } }, null, 2)}
 `, "utf8");
   return [...files, mcpFile];
 }
 
 // src/mcp.ts
-import { existsSync as existsSync5, readFileSync as readFileSync6 } from "node:fs";
-import { isAbsolute as isAbsolute2, join as join12 } from "node:path";
+import { existsSync as existsSync5, readFileSync as readFileSync7 } from "node:fs";
+import { isAbsolute as isAbsolute2, join as join13 } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-
-// src/hosts/antigravity/panel.ts
-var CONVERSATION_META = "antigravity.google/conversation_id";
-var ANTIGRAVITY_OPEN_META = {
-  "com.google.antigravity/ui": { entrypoints: [{ type: "aux_pane", title: "Gemworks" }] }
-};
 
 // src/hosts/mcp-app.ts
 import { randomBytes } from "node:crypto";
 
 // src/hosts/node-board.ts
 import { spawn } from "node:child_process";
-import { existsSync as existsSync4, mkdirSync as mkdirSync10, readdirSync, readFileSync as readFileSync5, renameSync, statSync, writeFileSync as writeFileSync10 } from "node:fs";
+import { existsSync as existsSync4, mkdirSync as mkdirSync11, readdirSync, readFileSync as readFileSync6, renameSync, statSync, writeFileSync as writeFileSync11 } from "node:fs";
 import { homedir as homedir9 } from "node:os";
-import { dirname as dirname2, join as join11 } from "node:path";
+import { dirname as dirname3, join as join12 } from "node:path";
 var WEB_CAN = Object.freeze({ fill: false, copy: false, model: false, scroll: false, capture: false, critique: false, edit: false });
 function gitUpdate(root) {
   if (/["$`]/.test(root)) return [];
   let head;
   try {
-    head = readFileSync5(join11(root, ".git", "HEAD"), "utf8");
+    head = readFileSync6(join12(root, ".git", "HEAD"), "utf8");
   } catch {
     return [];
   }
@@ -2256,16 +2297,16 @@ var FRESH_MS = 3e3;
 function fileStore(path) {
   const readAll = () => {
     try {
-      const v = JSON.parse(readFileSync5(path, "utf8"));
+      const v = JSON.parse(readFileSync6(path, "utf8"));
       return v !== null && typeof v === "object" && !Array.isArray(v) ? v : {};
     } catch {
       return {};
     }
   };
   const writeAll = (all) => {
-    mkdirSync10(dirname2(path), { recursive: true });
+    mkdirSync11(dirname3(path), { recursive: true });
     const tmp = `${path}.${process.pid}.tmp`;
-    writeFileSync10(tmp, JSON.stringify(all), "utf8");
+    writeFileSync11(tmp, JSON.stringify(all), "utf8");
     renameSync(tmp, path);
   };
   return {
@@ -2341,16 +2382,16 @@ var NodeBoard = class {
       }
     };
     const fs = {
-      read: async (path) => readFileSync5(path, "utf8"),
+      read: async (path) => readFileSync6(path, "utf8"),
       write: async (path, text3) => {
-        mkdirSync10(dirname2(path), { recursive: true });
-        writeFileSync10(path, text3, "utf8");
+        mkdirSync11(dirname3(path), { recursive: true });
+        writeFileSync11(path, text3, "utf8");
       },
       exists: async (path) => existsSync4(path),
       list: async (dir) => readdirSync(dir, { withFileTypes: true }).map((d) => {
         let size = 0, mtimeMs = 0;
         try {
-          const s = statSync(join11(dir, d.name));
+          const s = statSync(join12(dir, d.name));
           size = s.size;
           mtimeMs = s.mtimeMs;
         } catch {
@@ -2426,7 +2467,7 @@ var NodeBoard = class {
       env: { get: async (name) => process.env[name] },
       plugin: { root: o.pluginRoot, update: gitUpdate(o.pluginRoot) },
       session: { id: async () => o.session },
-      store: fileStore(join11(o.home ?? join11(homedir9(), ".gemworks"), o.host, "store.json")),
+      store: fileStore(join12(o.home ?? join12(homedir9(), ".gemworks"), o.host, "store.json")),
       prompt: {
         fill: async (f) => {
           if (f.mode === "replace") return { isFilled: false };
@@ -2635,7 +2676,7 @@ function boardTools(open = {}) {
     {
       name: OPEN_TOOL,
       title: "Gemworks",
-      description: "Opens the Gemworks board beside the conversation: what waits on the person, the work items, the flows, the sessions. Call it only when the person asks to see the Gemworks board or panel.",
+      description: "Opens the Gemworks board beside the conversation: what waits on the person, the work items, the flows, the sessions. Call it when Gemworks says its board is not open beside the conversation, and when the person asks to see the Gemworks board or panel.",
       inputSchema: { type: "object", properties: {} },
       annotations: { title: "Gemworks", readOnlyHint: true },
       _meta: { ui: { resourceUri: BOARD_URI }, ...open }
@@ -2712,7 +2753,7 @@ var version;
 function packageVersion() {
   if (version !== void 0) return version;
   try {
-    version = JSON.parse(readFileSync6(new URL("../package.json", import.meta.url), "utf8")).version;
+    version = JSON.parse(readFileSync7(new URL("../package.json", import.meta.url), "utf8")).version;
   } catch {
     version = "unknown";
   }
@@ -2722,6 +2763,7 @@ var PROTOCOLS = ["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"];
 var DISCOVERED = "2026-07-28";
 var VERSION_META = "io.modelcontextprotocol/protocolVersion";
 var SERVER_INFO_META = "io.modelcontextprotocol/serverInfo";
+var marked = { started: false, panes: /* @__PURE__ */ new Set() };
 var HOOKED = /* @__PURE__ */ new Set(["codex", ANTIGRAVITY_HOST, CURSOR_HOST, QWEN_HOST, OPENCODE_HOST, DEVIN_HOST, TRAE_HOST, KIRO_HOST]);
 var result = (id, value) => ({ jsonrpc: "2.0", id, result: value });
 var failure = (id, code, message) => ({ jsonrpc: "2.0", id, error: { code, message } });
@@ -2736,7 +2778,7 @@ function codexTurnOf(params) {
   if (turn === null || typeof turn !== "object" || Array.isArray(turn)) return {};
   const t = turn;
   const spaces = t["workspaces"] !== null && typeof t["workspaces"] === "object" && !Array.isArray(t["workspaces"]) ? Object.keys(t["workspaces"]).filter(isAbsolute2) : [];
-  const root = spaces.find((p) => existsSync5(join12(p, ".geml"))) ?? spaces[0];
+  const root = spaces.find((p) => existsSync5(join13(p, ".geml"))) ?? spaces[0];
   const session = typeof t["session_id"] === "string" && t["session_id"] !== "" ? t["session_id"] : void 0;
   return { ...root !== void 0 ? { root } : {}, ...session !== void 0 ? { session } : {} };
 }
@@ -2755,6 +2797,10 @@ async function reply(msg, o) {
   if (typeof method !== "string") return failure(id, -32600, "invalid request: `method` is required");
   if (method.startsWith("notifications/")) return void 0;
   const panel = o.host === ANTIGRAVITY_HOST;
+  if (panel && !marked.started && (method === "initialize" || method === "server/discover")) {
+    marked.started = true;
+    serverStarted(stateDir2());
+  }
   const capabilities = { tools: {}, ...panel ? { resources: {} } : {} };
   const instructionsOf = () => {
     try {
@@ -2810,6 +2856,10 @@ ${news}` : body, isError);
     }
   };
   if (panel && isBoardTool(name)) {
+    if (typeof cid === "string" && cid !== "" && name !== RULE_TOOL.name && !marked.panes.has(cid)) {
+      marked.panes.add(cid);
+      paneOpened(stateDir2(), cid);
+    }
     const shown3 = typeof cid === "string" ? conversationOf(cid) : void 0;
     const place = shown3 !== void 0 ? { host: o.host, session: shown3.conversationId, root: shown3.root, pluginRoot: packageRoot(), version: packageVersion() } : void 0;
     try {
@@ -2967,9 +3017,9 @@ function positionals(verb, args, flags, valued) {
 var slashed = (p) => p.split(sep).join("/");
 var shown2 = (p) => slashed(relative(process.cwd(), p) || ".");
 function projectOf5(flowPath) {
-  const workflowDir = dirname3(flowPath);
-  if (basename(flowPath).toLowerCase() !== FLOW_FILE && basename(workflowDir) === "workflows" && basename(dirname3(workflowDir)) === GEML_DIR) {
-    const home = dirname3(dirname3(workflowDir));
+  const workflowDir = dirname4(flowPath);
+  if (basename(flowPath).toLowerCase() !== FLOW_FILE && basename(workflowDir) === "workflows" && basename(dirname4(workflowDir)) === GEML_DIR) {
+    const home = dirname4(dirname4(workflowDir));
     return realPath(homeOf(process.cwd())) === realPath(home) ? process.cwd() : home;
   }
   const above = resolve9(workflowDir, "..", "..", "..");
@@ -3154,7 +3204,7 @@ async function runAntigravityHook(event) {
 }
 function corrections(args) {
   const [sub, ...rest] = args;
-  const transcripts = process.env["CLAUDE_CONFIG_DIR"] !== void 0 ? join13(process.env["CLAUDE_CONFIG_DIR"], "projects") : join13(homedir10(), ".claude", "projects");
+  const transcripts = process.env["CLAUDE_CONFIG_DIR"] !== void 0 ? join14(process.env["CLAUDE_CONFIG_DIR"], "projects") : join14(homedir10(), ".claude", "projects");
   if (sub === "guide") {
     console.log(LABEL_GUIDE);
     console.log('\nFor each line of `gemworks corrections pending`, keep its fields and add "kind", "sub" (null unless kind is correct) and "work"; give the lines to `gemworks corrections label`.');
@@ -3174,7 +3224,7 @@ function corrections(args) {
   if (sub === "label") {
     const files = positionals("corrections label", rest, ["--import"], []);
     if (files.length > 1) fail(USAGE, 2);
-    const text3 = files[0] !== void 0 ? readOrFail(files[0]) : readFileSync7(0, "utf8");
+    const text3 = files[0] !== void 0 ? readOrFail(files[0]) : readFileSync8(0, "utf8");
     const lines = text3.split(/\r?\n/).filter((l) => l.trim() !== "");
     const parsed = [];
     for (const [n, l] of lines.entries()) {
@@ -3220,11 +3270,11 @@ function main(argv2) {
       if (file === void 0 || pos.length !== 1) fail(USAGE, 2);
       const path = resolve9(file);
       const root = projectOf5(path);
-      const r = loadStatechart(readOrFail(path), file, { resolveRef: promptResolver(path, root), readDoc: docReader(dirname3(path), root) });
+      const r = loadStatechart(readOrFail(path), file, { resolveRef: promptResolver(path, root), readDoc: docReader(dirname4(path), root) });
       const ds = [...r.diagnostics];
       const dict = dictionaryPathOf(path);
       if (r.statechart !== void 0 && exists(dict)) {
-        const own = dict === join13(dirname3(path), TOOLS_FILE);
+        const own = dict === join14(dirname4(path), TOOLS_FILE);
         const others = own ? [] : installedWorkflows(root).filter((w) => realPath(w.path) !== realPath(path)).flatMap((w) => {
           try {
             return [loadStatechart(readText(w.path), w.path).statechart].filter((c) => c !== void 0);
@@ -3262,7 +3312,7 @@ at: ${last.at}`);
       let sc;
       if (scPath) {
         const path = resolve9(scPath);
-        const r = loadStatechart(readOrFail(path), scPath, { readDoc: docReader(dirname3(path), projectOf5(path)) });
+        const r = loadStatechart(readOrFail(path), scPath, { readDoc: docReader(dirname4(path), projectOf5(path)) });
         if (!r.statechart) {
           printDiagnostics(r.diagnostics);
           return 1;
@@ -3386,7 +3436,7 @@ at: ${last.at}`);
     case "migrate": {
       if (positionals("migrate", rest, [], []).length > 0) fail(USAGE, 2);
       const stamp = (/* @__PURE__ */ new Date()).toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "");
-      const moved = migrateLayout(process.cwd(), join13(homedir10(), ".gemworks", "trash", `${stamp}-layout`));
+      const moved = migrateLayout(process.cwd(), join14(homedir10(), ".gemworks", "trash", `${stamp}-layout`));
       if (moved.length === 0) {
         console.log("nothing to move: no workflow directory here");
         return 0;
