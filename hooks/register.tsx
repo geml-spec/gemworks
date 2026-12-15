@@ -87,7 +87,7 @@ import { mayWriteOnlineDoc, onlineDocWrites } from '../dist/core/online-docs.js'
 import type { Judge } from '../dist/core/progress.js'
 import { BRAND_RED } from '../dist/shell/band.js'
 import { inputAction } from '../dist/shell/board.js'
-import { BOARD_READ_MS, LATE, LEDGER_MODEL, OWN_HOST, PANE_TITLE, PROMPTS_KEPT, STORE_SETTINGS, STRICT_FLOW, act, appendOwn, attentionNow, attentionOnPrompt, bandNow, bar, boardView, briefFor, capture, coachFlows, coachFlowsKept, correctionsKept, dialogRows, dismissedOf, doingKept, envNow, gemlDir, goneOnKept, headerRows, inboxOf, loadBoard, loadCorrections, loadFacts, loadGrowth, loadMemory, loadOutward, loadPractices, loadProjectSessions, loadStored, logsRead, nowIso, openBoard, ownLogText, practicesKept, pressSay, pressSent, proposalsKept, readAttention, readBoard, readPrompts, readQueued, readSettings, readShell, reasonOf, restoreFromLog, rulesKept, saveProposals, saveRules, setQueued, setTurnBusy, settingsStale, share, shareStatus, signoffAfter, storePrompts, storeUsage, tabRows, takeOption, themeLedger, traceLine, turnBusy, usageDrawn, within, wordsNow, workItems, writeRule } from '../dist/shell/board-app.js'
+import { BOARD_READ_MS, LATE, LEDGER_MODEL, OWN_HOST, PANE_TITLE, PROMPTS_KEPT, STORE_SETTINGS, STRICT_FLOW, act, appendOwn, attentionNow, attentionOnPrompt, bandNow, bar, boardView, briefFor, capture, coachFlows, coachFlowsKept, correctionsKept, dialogRows, dismissedOf, doingKept, envNow, gemlDir, goneOnKept, headerRows, inboxOf, loadBoard, loadCorrections, loadFacts, loadGrowth, loadMemory, loadOutward, loadPractices, loadProjectSessions, loadStored, logsRead, marketplaceOf, nowIso, openBoard, ownLogText, practicesKept, pressSay, pressSent, proposalsKept, readAttention, readBoard, readPrompts, readQueued, readSettings, readShell, reasonOf, restoreFromLog, rulesKept, saveProposals, saveRules, setQueued, setTurnBusy, settingsStale, share, shareStatus, signoffAfter, storePrompts, storeUsage, tabRows, takeOption, themeLedger, traceLine, turnBusy, usageDrawn, within, wordsNow, workItems, writeRule } from '../dist/shell/board-app.js'
 import type { Attention, Header } from '../dist/shell/board-app.js'
 import type { InitState } from '../dist/shell/board-state.js'
 import type { BoardHost } from '../dist/shell/board-host.js'
@@ -491,6 +491,12 @@ async function updateSlot<T>($: EngineInterface, slot: Slot<T>, change: (value: 
 // The board's logic (dist/shell/board-app.js) runs on a BoardHost: this engine's calls, each a closure over $ here,
 // so $ itself stays in this file, and the bridge.
 
+/** Claude Code updates the plugin from the marketplace it came from, which the folder it runs from names. */
+function claudeUpdate(root: string): string {
+  const market = marketplaceOf(root)
+  return `claude plugin update gemworks${market !== undefined ? `@${market}` : ''}`
+}
+
 /** The board's host made of this engine: a new one each time, $ being only ever called (claude plugin validate). */
 function hostOf($: EngineInterface): BoardHost {
   return {
@@ -507,7 +513,7 @@ function hostOf($: EngineInterface): BoardHost {
     clock: { now: () => $.clock.now(), after: (ms, fn) => $.clock.after(ms, fn), sleep: (ms, o) => $.clock.sleep(ms, o) },
     // The engine reads a variable by its literal name: the two the board reads, each spelled out.
     env: { get: (name) => (name === 'HOME' ? $.env.get('HOME') : $.env.get('USERPROFILE')) },
-    plugin: { root: $.plugin.root },
+    plugin: { root: $.plugin.root, update: [claudeUpdate($.plugin.root)] },
     session: { id: () => $.session.id() },
     store: { get: (key) => $.store.get(key), set: (key, value) => $.store.set(key, value), delete: (key) => $.store.delete(key) },
     prompt: { fill: (o) => $.prompt.fill({ text: o.text, mode: o.mode }) },

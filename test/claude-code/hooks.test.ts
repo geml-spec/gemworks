@@ -1571,6 +1571,20 @@ test('the about dialog names the Claude Code the session runs in, as session.ver
   expect(await band.find({ type: 'Text', text: /改了插件接口/ })).toBeUndefined()
 })
 
+test('the upgrade dialog gives Claude Code its own update command, and says the next session loads it', async ($, on) => {
+  world(on)
+  await start($, on)
+  await $.command.run({ command: 'gemworks', args: 'board', origin: COMPOSER, presentation: PRESENTATION })
+  const board = await $.ui.mount({ plugin: 'gemworks', surface: 'desktop', component: 'Pane', requestId: 'gemworks-board', props: PANE })
+  await board.press({ key: 'dialog-upgrade' })
+  await board.unmount()
+  const upgrade = await $.ui.mount({ plugin: 'gemworks', surface: 'desktop', component: 'Pane', requestId: 'gemworks-dialog', props: { ...PANE, title: '升级' } })
+  const texts = (await upgrade.findAll({ type: 'Text' })).map((x) => x.text).join(' | ')
+  expect(/claude plugin update gemworks/.test(texts), texts).toBe(true)
+  expect(/更新后下一个会话生效/.test(texts), texts).toBe(true)
+  expect(/git -C|重启/.test(texts), 'nothing of a host that restarts').toBe(false)
+})
+
 test('a setting changed in another session reaches this one: at the next prompt, and within five seconds while it draws', async ($, on) => {
   const w = world(on)
   on('prompt.submit', ($, e) => ({ text: e.text }))

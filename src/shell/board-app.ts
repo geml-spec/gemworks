@@ -1935,6 +1935,8 @@ export const LATE = Symbol('late')
 // one made while another is with the child (a tool call's check never waits behind a board that asks gh), or one the
 // engine will not send. One sent and not answered in time is 'lost', and is not sent again (it may have acted). An open or a send
 // the engine refuses or a child lost, three in a row, and this load stops trying: the plugin never stops on its own failure.
+
+/** The marketplace Claude Code installed the plugin from, as the folder it runs from names it; none on another host. */
 export function marketplaceOf(root: string): string | undefined {
   return root.split('\\').join('/').match(/\/plugins\/(?:cache|marketplaces)\/([^/]+)\//)?.[1]
 }
@@ -2007,10 +2009,15 @@ export async function dialogRows($: BoardHost, t: T, dialog: Dialog, columns: nu
   } else if (dialog === 'upgrade') {
     // Gemworks asks no server for its newest version: the update command says whether there is one.
     rows.push({ kind: 'panel', key: 'version', lines: [{ text: t('当前 {0}', version), tone: 'normal', bold: true }] })
-    const market = marketplaceOf($.plugin.root)
-    const command = `claude plugin update gemworks${market !== undefined ? `@${market}` : ''}`
-    if (terminal) rows.push({ kind: 'buttons', items: [{ key: 'copy-update', label: `${t('更新')}: ${command}`, primary: true, action: { op: 'copy', text: command } }] })
-    else rows.push(text(t('更新命令（在终端里运行）'), 'dim'), { kind: 'prose', key: 'update-command', text: command })
+    // How to update is the host's to say (BoardHost.plugin.update): its own command, or none when it updates the plugin itself.
+    const commands = $.plugin.update
+    const keyed = (base: string, i: number): string => (i === 0 ? base : `${base}-${i}`)
+    if (terminal && commands.length > 0) {
+      rows.push({ kind: 'buttons', items: commands.map((command, i) => ({ key: keyed('copy-update', i), label: `${t('更新')}: ${command}`, primary: i === 0, action: { op: 'copy', text: command } })) })
+    } else if (commands.length > 0) {
+      rows.push(text(commands.length === 1 ? t('更新命令（在终端里运行）') : t('更新命令（在终端里依次运行）'), 'dim'))
+      commands.forEach((command, i) => rows.push({ kind: 'prose', key: keyed('update-command', i), text: command }))
+    }
     // What this version brings: its section of the CHANGELOG the plugin ships, as written; nothing when it has none.
     let notes: string[] = []
     try { notes = releaseNotesOf(String(await $.fs.read(`${$.plugin.root}/CHANGELOG.md`)), version) } catch { /* no CHANGELOG beside the plugin */ }
@@ -2019,8 +2026,10 @@ export async function dialogRows($: BoardHost, t: T, dialog: Dialog, columns: nu
       for (const line of notes) rows.push(text(`· ${line}`))
     }
     rows.push({ kind: 'linkrow', key: 'link-changelog', items: [{ href: LINKS.changelog, label: t('完整 CHANGELOG') }] }, { kind: 'rule', key: 'rule-upgrade' })
+    const market = marketplaceOf($.plugin.root)
     if (market !== undefined) rows.push(text(t('装在 marketplace {0}', market), 'dim'))
-    rows.push(text(t('更新后下一个会话生效；本会话不受影响'), 'dim'))
+    // A host that cannot reload the plugin loads the new version only when it starts again.
+    rows.push(text($.can.fill ? t('更新后下一个会话生效；本会话不受影响') : t('更新后要重启，新版本才会加载'), 'dim'))
   } else if (dialog === 'about') {
     rows.push({ kind: 'image', key: 'lockup', svg: LOCKUP_SVG, alt: 'Gemworks', width: 180 })
     rows.push(text(t('把写下一条提示词前要看的信息放在一处：工作进度、待决定事项、产物。流程用 GEML 编写，可替换、调整、导入。')))

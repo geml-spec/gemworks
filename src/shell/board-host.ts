@@ -55,8 +55,11 @@ export interface BoardHost {
   };
   /** The person's home, as the two systems name it: the only variables the board reads. */
   readonly env: { get(name: "HOME" | "USERPROFILE"): Promise<string | undefined> };
-  /** Where the plugin's own files are: its skills' scripts. */
-  readonly plugin: { readonly root: string };
+  /**
+   * Where the plugin's own files are (its skills' scripts), and the commands that update it where it is installed, each run
+   * in a terminal in turn: none when the host updates it itself.
+   */
+  readonly plugin: { readonly root: string; readonly update: readonly string[] };
   readonly session: { id(): Promise<string> };
   /** What the host keeps for the plugin across sessions: settings, usage, dismissed notices. */
   readonly store: {

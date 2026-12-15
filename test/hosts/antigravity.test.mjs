@@ -334,3 +334,42 @@ test("the board's page: one document that fetches nothing, puts no word of the r
   assert.ok(kinds.length >= 10, `found ${kinds.length} row kinds`);
   assert.deepEqual(kinds.filter((k) => !script.includes(`"${k}"`)), [], "every kind of row the board makes has its drawing");
 });
+
+test("updating the plugin where Antigravity installed it: a clone of the plugin branch is told the two git commands, quoted with its folder, any other folder nothing; the upgrade dialog shows them and that a restart loads the new version", async () => {
+  const { gitUpdate } = await import("../../dist/hosts/node-board.js");
+  const { boardCall, readBoardResource, BOARD_URI } = await import("../../dist/hosts/mcp-app.js");
+  /** A plugin folder: a clone whose HEAD is the branch given, or no clone at all (null). */
+  const folder = (name, branch) => {
+    const dir = join(mkdtempSync(join(tmpdir(), "gemworks-agy-plugin-")), name);
+    mkdirSync(dir, { recursive: true });
+    if (branch !== null) {
+      mkdirSync(join(dir, ".git"));
+      writeFileSync(join(dir, ".git", "HEAD"), `ref: refs/heads/${branch}\n`);
+    }
+    return dir;
+  };
+  const plugin = folder("gemworks", "plugin");
+  assert.deepEqual(gitUpdate(plugin), [`git -C "${plugin}" fetch --depth 1 origin plugin`, `git -C "${plugin}" reset --hard FETCH_HEAD`]);
+  assert.deepEqual(gitUpdate(folder("gemworks", "main")), [], "a development checkout is never told to reset");
+  assert.deepEqual(gitUpdate(folder("gem$works", "plugin")), [], "a folder the quotes would not hold");
+  assert.deepEqual(gitUpdate(folder("gemworks", null)), [], "no clone: its host updates it");
+  // The dialog, as the page opens it.
+  const home = mkdtempSync(join(tmpdir(), "gemworks-agy-home-"));
+  const was = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
+  process.env.HOME = home;
+  process.env.USERPROFILE = home;
+  try {
+    const token = /var TOKEN = "([0-9a-f]+)"/.exec(readBoardResource(BOARD_URI).contents[0].text)?.[1];
+    const place = { host: "antigravity", session: "conv-u", root: gitRepo(), pluginRoot: plugin, version: "0.0.0-test" };
+    const call = async (name, a) => (await boardCall(name, { columns: 60, rows: 40, token, ...a }, place, "0.0.0-test")).structuredContent;
+    await call("board", {});
+    const rows = (await call("board_act", { action: { op: "dialog", dialog: "upgrade" } })).dialog?.rows ?? [];
+    assert.deepEqual(rows.filter((r) => r.kind === "prose").map((r) => r.text), gitUpdate(plugin), "the commands, in turn");
+    const words = rows.map((r) => r.text ?? "").join(" | ");
+    assert.match(words, /更新命令（在终端里依次运行）/);
+    assert.match(words, /更新后要重启，新版本才会加载/);
+    assert.doesNotMatch(JSON.stringify(rows), /claude plugin update|marketplace|下一个会话/, "nothing of Claude Code's");
+  } finally {
+    for (const [k, v] of Object.entries(was)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+  }
+});
