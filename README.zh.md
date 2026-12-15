@@ -80,6 +80,9 @@
 agy plugin install https://github.com/geml-spec/gemworks/tree/plugin
 ```
 
+Antigravity 的插件是这个仓库的 `plugin` 分支，不是 `main`。`main` 上只有源码，没有插件的 hooks 和 MCP 服务要运行的、构建好的
+`dist/`；每次发布时由 CI 构建插件并提交到 `plugin` 分支。请用上面这个写明了分支的地址安装。
+
 装好后，对话发第一条消息时，看板会在旁边自己打开；也可以从主窗口「…」菜单的 Plugins → gemworks 打开。
 
 ## 流程怎么长出来
