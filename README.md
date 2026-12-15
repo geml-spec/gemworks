@@ -143,7 +143,7 @@ installs nothing.
 - Model calls on your own Claude Code account. They label a prompt, judge whether a turn left a question open, read
   your prompts for corrections and propose practices and flow steps from them, and name the flows. Each call carries
   the prompt or the answer text it is about. Reading your corrections is on by default; to turn it off, see "Privacy and
-  where your data stays". The background critique runs as subagents of the session, at most 660k tokens a project a day,
+  where your data stays". The background critique runs as subagents of the session, at most 1M tokens a project a day,
   and can be switched off in the board's settings.
 - GitHub, through `gh`, as above.
 - A visual page you open in a browser loads its icon font from `cdn.jsdelivr.net`.
