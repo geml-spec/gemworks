@@ -41,7 +41,7 @@ export function waitingOf(flows, items, asks, proposals, t = SAY_ZH) {
     const out = [];
     for (const q of asks) {
         const item = q.item !== undefined ? items.find((x) => x.id === q.item) : undefined;
-        out.push({ ...(item !== undefined ? { item } : { label: t("提问") }), ask: q.question, say: q.options });
+        out.push({ kind: "ask", ...(item !== undefined ? { item } : { label: t("提问") }), ask: q.question, say: q.options });
     }
     for (const item of items) {
         const flow = flows.find((f) => f.name === item.flow);
@@ -51,14 +51,14 @@ export function waitingOf(flows, items, asks, proposals, t = SAY_ZH) {
         const step = flow.states.find((s) => s.id === p.here);
         if (p.whose !== "you" || step === undefined)
             continue;
-        out.push({ item, ask: t("{0}：{1}", step.title, step.need), say: step.answers ?? [t("好了"), t("没好")] });
+        out.push({ kind: "step", item, step: step.title, ask: t("{0}：{1}", step.title, step.need), say: step.answers ?? [t("好了"), t("没好")] });
     }
     for (const p of proposals.filter((x) => x.status === "open")) {
         const what = p.kind === "new-flow"
             ? t("新流程「{0}」：{1}", p.title ?? p.flow, (p.steps ?? []).map((s) => s.title).join(" → "))
             : p.kind === "add-step" ? t("{0} 加一步「{1}」", p.flow, p.step?.title ?? "") : t("{0} 去掉「{1}」", p.flow, p.remove ?? "");
         const name = p.title ?? p.step?.title ?? p.remove ?? p.flow;
-        out.push({ label: t("提议 {0}", p.id), ask: `${what}${p.why !== "" ? t("（{0}）", p.why) : ""}`, say: [t("加上{0}", name), t("不用{0}", name)] });
+        out.push({ kind: "proposal", label: t("提议 {0}", p.id), ask: `${what}${p.why !== "" ? t("（{0}）", p.why) : ""}`, say: [t("加上{0}", name), t("不用{0}", name)] });
     }
     return out;
 }

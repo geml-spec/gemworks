@@ -18,8 +18,9 @@
 // the flows' steps and opens the GEML board when it has work on it; a prompt's
 // transient message carries the work items on the way and the step's practices;
 // the board is written again at each prompt and each turn's end. The MCP
-// server, which Antigravity starts outside the project, learns the conversation
-// and its project from a pointer the hooks keep. Nothing here ends a turn: whatever
+// server, which Antigravity starts outside the project, learns a call's project
+// from the conversation the call names, whose project the hooks keep, else from
+// a pointer to the conversation they saw last. Nothing here ends a turn: whatever
 // fails, nothing is printed and the hook exits 0.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -37,7 +38,11 @@ export function stateDir(home: string = homedir()): string {
   return join(home, ".gemworks", "antigravity");
 }
 
-interface ConversationState { lastPromptStep: number; decisionsSeen: string | null; committed: boolean }
+/** A conversation's state; `root` its project, which the MCP server finds it by from the conversation a call names. */
+interface ConversationState { lastPromptStep: number; decisionsSeen: string | null; committed: boolean; root?: string }
+
+/** Where a conversation's state is kept. */
+const conversationFile = (cid: string, home: string): string => join(stateDir(home), `${cid.replace(/[^A-Za-z0-9._-]/g, "_")}.json`);
 
 function readJson<T>(file: string, fallback: T): T {
   try { return { ...fallback, ...(JSON.parse(readFileSync(file, "utf8")) as Partial<T>) }; } catch { return fallback; }
@@ -54,6 +59,18 @@ export interface Active { conversationId: string; root: string; at: string }
 export function activeOf(home: string = homedir()): Active | undefined {
   const a = readJson<Partial<Active>>(join(stateDir(home), "active.json"), {});
   return typeof a.conversationId === "string" && typeof a.root === "string" ? { conversationId: a.conversationId, root: a.root, at: a.at ?? "" } : undefined;
+}
+
+/**
+ * A conversation and its project, by the id Antigravity puts on each call (`_meta["antigravity.google/conversation_id"]`):
+ * the project its hooks saw, else undefined (no hook of it has run since this was kept).
+ */
+export function conversationOf(cid: string, home: string = homedir()): Active | undefined {
+  if (cid === "") return undefined;
+  const s = readJson<Partial<ConversationState>>(conversationFile(cid, home), {});
+  if (typeof s.root === "string") return { conversationId: cid, root: s.root, at: "" };
+  const a = activeOf(home);
+  return a?.conversationId === cid ? a : undefined;
 }
 
 /** A transcript step as Antigravity writes it. */
@@ -119,11 +136,12 @@ export function runAntigravity(event: string, text: string, home: string = homed
   if (cid === undefined || paths[0] === undefined) return { stdout: "" };
   const root = resolve(paths[0]);
   const transcript = typeof ev["transcriptPath"] === "string" ? ev["transcriptPath"] : undefined;
-  const file = join(stateDir(home), `${cid.replace(/[^A-Za-z0-9._-]/g, "_")}.json`);
+  const file = conversationFile(cid, home);
   const state = readJson<ConversationState>(file, { lastPromptStep: -1, decisionsSeen: null, committed: false });
   const save = (): void => writeJson(file, state);
   const out = (o: unknown): AntigravityRun => ({ stdout: `${JSON.stringify(o)}\n` });
   writeJson(join(stateDir(home), "active.json"), { conversationId: cid, root, at: now } satisfies Active);
+  if (state.root !== root) { state.root = root; save(); }
 
   switch (event) {
     case "SessionStart": {

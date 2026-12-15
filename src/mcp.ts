@@ -12,6 +12,10 @@
 // beside each prompt (the work items on the way, the step's practices, the
 // other sessions' decisions) an MCP-only host reads here: `status` carries the
 // work items and practices, and any result the decisions it has not read yet.
+// A client of MCP 2026-07-28 (Antigravity) opens with `server/discover` and tags
+// each request with its version: it is answered so, its results marked complete.
+// For Antigravity the server also offers its side panel (hosts/antigravity/panel.ts):
+// a `ui://` page and the two tools it is opened and fed by.
 import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { createInterface } from "node:readline";
@@ -19,9 +23,12 @@ import { HOST_TOOLS, NO_TOOLS } from "./core/host-tools.js";
 import { FLOW_TOOLS } from "./core/verb-specs.js";
 import { decisionsContext, NOTE_TOOL, noteReply, SESSIONS_PROMPT } from "./core/session-log.js";
 import { callLoopTool, coachFlowsAt, isLoopTool, LOOP_TOOLS, loopContext, loopPrompt } from "./loop.js";
-import { boardHasWork, openBoardOnce } from "./store/board.js";
+import { boardHasWork, boardLang, openBoardOnce, panelViewAt } from "./store/board.js";
+import { emptyPanelView } from "./shell/panel.js";
+import { langOf, wordsFor } from "./shell/text.js";
 import { decisionsFor, hostLabel, latestSessionOf, recordNote } from "./store/sessions.js";
-import { activeOf, ANTIGRAVITY_HOST } from "./hosts/antigravity/adapter.js";
+import { activeOf, ANTIGRAVITY_HOST, conversationOf } from "./hosts/antigravity/adapter.js";
+import { CONVERSATION_META, PANEL_DATA_TOOL, PANEL_RESOURCE, PANEL_TOOL, PANEL_TOOLS, panelResult, readPanel } from "./hosts/antigravity/panel.js";
 import { activeOf as cursorActiveOf, CURSOR_HOST } from "./hosts/cursor/adapter.js";
 import { QWEN_HOST } from "./hosts/qwen/adapter.js";
 import { OPENCODE_HOST } from "./hosts/opencode/adapter.js";
@@ -33,15 +40,22 @@ import { ghOncePerBranch } from "./host-git.js";
 import { runVerb } from "./verbs.js";
 import { openWorkspace } from "./workspace.js";
 
-/** The package's version, read when a client asks: the bundle starts without a package.json beside it (the bundle test copies it alone). */
+/** The package's version, read when a client first asks: the bundle starts without a package.json beside it (the bundle test copies it alone). */
+let version: string | undefined;
 function packageVersion(): string {
+  if (version !== undefined) return version;
   try {
-    return (JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string }).version;
+    version = (JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string }).version;
   } catch {
-    return "unknown";
+    version = "unknown";
   }
+  return version;
 }
 const PROTOCOLS: readonly string[] = ["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"];
+/** The version a client that opens with `server/discover` speaks, and where each of its requests names it. */
+const DISCOVERED = "2026-07-28";
+const VERSION_META = "io.modelcontextprotocol/protocolVersion";
+const SERVER_INFO_META = "io.modelcontextprotocol/serverInfo";
 
 /** What one server keeps between calls: when its host last read the other sessions' decisions. */
 export interface McpState { decisionsSeen: string | null }
@@ -77,32 +91,53 @@ function codexTurnOf(params: Record<string, unknown> | undefined): { root?: stri
   return { ...(root !== undefined ? { root } : {}), ...(session !== undefined ? { session } : {}) };
 }
 
-/** One parsed message in; the reply, or undefined for a notification. */
+/**
+ * One parsed message in; the reply, or undefined for a notification. A request that names a version of its own
+ * (2026-07-28) is answered as that version answers: its result marked complete, the server named beside it.
+ */
 export async function answer(msg: unknown, o: McpOptions): Promise<Reply | undefined> {
+  const r = await reply(msg, o);
+  const meta = (msg as { params?: { _meta?: Record<string, unknown> } } | null)?.params?._meta;
+  if (r === undefined || typeof meta?.[VERSION_META] !== "string" || !("result" in r)) return r;
+  const value = r["result"] as Record<string, unknown>;
+  const own = value["_meta"] !== null && typeof value["_meta"] === "object" ? (value["_meta"] as Record<string, unknown>) : {};
+  return { ...r, result: { resultType: "complete", ...value, _meta: { ...own, [SERVER_INFO_META]: { name: "gemworks", version: packageVersion() } } } };
+}
+
+/** What the server says to one message, before the version it was asked in shapes it. */
+async function reply(msg: unknown, o: McpOptions): Promise<Reply | undefined> {
   const m = msg as { id?: unknown; method?: unknown; params?: Record<string, unknown> } | null;
   const id = m?.id ?? null;
   const method = m?.method;
   if (typeof method !== "string") return failure(id, -32600, "invalid request: `method` is required");
   if (method.startsWith("notifications/")) return undefined;
+  const panel = o.host === ANTIGRAVITY_HOST;
+  const capabilities = { tools: {}, ...(panel ? { resources: {} } : {}) };
+  /** What the model is told once: the shared record, and the loop's tools with the flows' steps. */
+  const instructionsOf = (): string => { try { return [SESSIONS_PROMPT, ...loopPrompt(coachFlowsAt(o.root))].join("\n\n"); } catch { return SESSIONS_PROMPT; } };
+  if (method === "server/discover") return result(id, { supportedVersions: [DISCOVERED], capabilities, serverInfo: { name: "gemworks", version: packageVersion() }, instructions: instructionsOf(), ttlMs: 60_000, cacheScope: "public" });
   if (method === "initialize") {
     const asked = m?.params?.["protocolVersion"];
     const version = typeof asked === "string" && PROTOCOLS.includes(asked) ? asked : PROTOCOLS[PROTOCOLS.length - 1];
-    // What the model is told once: the shared record, and the loop's tools with the flows' steps.
-    let instructions = SESSIONS_PROMPT;
-    try { instructions = [SESSIONS_PROMPT, ...loopPrompt(coachFlowsAt(o.root))].join("\n\n"); } catch { /* the tools' own descriptions say it */ }
+    const instructions = instructionsOf();
     // A host with no hooks starts its server with its session: the GEML board opens then, when it has work on it.
     if (!HOOKED.has(o.host) && boardHasWork(o.root)) openBoardOnce(o.root, latestSessionOf(o.root, o.host) ?? `mcp-${process.pid}`);
-    return result(id, { protocolVersion: version, capabilities: { tools: {} }, serverInfo: { name: "gemworks", version: packageVersion() }, instructions });
+    return result(id, { protocolVersion: version, capabilities, serverInfo: { name: "gemworks", version: packageVersion() }, instructions });
   }
   if (method === "ping") return result(id, {});
-  if (method === "tools/list") return result(id, { tools: [...FLOW_TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })), { name: NOTE_TOOL.name, description: NOTE_TOOL.description, inputSchema: NOTE_TOOL.inputSchema }, ...LOOP_TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema }))] });
+  if (method === "tools/list") return result(id, { tools: [...FLOW_TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })), { name: NOTE_TOOL.name, description: NOTE_TOOL.description, inputSchema: NOTE_TOOL.inputSchema }, ...LOOP_TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })), ...(panel ? PANEL_TOOLS : [])] });
+  if (panel && method === "resources/list") return result(id, { resources: [PANEL_RESOURCE] });
+  if (panel && method === "resources/templates/list") return result(id, { resourceTemplates: [] });
+  if (panel && method === "resources/read") { const page = readPanel(m?.params?.["uri"]); return page !== undefined ? result(id, page) : failure(id, -32002, `resource not found: ${String(m?.params?.["uri"])}`); }
   if (method !== "tools/call") return failure(id, -32601, `method not found: ${method}`);
   const name = m?.params?.["name"];
   // The note: the session the call names (Codex), else this host's session that asked last (a host with hooks names it in the record), else one of the server's own.
   // Antigravity, Cursor and Codex start the server outside the project: Antigravity's and Cursor's is the one their hooks last saw, Codex's the one the call names.
   // Devin, TRAE and Kiro start it where their docs do not say: the project the hooks last saw, when the server's own folder has no `.geml/`.
   const hooked = o.host === DEVIN_HOST ? devinRootOf(o.root) : o.host === TRAE_HOST || o.host === KIRO_HOST ? hookedMcpRootOf(o.host, o.root) : undefined;
-  const active = o.host === ANTIGRAVITY_HOST ? activeOf() : o.host === CURSOR_HOST ? cursorActiveOf() : hooked !== undefined ? { conversationId: hooked.session, root: hooked.root } : undefined;
+  // Antigravity names the conversation on each call: its project, else the one its hooks saw last.
+  const cid = (m?.params?.["_meta"] as Record<string, unknown> | undefined)?.[CONVERSATION_META];
+  const active = o.host === ANTIGRAVITY_HOST ? (typeof cid === "string" ? conversationOf(cid) : undefined) ?? activeOf() : o.host === CURSOR_HOST ? cursorActiveOf() : hooked !== undefined ? { conversationId: hooked.session, root: hooked.root } : undefined;
   const codex = codexTurnOf(m?.params);
   const root = active?.root ?? codex.root ?? o.root;
   const sessionOf = (): string => active?.conversationId ?? codex.session ?? latestSessionOf(root, o.host) ?? `mcp-${process.pid}`;
@@ -121,6 +156,20 @@ export async function answer(msg: unknown, o: McpOptions): Promise<Reply | undef
   };
   /** The work items on the way and this session's step's practices: what `status` carries on every host. */
   const loopLines = (): string => { try { return loopContext(root, sessionOf()).join("\n"); } catch { return ""; } };
+  if (panel && (name === PANEL_TOOL || name === PANEL_DATA_TOOL)) {
+    // The panel's rows in the language its page reads in, else the one the environment names.
+    const given = m?.params?.["arguments"];
+    const locale = given !== null && typeof given === "object" && typeof (given as Record<string, unknown>)["locale"] === "string" ? (given as Record<string, string>)["locale"] : undefined;
+    const lang = locale !== undefined ? langOf(process.env["GEMWORKS_LANG"], locale) : boardLang();
+    const now = new Date();
+    // The conversation the panel sits beside, and no other: one no hook has named yet has no project to show (an
+    // answer pressed there would answer another project's question), so the panel says it waits for the first message.
+    const shown = typeof cid === "string" ? conversationOf(cid) : active;
+    try {
+      if (shown !== undefined) return result(id, panelResult(name, panelViewAt(shown.root, packageVersion(), now, lang, shown.conversationId)));
+    } catch { /* drawn empty: read again at the next ask */ }
+    return result(id, panelResult(name, emptyPanelView(packageVersion(), now.toTimeString().slice(0, 5), wordsFor(lang))));
+  }
   if (name === NOTE_TOOL.name) {
     try {
       const note = recordNote(root, o.host, sessionOf(), m?.params?.["arguments"]);

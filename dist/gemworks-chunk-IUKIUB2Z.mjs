@@ -1,7 +1,7 @@
 import {
   langOf,
   wordsFor
-} from "./gemworks-chunk-U4W3U2N4.mjs";
+} from "./gemworks-chunk-GXZXTRZD.mjs";
 import {
   TOOLS_FILE,
   blockText,
@@ -2384,7 +2384,7 @@ function waitingOf(flows, items, asks, proposals, t = SAY_ZH2) {
   const out = [];
   for (const q of asks) {
     const item = q.item !== void 0 ? items.find((x) => x.id === q.item) : void 0;
-    out.push({ ...item !== void 0 ? { item } : { label: t("\u63D0\u95EE") }, ask: q.question, say: q.options });
+    out.push({ kind: "ask", ...item !== void 0 ? { item } : { label: t("\u63D0\u95EE") }, ask: q.question, say: q.options });
   }
   for (const item of items) {
     const flow = flows.find((f) => f.name === item.flow);
@@ -2392,12 +2392,12 @@ function waitingOf(flows, items, asks, proposals, t = SAY_ZH2) {
     const p = itemProgress(item, flow);
     const step = flow.states.find((s) => s.id === p.here);
     if (p.whose !== "you" || step === void 0) continue;
-    out.push({ item, ask: t("{0}\uFF1A{1}", step.title, step.need), say: step.answers ?? [t("\u597D\u4E86"), t("\u6CA1\u597D")] });
+    out.push({ kind: "step", item, step: step.title, ask: t("{0}\uFF1A{1}", step.title, step.need), say: step.answers ?? [t("\u597D\u4E86"), t("\u6CA1\u597D")] });
   }
   for (const p of proposals.filter((x) => x.status === "open")) {
     const what = p.kind === "new-flow" ? t("\u65B0\u6D41\u7A0B\u300C{0}\u300D\uFF1A{1}", p.title ?? p.flow, (p.steps ?? []).map((s) => s.title).join(" \u2192 ")) : p.kind === "add-step" ? t("{0} \u52A0\u4E00\u6B65\u300C{1}\u300D", p.flow, p.step?.title ?? "") : t("{0} \u53BB\u6389\u300C{1}\u300D", p.flow, p.remove ?? "");
     const name = p.title ?? p.step?.title ?? p.remove ?? p.flow;
-    out.push({ label: t("\u63D0\u8BAE {0}", p.id), ask: `${what}${p.why !== "" ? t("\uFF08{0}\uFF09", p.why) : ""}`, say: [t("\u52A0\u4E0A{0}", name), t("\u4E0D\u7528{0}", name)] });
+    out.push({ kind: "proposal", label: t("\u63D0\u8BAE {0}", p.id), ask: `${what}${p.why !== "" ? t("\uFF08{0}\uFF09", p.why) : ""}`, say: [t("\u52A0\u4E0A{0}", name), t("\u4E0D\u7528{0}", name)] });
   }
   return out;
 }
@@ -2481,6 +2481,43 @@ function boardPage(i) {
   out.push(...decided.length > 0 ? decided.map((d) => `- ${t("{0}\uFF08{1}\uFF0C{2}\uFF09", t(d.by === "person" ? "\u4F60\u5B9A\uFF1A{0}" : "\u6A21\u578B\u8BB0\uFF1A{0}", literal(d.text)), literal(i.hostName(d.host)), i.clock(d.at))}`) : [t("\u8FD8\u6CA1\u6709\u3002")]);
   return `${out.join("\n")}
 `;
+}
+
+// src/shell/panel.ts
+var PANEL_WORDS = ["\u7B49\u4F60", "\u5DE5\u4F5C\u9879", "\u4EA7\u7269", "\u5176\u4ED6\u4F1A\u8BDD\u7684\u51B3\u5B9A", "\u6CA1\u6709\u8981\u4F60\u5B9A\u7684\u4E8B\u3002", "\u6CA1\u6709\u8FDB\u884C\u4E2D\u7684\u5DE5\u4F5C\u9879\u3002", "\u8FD8\u6CA1\u6709\u4EA7\u7269\u3002", "\u8FD8\u6CA1\u6709\u3002", "\u6682\u7F13", "\u8FDB\u884C\u4E2D", "\u8FD8\u8981\u4EC0\u4E48", "\u63A5\u4E0B\u6765", "\u76EE\u6807", "\u6682\u7F13 {0} \u4EF6", "\u5DF2\u5728\u5BF9\u8BDD\u91CC\u66FF\u4F60\u8BF4\uFF1A\u300C{0}\u300D", "\u6CA1\u53D1\u51FA\u53BB\uFF1A{0}", "\u6253\u4E0D\u5F00\uFF1A{0}", "\u8FD9\u4E2A\u5BF9\u8BDD\u53D1\u51FA\u7B2C\u4E00\u6761\u6D88\u606F\u540E\uFF0C\u8FD9\u91CC\u663E\u793A\u5B83\u6240\u5728\u9879\u76EE\u7684\u5DE5\u4F5C\u3002"];
+var SHOWN2 = { items: 12, artifacts: 5, decisions: 5 };
+function panelView(i, version, t) {
+  const on = i.items.filter((x) => x.status === "open" || x.status === "held").slice(0, SHOWN2.items);
+  const items = on.flatMap((item) => {
+    const flow = i.flows.find((f) => f.name === item.flow);
+    if (flow === void 0) return [];
+    const p = itemProgress(item, flow);
+    const steps = flow.states.filter((s) => !s.final).map((s) => ({ title: s.title, cell: p.cells.find((c) => c.id === s.id)?.cell ?? "ahead" }));
+    return [{ id: item.id, title: item.title, flow: flow.title, held: item.status === "held", whose: p.whose, steps, needs: item.needs, next: item.next, goal: item.goal }];
+  });
+  const waiting = waitingOf(i.flows, on, i.asks, i.proposals, t).map((w) => ({
+    about: w.item !== void 0 ? `#${w.item.id} ${w.item.title}` : w.label ?? "",
+    ...w.item !== void 0 ? { item: w.item.id } : {},
+    ask: w.ask,
+    say: [...w.say],
+    send: w.say.map((a) => w.kind === "step" && w.item !== void 0 ? `${w.item.title} \xB7 ${w.step ?? ""}\uFF1A${a}` : w.kind === "proposal" ? `${w.label ?? ""}\uFF1A${a}` : `${w.ask}\uFF1A${a}`)
+  }));
+  const artifacts = on.flatMap((item) => artifactsOfItem(i.artifacts, item.id).map((a) => {
+    const last = a.versions.at(-1);
+    const bare = a.name.replace(/`/g, "");
+    const href = i.linkOf(last);
+    return { item: item.id, name: a.kind === "link" ? bare : bare.split(/[\\/]/).at(-1) ?? bare, version: last.version, at: last.at, ...href !== void 0 ? { href } : {} };
+  })).sort((a, b) => a.at < b.at ? 1 : a.at > b.at ? -1 : 0).slice(0, SHOWN2.artifacts).map((a) => ({ ...a, at: i.clock(a.at) }));
+  const decisions = i.decisions.slice(-SHOWN2.decisions).reverse().map((d) => ({ text: d.text, person: d.by === "person", host: i.hostName(d.host), at: i.clock(d.at) }));
+  return { project: i.project, updated: i.updated, version, waiting, items, artifacts, decisions, words: panelWords(t) };
+}
+function panelWords(t) {
+  const words = {};
+  for (const k of PANEL_WORDS) words[k] = t(k);
+  return words;
+}
+function emptyPanelView(version, updated, t) {
+  return { project: "", updated, version, waiting: [], items: [], artifacts: [], decisions: [], words: panelWords(t) };
 }
 
 // src/shell/open-file.ts
@@ -3205,7 +3242,7 @@ function linkOf(row, home) {
   if (row.where.startsWith("artifacts/")) return fileUrl(join11(home, GEML_DIR, row.where));
   return isAbsolute3(row.where) ? fileUrl(row.where) : void 0;
 }
-function boardText(root, now = /* @__PURE__ */ new Date(), lang = boardLang()) {
+function boardInput(root, now, lang, updated, own = "") {
   const home = journalBaseOf(root);
   const flows = coachFlowsAt(root);
   const t = wordsFor(lang);
@@ -3221,21 +3258,27 @@ function boardText(root, now = /* @__PURE__ */ new Date(), lang = boardLang()) {
     artifacts = readArtifactRows(home);
   } catch {
   }
-  return boardPage({
+  return {
     project: basename6(home),
-    updated: day(now),
+    updated: updated(now),
     flows: flowsIn(flows, t),
     items: workItemsAt(root, flows),
     asks,
     proposals: proposalsAt(root),
     practices,
     artifacts,
-    decisions: decisionsFor(root, "", null, now.toISOString()),
+    decisions: decisionsFor(root, own, null, now.toISOString()),
     linkOf: (row) => linkOf(row, home),
     clock,
     hostName: hostLabel,
     t
-  });
+  };
+}
+function boardText(root, now = /* @__PURE__ */ new Date(), lang = boardLang()) {
+  return boardPage(boardInput(root, now, lang, day));
+}
+function panelViewAt(root, version, now = /* @__PURE__ */ new Date(), lang = boardLang(), own = "") {
+  return panelView(boardInput(root, now, lang, (d) => clock(d.toISOString()), own), version, wordsFor(lang));
 }
 function writeBoard(root, now = /* @__PURE__ */ new Date(), lang = boardLang()) {
   try {
@@ -4551,6 +4594,7 @@ export {
   commits,
   decodeRequest,
   runVerb,
+  emptyPanelView,
   cellWidth,
   LOOP_TOOLS,
   isLoopTool,
@@ -4559,6 +4603,8 @@ export {
   callLoopTool,
   loopPrompt,
   loopContext,
+  boardLang,
+  panelViewAt,
   writeBoard,
   boardHasWork,
   openBoardOnce,
