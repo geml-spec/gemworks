@@ -10,6 +10,7 @@ import {
   answerServed,
   appendSession,
   boardHasWork,
+  boardLang,
   callLoopTool,
   cellWidth,
   coachFlowsAt,
@@ -17,6 +18,7 @@ import {
   contextOf,
   decisionsFor,
   decodeRequest,
+  emptyPanelView,
   handleRequest,
   hostLabel,
   isLoopTool,
@@ -26,6 +28,7 @@ import {
   loopPrompt,
   normalised,
   openBoardOnce,
+  panelViewAt,
   readLedger,
   readSessions,
   recordAnswer,
@@ -38,8 +41,11 @@ import {
   unlabelledPrompts,
   useWorkflow,
   writeBoard
-} from "./gemworks-chunk-KC5RSPJZ.mjs";
-import "./gemworks-chunk-U4W3U2N4.mjs";
+} from "./gemworks-chunk-IUKIUB2Z.mjs";
+import {
+  langOf,
+  wordsFor
+} from "./gemworks-chunk-GXZXTRZD.mjs";
 import {
   FLOW_TOOLS,
   TOOLS_FILE,
@@ -558,6 +564,7 @@ var ANTIGRAVITY_HOST = "antigravity";
 function stateDir(home = homedir()) {
   return join3(home, ".gemworks", "antigravity");
 }
+var conversationFile = (cid, home) => join3(stateDir(home), `${cid.replace(/[^A-Za-z0-9._-]/g, "_")}.json`);
 function readJson(file, fallback) {
   try {
     return { ...fallback, ...JSON.parse(readFileSync2(file, "utf8")) };
@@ -572,6 +579,13 @@ function writeJson(file, value) {
 function activeOf(home = homedir()) {
   const a = readJson(join3(stateDir(home), "active.json"), {});
   return typeof a.conversationId === "string" && typeof a.root === "string" ? { conversationId: a.conversationId, root: a.root, at: a.at ?? "" } : void 0;
+}
+function conversationOf(cid, home = homedir()) {
+  if (cid === "") return void 0;
+  const s = readJson(conversationFile(cid, home), {});
+  if (typeof s.root === "string") return { conversationId: cid, root: s.root, at: "" };
+  const a = activeOf(home);
+  return a?.conversationId === cid ? a : void 0;
 }
 function stepsOf(path) {
   if (path === void 0) return [];
@@ -632,12 +646,16 @@ function runAntigravity(event, text3, home = homedir(), now = (/* @__PURE__ */ n
   if (cid === void 0 || paths[0] === void 0) return { stdout: "" };
   const root = resolve2(paths[0]);
   const transcript = typeof ev["transcriptPath"] === "string" ? ev["transcriptPath"] : void 0;
-  const file = join3(stateDir(home), `${cid.replace(/[^A-Za-z0-9._-]/g, "_")}.json`);
+  const file = conversationFile(cid, home);
   const state = readJson(file, { lastPromptStep: -1, decisionsSeen: null, committed: false });
   const save = () => writeJson(file, state);
   const out2 = (o) => ({ stdout: `${JSON.stringify(o)}
 ` });
   writeJson(join3(stateDir(home), "active.json"), { conversationId: cid, root, at: now });
+  if (state.root !== root) {
+    state.root = root;
+    save();
+  }
   switch (event) {
     case "SessionStart": {
       appendSession(root, ANTIGRAVITY_HOST, cid, () => [], now);
@@ -960,12 +978,12 @@ async function runCursor(text3, env, o = {}) {
       const failed = ev.hook_event_name === "postToolUseFailure";
       const said = state.pending;
       state.pending = [];
-      const reply = (extra) => {
+      const reply2 = (extra) => {
         save();
         const all = [...said, ...extra !== void 0 ? [extra] : []];
         return all.length === 0 ? NOTHING2 : say({ additional_context: all.join("\n\n") });
       };
-      if (isOwnTool(bareTool(tool))) return reply();
+      if (isOwnTool(bareTool(tool))) return reply2();
       const given = ev.tool_input ?? {};
       const raw = tool === SHELL ? commandOf(given) : void 0;
       const input = raw !== void 0 && isWrapped(raw) ? { ...given, command: unwrapCommand(raw) } : given;
@@ -973,12 +991,12 @@ async function runCursor(text3, env, o = {}) {
       if (tool === SHELL && raw !== void 0 && commits(unwrapCommand(raw)) && !failed) state.committed = true;
       if (tool === SHELL || writesFiles(tool)) state.acted = true;
       const res = await ask({ op: "status" });
-      if (!res.ok || res.shell.policy === null) return reply();
+      if (!res.ok || res.shell.policy === null) return reply2();
       const exitCode = tool === SHELL && !failed ? exitCodeOf(ev.tool_output) : void 0;
       const wrotePath = writesFiles(tool) && !failed ? projectPath3(root, pathOf(input)) : void 0;
       const isError = failed || typeof exitCode === "number" && exitCode !== 0;
       const outcome = { isError, gitOperation: false, consulted: false, ...typeof exitCode === "number" ? { exitCode } : {}, ...wrotePath !== void 0 ? { wrotePath } : {} };
-      if (!afterNeeded(res.shell.policy, call, outcome)) return reply();
+      if (!afterNeeded(res.shell.policy, call, outcome)) return reply2();
       const after = await ask({
         op: "after",
         tool: call.tool,
@@ -991,9 +1009,9 @@ async function runCursor(text3, env, o = {}) {
         ...wrotePath !== void 0 ? { wrotePath } : {},
         ...state.delivered !== null ? { delivered: state.delivered } : {}
       });
-      if (!after.ok || after.context === void 0) return reply();
+      if (!after.ok || after.context === void 0) return reply2();
       if (after.shell.contextKey !== null) state.delivered = after.shell.contextKey;
-      return reply(after.handoff !== void 0 ? `${after.handoff}
+      return reply2(after.handoff !== void 0 ? `${after.handoff}
 ${after.context}` : after.context);
     }
     case "afterFileEdit": {
@@ -2082,14 +2100,377 @@ function installKiro(bundle, project, home = homedir8()) {
 import { existsSync as existsSync4, readFileSync as readFileSync5 } from "node:fs";
 import { isAbsolute as isAbsolute2, join as join11 } from "node:path";
 import { createInterface } from "node:readline";
-function packageVersion() {
-  try {
-    return JSON.parse(readFileSync5(new URL("../package.json", import.meta.url), "utf8")).version;
-  } catch {
-    return "unknown";
+
+// src/hosts/antigravity/panel-page.ts
+var PANEL_URI = "ui://gemworks/panel.html";
+var PANEL_MIME = "text/html;profile=mcp-app";
+var PANEL_DATA_TOOL = "panel_data";
+var PANEL_HTML = String.raw`<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gemworks</title>
+<style>
+  :root {
+    --color-background-primary:#070708; --color-background-secondary:#131317; --color-background-tertiary:rgb(255 255 255 / 0.075);
+    --color-text-primary:#ffffff; --color-text-secondary:#bcbdc6; --color-text-tertiary:#87888f; --color-text-success:#7aae66; --color-text-warning:#f3c949; --color-text-info:#6a9fcb;
+    --color-border-primary:rgb(255 255 255 / 0.08); --color-ring-primary:#2f71e3;
+    --font-sans:system-ui,-apple-system,"Segoe UI",Roboto,"Microsoft YaHei",sans-serif;
+    --gw-red:#ef3b3f;
+    color-scheme: dark;
   }
+  :root[data-theme="light"] {
+    --color-background-primary:#ffffff; --color-background-secondary:#f5f5f7; --color-background-tertiary:rgb(0 0 0 / 0.05);
+    --color-text-primary:#1f1f1f; --color-text-secondary:#444650; --color-text-tertiary:#73747c; --color-text-success:#3f7a2a; --color-text-warning:#8a6a00; --color-text-info:#2f6aa8;
+    --color-border-primary:rgb(0 0 0 / 0.1); --gw-red:#d62d31;
+    color-scheme: light;
+  }
+  html, body { margin:0; height:100%; background:var(--color-background-primary); color:var(--color-text-primary); font-family:var(--font-sans); }
+  #app { height:100%; overflow:auto; box-sizing:border-box; padding:12px 14px 48px; font-size:13px; line-height:1.45; }
+  .head { display:flex; align-items:center; gap:6px; margin-bottom:4px; }
+  .head b { font-weight:600; }
+  .head .dim { color:var(--color-text-tertiary); font-size:12px; margin-left:auto; white-space:nowrap; }
+  h2 { font-size:12px; font-weight:600; color:var(--color-text-secondary); margin:16px 0 6px; }
+  h2 .n { color:var(--color-text-tertiary); font-weight:400; margin-left:6px; }
+  .card { background:var(--color-background-secondary); border:1px solid var(--color-border-primary); border-radius:8px; padding:9px 10px; margin-bottom:8px; }
+  .about { font-size:12px; color:var(--color-text-tertiary); margin-bottom:3px; overflow-wrap:anywhere; }
+  .ask { margin-bottom:8px; overflow-wrap:anywhere; }
+  .btns { display:flex; flex-wrap:wrap; gap:6px; }
+  .btn { font:inherit; font-size:12px; border-radius:999px; padding:3px 12px; cursor:pointer; border:1px solid var(--color-border-primary); background:var(--color-background-tertiary); color:var(--color-text-primary); }
+  .btn.first { background:var(--color-ring-primary); border-color:var(--color-ring-primary); color:#fff; }
+  .btn:hover { filter:brightness(1.15); }
+  .btn:disabled { opacity:0.5; cursor:default; filter:none; }
+  .chip { font-size:12px; border-radius:999px; padding:3px 12px; border:1px solid var(--color-border-primary); color:var(--color-text-secondary); }
+  .item { padding:8px 0; border-bottom:1px solid var(--color-border-primary); cursor:pointer; }
+  .item:last-child { border-bottom:0; }
+  .t { display:flex; gap:6px; align-items:baseline; }
+  .t .title { overflow-wrap:anywhere; }
+  .t .id { color:var(--color-text-tertiary); font-size:11px; white-space:nowrap; }
+  .tag { font-size:11px; padding:0 6px; border-radius:4px; white-space:nowrap; margin-left:auto; }
+  .tag.you { color:var(--color-text-warning); background:color-mix(in srgb, var(--color-text-warning) 15%, transparent); }
+  .tag.me { color:var(--color-text-secondary); background:var(--color-background-tertiary); }
+  .steps { font-size:11.5px; color:var(--color-text-tertiary); margin:3px 0; }
+  .steps .met { color:var(--color-text-success); }
+  .steps .here { color:var(--gw-red); font-weight:600; }
+  .steps .skipped { text-decoration:line-through; }
+  .line { font-size:12px; color:var(--color-text-secondary); overflow-wrap:anywhere; }
+  .line .k { color:var(--color-text-tertiary); margin-right:4px; }
+  .more { display:none; margin-top:4px; }
+  .item.open .more { display:block; }
+  .fold { color:var(--color-text-tertiary); font-size:12px; cursor:pointer; padding:6px 0; background:none; border:0; font-family:inherit; }
+  .row { display:flex; gap:8px; font-size:12px; padding:4px 0; align-items:baseline; }
+  .row .grow { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .link { background:none; border:0; padding:0; font:inherit; color:var(--color-text-info); cursor:pointer; text-align:left; }
+  .link:hover { text-decoration:underline; }
+  .row .dim { color:var(--color-text-tertiary); white-space:nowrap; }
+  .none { color:var(--color-text-tertiary); font-size:12px; padding:2px 0 4px; }
+  .toast { position:fixed; left:14px; right:14px; bottom:12px; background:var(--color-background-secondary); border:1px solid var(--color-border-primary); border-radius:6px; padding:6px 10px; font-size:12px; color:var(--color-text-secondary); display:none; }
+  .toast.on { display:block; }
+</style></head>
+<body>
+<div id="app">
+  <div class="head"><svg viewBox="17.5 17 66 66" width="16" height="16" aria-hidden="true"><polygon points="27,20 55,20 79,50 67,50 48,30 35,30 51,50 39,50 22,30 22,25" fill="#06b6d4"/><polygon points="27,80 55,80 79,50 67,50 48,70 35,70 51,50 39,50 22,70 22,75" fill="#8b5cf6"/><polygon points="39,50 45,42 51,50 45,58" fill="#67e8f9"/><polygon points="67,50 73,42 79,50 73,58" fill="#67e8f9"/></svg><b>Gemworks</b><span id="project"></span><span id="meta" class="dim"></span></div>
+  <div id="body"></div>
+</div>
+<div id="toast" class="toast" role="status"></div>
+<script>
+(function () {
+  "use strict";
+  var DATA_TOOL = "panel_data";
+  var POLL_MS = 3000;
+  var pending = new Map();
+  var nextId = 1;
+  var caps = {};
+  var locale = "";
+  var view = null;
+  var drawn = "";
+  var opened = new Set();
+  var heldOpen = false;
+  var toastTimer = 0;
+
+  function post(msg) { window.parent.postMessage(msg, "*"); }
+  function request(method, params, ms) {
+    var id = nextId++;
+    return new Promise(function (resolve, reject) {
+      var timer = setTimeout(function () { pending.delete(id); reject(new Error("timeout")); }, ms || 10000);
+      pending.set(id, { resolve: resolve, reject: reject, timer: timer });
+      post({ jsonrpc: "2.0", id: id, method: method, params: params });
+    });
+  }
+  window.addEventListener("message", function (e) {
+    if (e.source !== window.parent) return;
+    var m = e.data;
+    if (m === null || typeof m !== "object" || m.jsonrpc !== "2.0") return;
+    if (m.id !== undefined && m.method === undefined) {
+      var p = pending.get(m.id);
+      if (p === undefined) return;
+      pending.delete(m.id);
+      clearTimeout(p.timer);
+      if (m.error !== undefined) p.reject(m.error); else p.resolve(m.result);
+      return;
+    }
+    if (typeof m.method !== "string") return;
+    if (m.id !== undefined) {
+      // The host asks: ping, teardown. Nothing else is answered but "not here".
+      if (m.method === "ping" || m.method === "ui/resource-teardown") post({ jsonrpc: "2.0", id: m.id, result: {} });
+      else post({ jsonrpc: "2.0", id: m.id, error: { code: -32601, message: "method not found" } });
+      return;
+    }
+    if (m.method === "ui/notifications/tool-result" && m.params) take(m.params.structuredContent);
+    else if (m.method === "ui/notifications/host-context-changed" && m.params) context(m.params);
+  });
+
+  function context(ctx) {
+    if (ctx.theme === "light" || ctx.theme === "dark") document.documentElement.setAttribute("data-theme", ctx.theme);
+    var vars = ctx.styles && ctx.styles.variables;
+    if (vars && typeof vars === "object") {
+      Object.keys(vars).forEach(function (k) {
+        if (/^--[A-Za-z0-9-]+$/.test(k) && typeof vars[k] === "string") document.documentElement.style.setProperty(k, vars[k]);
+      });
+    }
+    if (typeof ctx.locale === "string") locale = ctx.locale;
+  }
+
+  function take(data) {
+    if (data === null || typeof data !== "object" || !Array.isArray(data.items) || data.words === null || typeof data.words !== "object") return;
+    view = data;
+    // The time it was read changes every minute: the header says it, and only a change in the rows redraws them.
+    document.getElementById("meta").textContent = [data.version, data.updated].filter(Boolean).join(" · ");
+    var key = JSON.stringify(Object.assign({}, data, { updated: "" }));
+    if (key === drawn) return;
+    drawn = key;
+    draw();
+  }
+
+  function w(key, arg) {
+    var text = view && typeof view.words[key] === "string" ? view.words[key] : key;
+    return arg === undefined ? text : text.replace("{0}", String(arg));
+  }
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined) n.textContent = text;
+    return n;
+  }
+  function heading(key, count) {
+    var h = el("h2", "", w(key));
+    if (count > 0) h.appendChild(el("span", "n", String(count)));
+    return h;
+  }
+  function toast(text) {
+    var t = document.getElementById("toast");
+    t.textContent = text;
+    t.className = "toast on";
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.className = "toast"; }, 2500);
+  }
+
+  function say(text, buttons) {
+    buttons.forEach(function (b) { b.disabled = true; });
+    var as = function (content) { return request("ui/message", { role: "user", content: content }, 15000); };
+    as([{ type: "text", text: text }]).catch(function (e) {
+      // The spec's own example gives one content block, not a list: tried once more only when the shape was refused.
+      if (e && typeof e.message === "string" && /format|invalid|param/i.test(e.message)) return as({ type: "text", text: text });
+      throw e;
+    }).then(function () { toast(w("已在对话里替你说：「{0}」", text)); }, function (e) {
+      buttons.forEach(function (b) { b.disabled = false; });
+      toast(w("没发出去：{0}", e && e.message ? e.message : text));
+    });
+  }
+
+  function openLink(name, href) {
+    var fail = function () { toast(w("打不开：{0}", name)); };
+    if (/^https?:\/\//i.test(href)) {
+      if (!caps.openLinks) return fail();
+      request("ui/open-link", { url: href }).catch(fail);
+    } else if (/^file:\/\//i.test(href)) {
+      request("com.google.antigravity/toggle-aux-pane", { tabType: "fileView", uri: href }).then(function (r) { if (r && r.isError) fail(); }, fail);
+    } else fail();
+  }
+
+  function itemRow(item) {
+    var row = el("div", "item" + (opened.has(item.id) ? " open" : ""));
+    var top = el("div", "t");
+    top.appendChild(el("span", "title", item.title));
+    top.appendChild(el("span", "id", "#" + item.id));
+    top.appendChild(item.held ? el("span", "tag me", w("暂缓")) : item.whose === "you" ? el("span", "tag you", w("等你")) : el("span", "tag me", w("进行中")));
+    row.appendChild(top);
+    var steps = el("div", "steps");
+    item.steps.forEach(function (s, i) {
+      if (i > 0) steps.appendChild(document.createTextNode(" → "));
+      steps.appendChild(el("span", s.cell, s.cell === "met" ? s.title + " ✓" : s.title));
+    });
+    row.appendChild(steps);
+    var line = function (key, text, into) {
+      if (!text) return;
+      var l = el("div", "line");
+      l.appendChild(el("span", "k", w(key)));
+      l.appendChild(document.createTextNode(text));
+      into.appendChild(l);
+    };
+    line("还要什么", item.needs, row);
+    var more = el("div", "more");
+    line("接下来", item.next, more);
+    line("目标", item.goal, more);
+    row.appendChild(more);
+    row.addEventListener("click", function () {
+      if (opened.has(item.id)) opened.delete(item.id); else opened.add(item.id);
+      row.className = "item" + (opened.has(item.id) ? " open" : "");
+    });
+    return row;
+  }
+
+  function draw() {
+    document.getElementById("project").textContent = view.project ? "· " + view.project : "";
+    document.getElementById("meta").textContent = [view.version, view.updated].filter(Boolean).join(" · ");
+    var app = document.getElementById("app");
+    var scrolled = app.scrollTop;
+    var body = document.getElementById("body");
+    body.replaceChildren();
+    // No project yet: Antigravity's hooks name the conversation's project at its first message.
+    if (!view.project) {
+      body.appendChild(el("div", "none", w("这个对话发出第一条消息后，这里显示它所在项目的工作。")));
+      app.scrollTop = scrolled;
+      return;
+    }
+
+    body.appendChild(heading("等你", view.waiting.length));
+    if (view.waiting.length === 0) body.appendChild(el("div", "none", w("没有要你定的事。")));
+    view.waiting.forEach(function (q) {
+      var card = el("div", "card");
+      if (q.about) card.appendChild(el("div", "about", q.about));
+      card.appendChild(el("div", "ask", q.ask));
+      var btns = el("div", "btns");
+      var made = [];
+      q.say.forEach(function (s, i) {
+        if (caps.message) {
+          var b = el("button", "btn" + (i === 0 ? " first" : ""), s);
+          b.type = "button";
+          // What the press says names what it answers ("question：answer"), as the band's press does.
+          var sent = Array.isArray(q.send) && typeof q.send[i] === "string" ? q.send[i] : s;
+          b.addEventListener("click", function (e) { e.stopPropagation(); say(sent, made); });
+          made.push(b);
+          btns.appendChild(b);
+        } else btns.appendChild(el("span", "chip", s));
+      });
+      card.appendChild(btns);
+      body.appendChild(card);
+    });
+
+    var open = view.items.filter(function (i) { return !i.held; });
+    var held = view.items.filter(function (i) { return i.held; });
+    body.appendChild(heading("工作项", open.length));
+    if (open.length === 0) body.appendChild(el("div", "none", w("没有进行中的工作项。")));
+    else { var c = el("div", "card"); open.forEach(function (i) { c.appendChild(itemRow(i)); }); body.appendChild(c); }
+    if (held.length > 0) {
+      var fold = el("button", "fold", w("暂缓 {0} 件", held.length) + (heldOpen ? " ▾" : " ▸"));
+      fold.type = "button";
+      var box = el("div", "card");
+      box.style.display = heldOpen ? "block" : "none";
+      held.forEach(function (i) { box.appendChild(itemRow(i)); });
+      fold.addEventListener("click", function () {
+        heldOpen = !heldOpen;
+        box.style.display = heldOpen ? "block" : "none";
+        fold.textContent = w("暂缓 {0} 件", held.length) + (heldOpen ? " ▾" : " ▸");
+      });
+      body.appendChild(fold);
+      body.appendChild(box);
+    }
+
+    body.appendChild(heading("产物", 0));
+    if (view.artifacts.length === 0) body.appendChild(el("div", "none", w("还没有产物。")));
+    view.artifacts.forEach(function (a) {
+      var r = el("div", "row");
+      if (a.href) {
+        var l = el("button", "link grow", a.name);
+        l.type = "button";
+        l.title = a.name;
+        l.addEventListener("click", function () { openLink(a.name, a.href); });
+        r.appendChild(l);
+      } else r.appendChild(el("span", "grow", a.name));
+      r.appendChild(el("span", "dim", "#" + a.item + " · v" + a.version + " · " + a.at));
+      body.appendChild(r);
+    });
+
+    body.appendChild(heading("其他会话的决定", 0));
+    if (view.decisions.length === 0) body.appendChild(el("div", "none", w("还没有。")));
+    view.decisions.forEach(function (d) {
+      var r = el("div", "row");
+      var t = el("span", "grow", d.text);
+      t.title = d.text;
+      r.appendChild(t);
+      r.appendChild(el("span", "dim", d.host + " · " + d.at));
+      body.appendChild(r);
+    });
+    app.scrollTop = scrolled;
+  }
+
+  function poll() {
+    if (document.hidden) return later();
+    request("tools/call", { name: DATA_TOOL, arguments: locale ? { locale: locale } : {} }, 10000)
+      .then(function (r) { if (r && !r.isError) take(r.structuredContent); }, function () { /* asked again next time */ })
+      .then(later);
+  }
+  function later() { setTimeout(poll, POLL_MS); }
+
+  request("ui/initialize", { protocolVersion: "2026-01-26", appInfo: { name: "gemworks", version: "panel" }, appCapabilities: {} }, 10000).then(function (r) {
+    caps = (r && r.hostCapabilities) || {};
+    context((r && r.hostContext) || {});
+    post({ jsonrpc: "2.0", method: "ui/notifications/initialized" });
+    if (view) draw();
+  }, function () { /* drawn from the tool's result and the polls all the same */ }).then(poll);
+})();
+</script>
+</body></html>
+`;
+
+// src/hosts/antigravity/panel.ts
+var PANEL_TOOL = "panel";
+var CONVERSATION_META = "antigravity.google/conversation_id";
+var PANEL_TOOLS = [
+  {
+    name: PANEL_TOOL,
+    title: "Gemworks",
+    description: "Opens the Gemworks panel beside the conversation: what waits on the person, the work items, their artifacts and the other sessions' decisions. Call it only when the person asks to see the Gemworks panel or board.",
+    inputSchema: { type: "object", properties: {} },
+    annotations: { title: "Gemworks", readOnlyHint: true },
+    _meta: {
+      ui: { resourceUri: PANEL_URI },
+      "com.google.antigravity/ui": { entrypoints: [{ type: "aux_pane", title: "Gemworks" }] }
+    }
+  },
+  {
+    name: PANEL_DATA_TOOL,
+    title: "Gemworks panel rows",
+    description: "The Gemworks panel's rows; called by the panel itself.",
+    inputSchema: { type: "object", properties: { locale: { type: "string" } } },
+    annotations: { readOnlyHint: true },
+    _meta: { ui: { visibility: ["app"] } }
+  }
+];
+var PANEL_RESOURCE = { uri: PANEL_URI, name: "Gemworks", mimeType: PANEL_MIME, _meta: { ui: { prefersBorder: false } } };
+function readPanel(uri) {
+  return uri === PANEL_URI ? { contents: [{ uri: PANEL_URI, mimeType: PANEL_MIME, text: PANEL_HTML, _meta: { ui: { prefersBorder: false } } }] } : void 0;
+}
+function panelResult(name, view) {
+  const waiting = view.waiting.length;
+  const line = name === PANEL_TOOL ? `The Gemworks panel is open beside the conversation${view.project !== "" ? ` (${view.project}: ${waiting} waiting on the person, ${view.items.filter((i) => !i.held).length} work items on the way)` : ""}.` : `Gemworks panel rows for ${view.project !== "" ? view.project : "no project"}.`;
+  return { content: [{ type: "text", text: line }], structuredContent: view };
+}
+
+// src/mcp.ts
+var version;
+function packageVersion() {
+  if (version !== void 0) return version;
+  try {
+    version = JSON.parse(readFileSync5(new URL("../package.json", import.meta.url), "utf8")).version;
+  } catch {
+    version = "unknown";
+  }
+  return version;
 }
 var PROTOCOLS = ["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"];
+var DISCOVERED = "2026-07-28";
+var VERSION_META = "io.modelcontextprotocol/protocolVersion";
+var SERVER_INFO_META = "io.modelcontextprotocol/serverInfo";
 var HOOKED = /* @__PURE__ */ new Set(["codex", ANTIGRAVITY_HOST, CURSOR_HOST, QWEN_HOST, OPENCODE_HOST, DEVIN_HOST, TRAE_HOST, KIRO_HOST]);
 var result = (id, value) => ({ jsonrpc: "2.0", id, result: value });
 var failure = (id, code, message) => ({ jsonrpc: "2.0", id, error: { code, message } });
@@ -2109,28 +2490,49 @@ function codexTurnOf(params) {
   return { ...root !== void 0 ? { root } : {}, ...session !== void 0 ? { session } : {} };
 }
 async function answer(msg, o) {
+  const r = await reply(msg, o);
+  const meta = msg?.params?._meta;
+  if (r === void 0 || typeof meta?.[VERSION_META] !== "string" || !("result" in r)) return r;
+  const value = r["result"];
+  const own = value["_meta"] !== null && typeof value["_meta"] === "object" ? value["_meta"] : {};
+  return { ...r, result: { resultType: "complete", ...value, _meta: { ...own, [SERVER_INFO_META]: { name: "gemworks", version: packageVersion() } } } };
+}
+async function reply(msg, o) {
   const m = msg;
   const id = m?.id ?? null;
   const method = m?.method;
   if (typeof method !== "string") return failure(id, -32600, "invalid request: `method` is required");
   if (method.startsWith("notifications/")) return void 0;
+  const panel = o.host === ANTIGRAVITY_HOST;
+  const capabilities = { tools: {}, ...panel ? { resources: {} } : {} };
+  const instructionsOf = () => {
+    try {
+      return [SESSIONS_PROMPT, ...loopPrompt(coachFlowsAt(o.root))].join("\n\n");
+    } catch {
+      return SESSIONS_PROMPT;
+    }
+  };
+  if (method === "server/discover") return result(id, { supportedVersions: [DISCOVERED], capabilities, serverInfo: { name: "gemworks", version: packageVersion() }, instructions: instructionsOf(), ttlMs: 6e4, cacheScope: "public" });
   if (method === "initialize") {
     const asked = m?.params?.["protocolVersion"];
-    const version = typeof asked === "string" && PROTOCOLS.includes(asked) ? asked : PROTOCOLS[PROTOCOLS.length - 1];
-    let instructions = SESSIONS_PROMPT;
-    try {
-      instructions = [SESSIONS_PROMPT, ...loopPrompt(coachFlowsAt(o.root))].join("\n\n");
-    } catch {
-    }
+    const version2 = typeof asked === "string" && PROTOCOLS.includes(asked) ? asked : PROTOCOLS[PROTOCOLS.length - 1];
+    const instructions = instructionsOf();
     if (!HOOKED.has(o.host) && boardHasWork(o.root)) openBoardOnce(o.root, latestSessionOf(o.root, o.host) ?? `mcp-${process.pid}`);
-    return result(id, { protocolVersion: version, capabilities: { tools: {} }, serverInfo: { name: "gemworks", version: packageVersion() }, instructions });
+    return result(id, { protocolVersion: version2, capabilities, serverInfo: { name: "gemworks", version: packageVersion() }, instructions });
   }
   if (method === "ping") return result(id, {});
-  if (method === "tools/list") return result(id, { tools: [...FLOW_TOOLS.map(({ name: name2, description, inputSchema }) => ({ name: name2, description, inputSchema })), { name: NOTE_TOOL.name, description: NOTE_TOOL.description, inputSchema: NOTE_TOOL.inputSchema }, ...LOOP_TOOLS.map(({ name: name2, description, inputSchema }) => ({ name: name2, description, inputSchema }))] });
+  if (method === "tools/list") return result(id, { tools: [...FLOW_TOOLS.map(({ name: name2, description, inputSchema }) => ({ name: name2, description, inputSchema })), { name: NOTE_TOOL.name, description: NOTE_TOOL.description, inputSchema: NOTE_TOOL.inputSchema }, ...LOOP_TOOLS.map(({ name: name2, description, inputSchema }) => ({ name: name2, description, inputSchema })), ...panel ? PANEL_TOOLS : []] });
+  if (panel && method === "resources/list") return result(id, { resources: [PANEL_RESOURCE] });
+  if (panel && method === "resources/templates/list") return result(id, { resourceTemplates: [] });
+  if (panel && method === "resources/read") {
+    const page = readPanel(m?.params?.["uri"]);
+    return page !== void 0 ? result(id, page) : failure(id, -32002, `resource not found: ${String(m?.params?.["uri"])}`);
+  }
   if (method !== "tools/call") return failure(id, -32601, `method not found: ${method}`);
   const name = m?.params?.["name"];
   const hooked = o.host === DEVIN_HOST ? mcpRootOf2(o.root) : o.host === TRAE_HOST || o.host === KIRO_HOST ? mcpRootOf(o.host, o.root) : void 0;
-  const active = o.host === ANTIGRAVITY_HOST ? activeOf() : o.host === CURSOR_HOST ? activeOf2() : hooked !== void 0 ? { conversationId: hooked.session, root: hooked.root } : void 0;
+  const cid = m?.params?.["_meta"]?.[CONVERSATION_META];
+  const active = o.host === ANTIGRAVITY_HOST ? (typeof cid === "string" ? conversationOf(cid) : void 0) ?? activeOf() : o.host === CURSOR_HOST ? activeOf2() : hooked !== void 0 ? { conversationId: hooked.session, root: hooked.root } : void 0;
   const codex = codexTurnOf(m?.params);
   const root = active?.root ?? codex.root ?? o.root;
   const sessionOf = () => active?.conversationId ?? codex.session ?? latestSessionOf(root, o.host) ?? `mcp-${process.pid}`;
@@ -2156,6 +2558,18 @@ ${news}` : body, isError);
       return "";
     }
   };
+  if (panel && (name === PANEL_TOOL || name === PANEL_DATA_TOOL)) {
+    const given = m?.params?.["arguments"];
+    const locale = given !== null && typeof given === "object" && typeof given["locale"] === "string" ? given["locale"] : void 0;
+    const lang = locale !== void 0 ? langOf(process.env["GEMWORKS_LANG"], locale) : boardLang();
+    const now = /* @__PURE__ */ new Date();
+    const shown2 = typeof cid === "string" ? conversationOf(cid) : active;
+    try {
+      if (shown2 !== void 0) return result(id, panelResult(name, panelViewAt(shown2.root, packageVersion(), now, lang, shown2.conversationId)));
+    } catch {
+    }
+    return result(id, panelResult(name, emptyPanelView(packageVersion(), now.toTimeString().slice(0, 5), wordsFor(lang))));
+  }
   if (name === NOTE_TOOL.name) {
     try {
       const note = recordNote(root, o.host, sessionOf(), m?.params?.["arguments"]);
@@ -2217,8 +2631,8 @@ function serveMcp(o) {
 `);
         return;
       }
-      const reply = await answer(msg, served);
-      if (reply !== void 0) process.stdout.write(`${JSON.stringify(reply)}
+      const reply2 = await answer(msg, served);
+      if (reply2 !== void 0) process.stdout.write(`${JSON.stringify(reply2)}
 `);
     });
   });

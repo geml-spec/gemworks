@@ -8,6 +8,11 @@ export interface Active {
     at: string;
 }
 export declare function activeOf(home?: string): Active | undefined;
+/**
+ * A conversation and its project, by the id Antigravity puts on each call (`_meta["antigravity.google/conversation_id"]`):
+ * the project its hooks saw, else undefined (no hook of it has run since this was kept).
+ */
+export declare function conversationOf(cid: string, home?: string): Active | undefined;
 /** A transcript step as Antigravity writes it. */
 interface Step {
     step_index?: number;

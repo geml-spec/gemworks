@@ -750,6 +750,7 @@ async function act($: EngineInterface, action: BoardAction, surface?: string): P
     }
     case 'setting': {
       const changed = withSetting(await readSettings($), action.key, action.value)
+      settingsStored = changed
       await update($, settingsAtom, () => changed as unknown as GemworksJson)
       try { await $.store.set(STORE_SETTINGS, changed) } catch { /* read-only store */ }
       return
@@ -2115,7 +2116,26 @@ async function readShell($: EngineInterface): Promise<ShellStatus | null> {
 async function readBoard($: EngineInterface): Promise<BoardData | null> { return (await read($, boardAtom)) as unknown as BoardData | null }
 const readPasses = async ($: EngineInterface): Promise<string[]> => ((await read($, passesAtom)) as unknown as string[] | null) ?? []
 async function readPrompts($: EngineInterface): Promise<PromptRecord[]> { return ((await read($, promptsAtom)) as unknown as PromptRecord[] | null) ?? [] }
-async function readSettings($: EngineInterface): Promise<Settings> { return settingsFrom(await read($, settingsAtom)) }
+/**
+ * The settings live in the store every session shares; this session reads them again at most every five seconds
+ * (and at each prompt, which sets settingsReadAt back), so a switch turned in another session reaches this one
+ * without a restart. The engine tells no session that the store changed. Until the first read, or when the store
+ * cannot be read, the session's own copy stands.
+ */
+let settingsReadAt = 0
+let settingsStored: Settings | undefined
+const SETTINGS_FRESH_MS = 5_000
+
+async function readSettings($: EngineInterface): Promise<Settings> {
+  const now = await $.clock.now().catch(() => Date.now())
+  if (settingsReadAt === 0 || now - settingsReadAt >= SETTINGS_FRESH_MS) {
+    settingsReadAt = now
+    try { const stored = await $.store.get(STORE_SETTINGS); if (stored !== undefined) settingsStored = settingsFrom(stored) } catch { /* the copy stands */ }
+  }
+  // The copy is read every time, so a drawing still redraws when this session changes a setting.
+  const own = await read($, settingsAtom)
+  return settingsStored ?? settingsFrom(own)
+}
 
 /** The words in the language chosen: the setting, else the CLI's locale, else the host's LANG. */
 async function wordsNow($: EngineInterface): Promise<T> {
@@ -4530,6 +4550,8 @@ function drawHeader($: EngineInterface, els: Els, head: Header | undefined, t: T
 export const register: Register = (on) => {
   on('session.start', async ($, e, next) => {
     resetHeld()
+    settingsReadAt = 0
+    settingsStored = undefined
     // The root is the checkout's top, where .geml/ is: a session started (or reloaded) in a subdirectory moves up to it.
     const top = await checkoutOf($, e.cwd).catch(() => undefined)
     await update($, rootAtom, () => top ?? e.cwd)
@@ -4838,6 +4860,8 @@ export const register: Register = (on) => {
 
   // The person's prompt is recorded for the sessions tab; the stage changed between prompts (a person moved it, session start caught up git): the model hears of it now.
   on('prompt.submit', async ($, e, next) => {
+    // A setting turned in another session counts from this prompt on.
+    settingsReadAt = 0
     // Where it came from: this machine's prompt box, or Remote Control (a plugin's own prompt keeps the last).
     const person = fromPerson(e.origin as { kind: string; asUser?: boolean })
     // A brief's mark in the prompt, whoever sent it (the person, or the session that started this one): the record follows the work item.
@@ -5323,7 +5347,7 @@ export const register: Register = (on) => {
       const opened = await openBoard($, intent.tab, false)
       return { text: boardText(opened.isPlaced ? undefined : opened.reason, undefined, t) }
     }
-    // The diagnosis: a setting the dialog no longer shows, switched by name.
+    // The diagnosis by name: the same setting as the settings dialog's last switch.
     if (intent.kind === 'trace') {
       await act($, { op: 'setting', key: 'trace.enabled', value: intent.on })
       return { text: traceText(intent.on, t) }

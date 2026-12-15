@@ -47,6 +47,9 @@ export interface Waiting {
     label?: string;
     ask: string;
     say: readonly string[];
+    /** What waits: a question the turn registered, a step the person judges (`step` its title), a proposal. */
+    kind: "ask" | "step" | "proposal";
+    step?: string;
 }
 /** What waits on the person: the questions the last turn ended with, the steps they judge, the open proposals. */
 export declare function waitingOf(flows: readonly CoachFlow[], items: readonly WorkItem[], asks: readonly BoardAsk[], proposals: readonly Proposal[], t?: Say): Waiting[];

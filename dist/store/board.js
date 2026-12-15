@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join } from "node:path";
 import { GEML_DIR } from "../core/layout.js";
 import { boardPage } from "../core/board-page.js";
+import { panelView } from "../shell/panel.js";
 import { BROWSER_PROGID_ARGV, browserCommandArgv, browserExeOf, fileUrl, openersFor, progIdOf } from "../shell/open-file.js";
 import { readArtifactRows } from "./artifacts.js";
 import { journalBaseOf } from "../host-git.js";
@@ -50,8 +51,8 @@ function linkOf(row, home) {
         return fileUrl(join(home, GEML_DIR, row.where));
     return isAbsolute(row.where) ? fileUrl(row.where) : undefined;
 }
-/** The page as the project's record stands now: what `writeBoard` writes. */
-export function boardText(root, now = new Date(), lang = boardLang()) {
+/** The project's record as the board reads it: what the GEML page and a host's panel draw. */
+function boardInput(root, now, lang, updated, own = "") {
     const home = journalBaseOf(root);
     const flows = coachFlowsAt(root);
     const t = wordsFor(lang);
@@ -67,10 +68,21 @@ export function boardText(root, now = new Date(), lang = boardLang()) {
         artifacts = readArtifactRows(home);
     }
     catch { /* the page without them */ }
-    return boardPage({
-        project: basename(home), updated: day(now), flows: flowsIn(flows, t), items: workItemsAt(root, flows), asks, proposals: proposalsAt(root), practices, artifacts,
-        decisions: decisionsFor(root, "", null, now.toISOString()), linkOf: (row) => linkOf(row, home), clock, hostName: hostLabel, t,
-    });
+    return {
+        project: basename(home), updated: updated(now), flows: flowsIn(flows, t), items: workItemsAt(root, flows), asks, proposals: proposalsAt(root), practices, artifacts,
+        decisions: decisionsFor(root, own, null, now.toISOString()), linkOf: (row) => linkOf(row, home), clock, hostName: hostLabel, t,
+    };
+}
+/** The page as the project's record stands now: what `writeBoard` writes. */
+export function boardText(root, now = new Date(), lang = boardLang()) {
+    return boardPage(boardInput(root, now, lang, day));
+}
+/**
+ * The board's rows for a host's panel (Antigravity's side pane), as the project's record stands now; `own` the
+ * session the panel sits beside, whose decisions are not another session's (the page has none, and shows them all).
+ */
+export function panelViewAt(root, version, now = new Date(), lang = boardLang(), own = "") {
+    return panelView(boardInput(root, now, lang, (d) => clock(d.toISOString()), own), version, wordsFor(lang));
 }
 /** The board written again when what it says changed; its path, or undefined when it could not be. */
 export function writeBoard(root, now = new Date(), lang = boardLang()) {

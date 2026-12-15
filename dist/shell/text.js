@@ -1071,6 +1071,11 @@ export const WORDS = {
     "还没有产物": { en: "No artifacts yet", ja: "成果物はまだありません" },
     "正在读取产物…": { en: "Reading the artifacts…", ja: "成果物を読み込み中…" },
     "较新的 {0} 件已收起 · 回到最新": { en: "{0} newer folded · back to the newest", ja: "新しい {0} 件を折りたたみ · 最新に戻る" },
+    // Antigravity's side panel (panel.ts).
+    "等你": { en: "Waiting for you", ja: "あなた待ち" },
+    "已在对话里替你说：「{0}」": { en: "Said in the conversation for you: “{0}”", ja: "会話で代わりに伝えました：「{0}」" },
+    "没发出去：{0}": { en: "Not sent: {0}", ja: "送れませんでした：{0}" },
+    "这个对话发出第一条消息后，这里显示它所在项目的工作。": { en: "Once this conversation sends its first message, its project's work shows here.", ja: "この会話で最初のメッセージを送ると、ここにそのプロジェクトの作業が表示されます。" },
 };
 const EMPTY = { en: "", ja: "" };
 /** The words in `lang`: a key with no translation falls back to its Chinese text. */
