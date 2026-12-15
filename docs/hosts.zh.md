@@ -182,7 +182,8 @@ Codex；Windows 上不包）。这里的编辑器是 `apply_patch`：内置词�
 agy plugin install https://github.com/geml-spec/gemworks/tree/plugin
 ```
 
-插件包自带构建好的程序，hooks 和 MCP 服务都在插件目录里运行，不用另装 npm 包。它们用 `node` 运行，PATH 里要有 Node 22 或更高版本。
+插件包自带构建好的程序，hooks 和 MCP 服务都在插件目录里运行，不用另装 npm 包。它们用 `node` 运行，PATH 里要有 Node 22 或更高版本。插件是仓库的 `plugin` 分支，上面的地址写明了这个分支：`main`
+上只有源码，没有构建好的 `dist/`，每次发布时由 CI 把构建好的插件提交到 `plugin`。
 
 也可以不装插件，改用全局安装：
 

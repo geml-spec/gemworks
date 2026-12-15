@@ -89,6 +89,10 @@ In Antigravity (its app, CLI and IDE share one install), run this once in a term
 agy plugin install https://github.com/geml-spec/gemworks/tree/plugin
 ```
 
+The Antigravity plugin is this repository's `plugin` branch, not `main`. `main` holds the sources, without the
+built `dist/` the plugin's hooks and MCP server run; at each release CI builds the plugin and commits it to `plugin`.
+Install from the address above, which names that branch.
+
 Once it's installed, the board opens beside a conversation at its first message; the main window's "…" menu
 under Plugins → gemworks opens it too.
 
