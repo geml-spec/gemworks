@@ -154,6 +154,21 @@ test("the Antigravity plugin in this folder: its manifest has what the Marketpla
   assert.equal(m.displayName, "Gemworks", "no Antigravity/Gemini/Claude/Cursor in front, no Plugin or MCP behind");
   assert.ok(m.description.length >= 120 && m.description.length <= 160, `the Marketplace's 120 to 160 characters: ${m.description.length}`);
   for (const k of ["version", "author", "license", "logo"]) assert.ok(m[k] !== undefined, k);
+  // The Marketplace's submission asks for suggestedPrompts too: up to three starter prompts, none blank. The schema
+  // (https://antigravity.google/schemas/v1/plugin.json) allows no other key.
+  assert.equal(m.$schema, "https://antigravity.google/schemas/v1/plugin.json");
+  assert.ok(Array.isArray(m.suggestedPrompts) && m.suggestedPrompts.length >= 1 && m.suggestedPrompts.length <= 3, "one to three suggestedPrompts");
+  for (const p of m.suggestedPrompts) assert.match(p, /\S/);
+  const schemaKeys = ["$schema", "name", "displayName", "description", "version", "disabled", "logo", "suggestedPrompts", "skills", "author", "homepage", "repository", "license", "keywords", "extensions"];
+  assert.deepEqual(Object.keys(m).filter((k) => !schemaKeys.includes(k)), [], "only the schema's keys");
+  assert.match(m.author.url, /^https:\/\//, "author.url is https");
+  // The Marketplace shows a README before install. The package has no docs/, so every picture and link is absolute.
+  const readme = readFileSync(at(".antigravity-plugin/README.md"), "utf8");
+  const targets = [...readme.matchAll(/(?:src|href)="([^"]+)"|\]\(([^)]+)\)/g)].map((x) => x[1] ?? x[2]);
+  assert.ok(targets.length > 0);
+  assert.deepEqual(targets.filter((u) => !/^https:\/\//.test(u)), [], "absolute https pictures and links");
+  assert.match(readme, /Node\.js 22 or later/);
+  assert.match(readme, /agy plugin install https:\/\/github\.com\/geml-spec\/gemworks\/tree\/plugin\b/);
   const logo = readFileSync(at(m.logo), "utf8");
   const [, , w, h] = /viewBox="([^"]+)"/.exec(logo)[1].split(/\s+/).map(Number);
   assert.equal(w, h, "a square logo");

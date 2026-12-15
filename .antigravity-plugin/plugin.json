@@ -1,9 +1,15 @@
 {
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "gemworks",
   "displayName": "Gemworks",
   "description": "A workbench beside your agent chat: it keeps your artifacts in order, sums up what you've learned, remembers your decisions, and lets your workflow grow.",
-  "version": "0.4.53",
+  "version": "0.4.54",
   "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Open the Gemworks board beside this conversation",
+    "Track this as a work item and take it through the feature flow",
+    "Where does this project's workflow stand, and what does the current step ask for?"
+  ],
   "author": {
     "name": "geml-spec",
     "url": "https://github.com/geml-spec"
