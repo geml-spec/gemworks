@@ -151,9 +151,13 @@ export function standingOf(reply, facts, now, t = ZH, o = {}) {
     if (facts.reload === true) {
         // Which version a reload brings, and which runs now, where both are known.
         const v = facts.versions;
-        out.push(o.reloadHere === false
-            ? { key: "reload", kind: "you", short: t("本机重载插件"), text: v !== undefined ? t("待重载：{0}（运行 {1}）· 需在本机", v.synced, v.running) : t("插件已更新，需在本机重载"), options: [] }
-            : { key: "reload", kind: "you", short: t("重载插件"), text: v !== undefined ? t("待重载：{0}（运行 {1}）", v.synced, v.running) : t("插件已更新，重载后生效"), options: [t("重载插件")] });
+        // A host with no reload of its own (Antigravity) takes the new version when it is started again: said, with no button.
+        if (o.restart === true)
+            out.push({ key: "reload", kind: "you", short: t("重启后生效"), text: v !== undefined ? t("待重启：{0}（运行 {1}）", v.synced, v.running) : t("插件已更新，重启后生效"), options: [] });
+        else
+            out.push(o.reloadHere === false
+                ? { key: "reload", kind: "you", short: t("本机重载插件"), text: v !== undefined ? t("待重载：{0}（运行 {1}）· 需在本机", v.synced, v.running) : t("插件已更新，需在本机重载"), options: [] }
+                : { key: "reload", kind: "you", short: t("重载插件"), text: v !== undefined ? t("待重载：{0}（运行 {1}）", v.synced, v.running) : t("插件已更新，重载后生效"), options: [t("重载插件")] });
     }
     for (const p of facts.prs) {
         if (p.green)

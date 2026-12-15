@@ -1,5 +1,55 @@
 #!/usr/bin/env node
 import {
+  NO_MEMORY,
+  STORE_SETTINGS,
+  act,
+  attentionSlot,
+  bandNow,
+  boardView,
+  coachFlows,
+  dialogRows,
+  dialogSlot,
+  lastFileSlot,
+  loadBoard,
+  loadFacts,
+  loadGrowth,
+  loadProjectSessions,
+  loadStored,
+  localeSlot,
+  practicesSlot,
+  problemSlot,
+  projectSessionsSlot,
+  read,
+  readShell,
+  reasonOf,
+  restoreFromLog,
+  rootSlot,
+  sessionsDirSlot,
+  settingsFrom,
+  settingsSlot,
+  shellSlot,
+  todoSlot,
+  update,
+  versionSlot,
+  wordsNow,
+  writeRule
+} from "./gemworks-chunk-THL4WJ4V.mjs";
+import {
+  BOARD_ID,
+  DIALOG_ID,
+  allowedOutward,
+  inputAction,
+  outwardOf,
+  outwardQuestion
+} from "./gemworks-chunk-EN5O5KBH.mjs";
+import {
+  BOARD_ACT_TOOL,
+  BOARD_MIME,
+  BOARD_TOOL,
+  BOARD_URI,
+  boardPage
+} from "./gemworks-chunk-4ZZ7MGOG.mjs";
+import {
   CLAUDE_CODE_TOOLS,
   CODEX_TOOLS,
   HOST_TOOLS,
@@ -12,13 +62,10 @@ import {
   boardHasWork,
   boardLang,
   callLoopTool,
-  cellWidth,
   coachFlowsAt,
   commits,
   contextOf,
   decisionsFor,
-  decodeRequest,
-  emptyPanelView,
   handleRequest,
   hostLabel,
   isLoopTool,
@@ -28,7 +75,6 @@ import {
   loopPrompt,
   normalised,
   openBoardOnce,
-  panelViewAt,
   readLedger,
   readSessions,
   recordAnswer,
@@ -41,37 +87,71 @@ import {
   unlabelledPrompts,
   useWorkflow,
   writeBoard
-} from "./gemworks-chunk-IUKIUB2Z.mjs";
+} from "./gemworks-chunk-TN3VHM23.mjs";
+import {
+  RULE_TOOL
+} from "./gemworks-chunk-ORJZFEVB.mjs";
+import {
+  LABEL_GUIDE,
+  defaultPeriods,
+  localDay,
+  parsePeriod,
+  report,
+  reportText
+} from "./gemworks-chunk-MGXW2C6H.mjs";
+import "./gemworks-chunk-JIR53QGW.mjs";
+import {
+  BRIDGE_TIMEOUT_MS,
+  cellWidth,
+  decodeRequest
+} from "./gemworks-chunk-RCS7NEGT.mjs";
+import {
+  NOTE_TOOL,
+  SESSIONS_PROMPT,
+  WORK_REMINDER,
+  currentTurn,
+  decisionsContext,
+  noteReply
+} from "./gemworks-chunk-BGZTEZ6C.mjs";
 import {
   langOf,
   wordsFor
-} from "./gemworks-chunk-GXZXTRZD.mjs";
+} from "./gemworks-chunk-POYAISHM.mjs";
 import {
   FLOW_TOOLS,
-  TOOLS_FILE,
-  bindingOf,
   canonical,
-  decide,
   dictionaryPathOf,
   docReader,
-  evidenceKeys,
-  fencedRow,
   hasErrors,
   homeOf,
   installedWorkflows,
   isOwnTool,
-  keysOf,
   loadStatechart,
   migrateLayout,
   openWorkspace,
-  preferred,
+  outwardAllowed,
   readDictionary,
   readJournal,
   renderJournalMarkdown,
   resolvePromptRef,
   resolveWorkflow,
   verifyJournal
-} from "./gemworks-chunk-PIJJWG3W.mjs";
+} from "./gemworks-chunk-N26PMLAQ.mjs";
+import {
+  exists,
+  ghOncePerBranch,
+  readText,
+  realPath
+} from "./gemworks-chunk-4SEYZ6SR.mjs";
+import {
+  TOOLS_FILE,
+  bindingOf,
+  decide,
+  evidenceKeys,
+  fencedRow,
+  keysOf,
+  preferred
+} from "./gemworks-chunk-7V6DATRB.mjs";
 import {
   commandOf,
   personOnlyRefusal,
@@ -83,33 +163,13 @@ import {
   FLOW_FILE,
   GEML_DIR,
   WORKFLOWS_DIR,
-  exists,
-  ghOncePerBranch,
-  globToRegExp,
-  readText,
-  realPath
-} from "./gemworks-chunk-LI5W7JF2.mjs";
-import {
-  LABEL_GUIDE,
-  defaultPeriods,
-  localDay,
-  parsePeriod,
-  report,
-  reportText
-} from "./gemworks-chunk-MGXW2C6H.mjs";
-import {
-  NOTE_TOOL,
-  SESSIONS_PROMPT,
-  WORK_REMINDER,
-  currentTurn,
-  decisionsContext,
-  noteReply
-} from "./gemworks-chunk-HZUCEPO2.mjs";
+  globToRegExp
+} from "./gemworks-chunk-RDSPUWPP.mjs";
 
 // src/cli.ts
-import { readFileSync as readFileSync6 } from "node:fs";
-import { homedir as homedir9 } from "node:os";
-import { basename, dirname as dirname2, join as join12, relative, resolve as resolve9, sep } from "node:path";
+import { readFileSync as readFileSync7 } from "node:fs";
+import { homedir as homedir10 } from "node:os";
+import { basename, dirname as dirname3, join as join13, relative, resolve as resolve9, sep } from "node:path";
 
 // src/hosts/dsh/launch.ts
 import { spawnSync } from "node:child_process";
@@ -149,14 +209,14 @@ function warnAboutPercent(task, shell) {
   return "the task contains `%`, which the Windows shell may expand before dsh sees it; check the text dsh receives, or run the two commands below by hand";
 }
 function run(options) {
-  const spawn = options.spawn ?? spawnSync;
+  const spawn2 = options.spawn ?? spawnSync;
   const env = options.env ?? process.env;
   const note = options.note ?? ((line) => process.stderr.write(line + "\n"));
   const launcher = launcherFor(env);
   const dsh = [launcher.command, ...launcher.prefix].join(" ");
   const percent = warnAboutPercent(options.task, launcher.shell);
   if (percent) note(`gemworks: ${percent}`);
-  const add = spawn(
+  const add = spawn2(
     launcher.command,
     [...launcher.prefix, "plugin", "--profile", options.profile, "add", "@geml/gemworks"],
     { stdio: ["ignore", "pipe", "pipe"], encoding: "utf8", shell: launcher.shell, env }
@@ -169,7 +229,7 @@ function run(options) {
     note(`  ${dsh} --profile ${options.profile} "<your task>"`);
     return 1;
   }
-  const ran = spawn(
+  const ran = spawn2(
     launcher.command,
     [...launcher.prefix, "--profile", options.profile, options.task],
     { stdio: "inherit", shell: launcher.shell, env }
@@ -233,8 +293,8 @@ function afterNeeded(p, call, o, elsewhere = false) {
   if (p === null || isOwnTool(call.tool)) return false;
   if (elsewhere) return true;
   if (matchesUnit(p, o.wrotePath)) return true;
-  const run2 = isRun(call);
-  const command = run2 ? commandOf(call.input) : void 0;
+  const run3 = isRun(call);
+  const command = run3 ? commandOf(call.input) : void 0;
   if (o.gitOperation || command !== void 0 && runsGitOrGh(command)) return true;
   const dict = dictOf(p);
   const evidence = new Set(p.evidence);
@@ -248,9 +308,9 @@ function afterNeeded(p, call, o, elsewhere = false) {
   if (!p.active) return false;
   if (o.consulted) return true;
   if (!o.isError && o.wrotePath !== void 0 && !(p.written ?? []).includes(o.wrotePath)) return true;
-  if (run2 && p.files.length > 0) return true;
+  if (run3 && p.files.length > 0) return true;
   if (signalled) return true;
-  if (!run2 && keysOf(call.tool, call.input, CLAUDE_CODE_TOOLS.run, CLAUDE_CODE_TOOLS.write).some(speaks)) return true;
+  if (!run3 && keysOf(call.tool, call.input, CLAUDE_CODE_TOOLS.run, CLAUDE_CODE_TOOLS.write).some(speaks)) return true;
   const path = o.wrotePath;
   return path !== void 0 && p.files.some((f) => globToRegExp(f).test(path));
 }
@@ -557,202 +617,20 @@ ${after.context}` : after.context));
 }
 
 // src/hosts/antigravity/adapter.ts
-import { mkdirSync as mkdirSync2, readFileSync as readFileSync2, writeFileSync as writeFileSync2 } from "node:fs";
-import { homedir } from "node:os";
-import { join as join3, resolve as resolve2 } from "node:path";
-var ANTIGRAVITY_HOST = "antigravity";
-function stateDir(home = homedir()) {
-  return join3(home, ".gemworks", "antigravity");
-}
-var conversationFile = (cid, home) => join3(stateDir(home), `${cid.replace(/[^A-Za-z0-9._-]/g, "_")}.json`);
-function readJson(file, fallback) {
-  try {
-    return { ...fallback, ...JSON.parse(readFileSync2(file, "utf8")) };
-  } catch {
-    return fallback;
-  }
-}
-function writeJson(file, value) {
-  mkdirSync2(resolve2(file, ".."), { recursive: true });
-  writeFileSync2(file, JSON.stringify(value), "utf8");
-}
-function activeOf(home = homedir()) {
-  const a = readJson(join3(stateDir(home), "active.json"), {});
-  return typeof a.conversationId === "string" && typeof a.root === "string" ? { conversationId: a.conversationId, root: a.root, at: a.at ?? "" } : void 0;
-}
-function conversationOf(cid, home = homedir()) {
-  if (cid === "") return void 0;
-  const s = readJson(conversationFile(cid, home), {});
-  if (typeof s.root === "string") return { conversationId: cid, root: s.root, at: "" };
-  const a = activeOf(home);
-  return a?.conversationId === cid ? a : void 0;
-}
-function stepsOf(path) {
-  if (path === void 0) return [];
-  let text3;
-  try {
-    text3 = readFileSync2(path, "utf8");
-  } catch {
-    return [];
-  }
-  const out2 = [];
-  for (const line of text3.split(/\r?\n/)) {
-    if (line.trim() === "") continue;
-    try {
-      out2.push(JSON.parse(line));
-    } catch {
-    }
-  }
-  return out2;
-}
-function requestOf(content) {
-  const m = /<USER_REQUEST>\s*([\s\S]*?)\s*<\/USER_REQUEST>/.exec(content);
-  return (m?.[1] ?? content).trim();
-}
-function promptsAfter(steps, after) {
-  return steps.filter((s) => s.type === "USER_INPUT" && (s.source === void 0 || s.source === "USER_EXPLICIT") && typeof s.step_index === "number" && s.step_index > after && typeof s.content === "string").map((s) => ({ step: s.step_index, text: requestOf(s.content) })).filter((p) => p.text !== "");
-}
-function answerOf(steps) {
-  let lastInput = -1;
-  steps.forEach((s, i) => {
-    if (s.type === "USER_INPUT") lastInput = i;
-  });
-  for (let i = steps.length - 1; i > lastInput; i--) {
-    const s = steps[i];
-    if (s.type === "PLANNER_RESPONSE" && typeof s.content === "string" && s.content.trim() !== "") return s.content;
-  }
-  return "";
-}
-var WRITES = { write_to_file: "TargetFile", replace_file_content: "TargetFile", multi_replace_file_content: "TargetFile" };
-function projectPath2(root, path) {
-  const p = normalised(path);
-  const base = normalised(root)?.replace(/\/+$/, "");
-  if (p === void 0 || base === void 0) return void 0;
-  const lower = (s) => process.platform === "win32" ? s.toLowerCase() : s;
-  return lower(p).startsWith(`${lower(base)}/`) ? p.slice(base.length + 1) : void 0;
-}
-var isRecord = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
-function runAntigravity(event, text3, home = homedir(), now = (/* @__PURE__ */ new Date()).toISOString()) {
-  let ev;
-  try {
-    const v = JSON.parse(text3);
-    if (!isRecord(v)) return { stdout: "" };
-    ev = v;
-  } catch {
-    return { stdout: "" };
-  }
-  const cid = typeof ev["conversationId"] === "string" ? ev["conversationId"] : void 0;
-  const paths = Array.isArray(ev["workspacePaths"]) ? ev["workspacePaths"].filter((p) => typeof p === "string") : [];
-  if (cid === void 0 || paths[0] === void 0) return { stdout: "" };
-  const root = resolve2(paths[0]);
-  const transcript = typeof ev["transcriptPath"] === "string" ? ev["transcriptPath"] : void 0;
-  const file = conversationFile(cid, home);
-  const state = readJson(file, { lastPromptStep: -1, decisionsSeen: null, committed: false });
-  const save = () => writeJson(file, state);
-  const out2 = (o) => ({ stdout: `${JSON.stringify(o)}
-` });
-  writeJson(join3(stateDir(home), "active.json"), { conversationId: cid, root, at: now });
-  if (state.root !== root) {
-    state.root = root;
-    save();
-  }
-  switch (event) {
-    case "SessionStart": {
-      appendSession(root, ANTIGRAVITY_HOST, cid, () => [], now);
-      let loop = [];
-      try {
-        loop = loopPrompt(coachFlowsAt(root));
-      } catch {
-      }
-      try {
-        if (boardHasWork(root)) openBoardOnce(root, cid);
-      } catch {
-      }
-      const told = [SESSIONS_PROMPT.replace("gemworks `note` tool", "`note` tool of the gemworks MCP server"), ...loop].join("\n\n");
-      return out2({ injectSteps: [{ systemMessage: { systemMessage: told } }] });
-    }
-    case "PreInvocation": {
-      const asked = promptsAfter(stepsOf(transcript), state.lastPromptStep);
-      if (asked.length === 0) return { stdout: "" };
-      for (const p of asked) recordPrompt(root, ANTIGRAVITY_HOST, cid, p.text, now);
-      state.lastPromptStep = asked[asked.length - 1].step;
-      const fresh = decisionsFor(root, cid, state.decisionsSeen, now);
-      state.decisionsSeen = now;
-      save();
-      try {
-        writeBoard(root);
-      } catch {
-      }
-      let loop = [];
-      try {
-        loop = loopContext(root, cid);
-      } catch {
-      }
-      const said = [...fresh.length > 0 ? [decisionsContext(fresh, (d) => `${hostLabel(d.host)}${d.branch !== void 0 ? ` \xB7 ${d.branch}` : ""}\uFF0C${new Date(d.at).toTimeString().slice(0, 5)}`)] : [], ...loop];
-      if (said.length === 0) return { stdout: "" };
-      return out2({ injectSteps: [{ ephemeralMessage: said.join("\n\n") }] });
-    }
-    case "PostToolUse": {
-      const call = isRecord(ev["toolCall"]) ? ev["toolCall"] : {};
-      const name = typeof call["name"] === "string" ? call["name"] : "";
-      const args = isRecord(call["args"]) ? call["args"] : {};
-      const failed = typeof ev["error"] === "string" && ev["error"] !== "";
-      const target = WRITES[name] !== void 0 && typeof args[WRITES[name]] === "string" ? projectPath2(root, args[WRITES[name]]) : void 0;
-      if (target !== void 0 && !failed) recordFile(root, ANTIGRAVITY_HOST, cid, target, now);
-      if (name === "run_command" && typeof args["CommandLine"] === "string" && commits(args["CommandLine"]) && !state.committed) {
-        state.committed = true;
-        save();
-      }
-      return out2({});
-    }
-    case "Stop": {
-      if (ev["fullyIdle"] === false) return { stdout: "" };
-      recordAnswer(root, ANTIGRAVITY_HOST, cid, answerOf(stepsOf(transcript)), state.committed, now);
-      if (state.committed) {
-        state.committed = false;
-        save();
-      }
-      try {
-        writeBoard(root);
-      } catch {
-      }
-      return { stdout: "" };
-    }
-    default:
-      return { stdout: "" };
-  }
-}
-function hooksFor(command) {
-  const run2 = (event) => ({ type: "command", command: `${command} antigravity ${event}`, timeout: 20 });
-  return {
-    SessionStart: [run2("SessionStart")],
-    PreInvocation: [run2("PreInvocation")],
-    PostToolUse: [{ matcher: ".*", hooks: [run2("PostToolUse")] }],
-    Stop: [run2("Stop")]
-  };
-}
-function installAntigravity(bundle, home = homedir()) {
-  const dir = join3(home, ".gemini", "config");
-  const hooksFile = join3(dir, "hooks.json");
-  const mcpFile = join3(dir, "mcp_config.json");
-  const hooks = readJson(hooksFile, {});
-  delete hooks["gemworks-probe"];
-  const path = bundle.split("\\").join("/");
-  hooks["gemworks"] = hooksFor(`node ${/\s/.test(path) ? `"${path}"` : path}`);
-  mkdirSync2(dir, { recursive: true });
-  writeFileSync2(hooksFile, `${JSON.stringify(hooks, null, 2)}
-`, "utf8");
-  const mcp = readJson(mcpFile, {});
-  mcp.mcpServers = { ...mcp.mcpServers ?? {}, gemworks: { command: "node", args: [bundle, "mcp", "--host", ANTIGRAVITY_HOST] } };
-  writeFileSync2(mcpFile, `${JSON.stringify(mcp, null, 2)}
-`, "utf8");
-  return [hooksFile, mcpFile];
-}
+import { mkdirSync as mkdirSync4, readFileSync as readFileSync4, writeFileSync as writeFileSync4 } from "node:fs";
+import { homedir as homedir3 } from "node:os";
+import { join as join5, resolve as resolve3 } from "node:path";
+
+// src/hosts/hooked.ts
+import { createHash } from "node:crypto";
+import { existsSync as existsSync2, mkdirSync as mkdirSync3, readFileSync as readFileSync3, writeFileSync as writeFileSync3 } from "node:fs";
+import { homedir as homedir2 } from "node:os";
+import { join as join4 } from "node:path";
 
 // src/hosts/cursor/adapter.ts
-import { existsSync, mkdirSync as mkdirSync3, readFileSync as readFileSync3, writeFileSync as writeFileSync3 } from "node:fs";
-import { homedir as homedir2 } from "node:os";
-import { join as join4, resolve as resolve3 } from "node:path";
+import { existsSync, mkdirSync as mkdirSync2, readFileSync as readFileSync2, writeFileSync as writeFileSync2 } from "node:fs";
+import { homedir } from "node:os";
+import { join as join3, resolve as resolve2 } from "node:path";
 
 // src/hosts/cursor/hook.ts
 var isObject2 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -822,29 +700,29 @@ var rewriteCall = (updated) => updated === void 0 ? {} : { updated_input: update
 
 // src/hosts/cursor/adapter.ts
 var CURSOR_HOST = "cursor";
-function stateDir2(home = homedir2()) {
-  return join4(home, ".gemworks", "cursor");
+function stateDir(home = homedir()) {
+  return join3(home, ".gemworks", "cursor");
 }
 var FRESH = { delivered: null, decisionsSeen: null, pending: [], answer: "", committed: false, acted: false };
-function readJson2(file, fallback) {
+function readJson(file, fallback) {
   try {
-    return { ...fallback, ...JSON.parse(readFileSync3(file, "utf8")) };
+    return { ...fallback, ...JSON.parse(readFileSync2(file, "utf8")) };
   } catch {
     return { ...fallback };
   }
 }
-function writeJson2(file, value) {
-  mkdirSync3(resolve3(file, ".."), { recursive: true });
-  writeFileSync3(file, JSON.stringify(value), "utf8");
+function writeJson(file, value) {
+  mkdirSync2(resolve2(file, ".."), { recursive: true });
+  writeFileSync2(file, JSON.stringify(value), "utf8");
 }
-function activeOf2(home = homedir2()) {
-  const a = readJson2(join4(stateDir2(home), "active.json"), {});
+function activeOf(home = homedir()) {
+  const a = readJson(join3(stateDir(home), "active.json"), {});
   return typeof a.conversationId === "string" && typeof a.root === "string" ? { conversationId: a.conversationId, root: a.root, at: a.at ?? "" } : void 0;
 }
 function projectOf(roots, env, cwd) {
-  const withGeml = roots.find((r) => existsSync(join4(r, ".geml")));
+  const withGeml = roots.find((r) => existsSync(join3(r, ".geml")));
   const pick = withGeml ?? roots[0] ?? (env["CURSOR_PROJECT_DIR"] !== void 0 && env["CURSOR_PROJECT_DIR"] !== "" ? env["CURSOR_PROJECT_DIR"] : void 0) ?? cwd;
-  return pick === void 0 ? void 0 : resolve3(pick);
+  return pick === void 0 ? void 0 : resolve2(pick);
 }
 function speaksEvidence2(policy, command) {
   const keys = evidenceKeys(command);
@@ -856,7 +734,7 @@ function speaksEvidence2(policy, command) {
     return row?.for !== void 0 && evidence.has(row.for);
   });
 }
-function projectPath3(root, path) {
+function projectPath2(root, path) {
   if (path === void 0) return void 0;
   const p = normalised(path);
   const base = normalised(root)?.replace(/\/+$/, "");
@@ -872,25 +750,25 @@ var NOTHING2 = say({});
 async function runCursor(text3, env, o = {}) {
   const ev = readEvent2(text3);
   if (ev === void 0) return NOTHING2;
-  const home = o.home ?? homedir2();
+  const home = o.home ?? homedir();
   const platform = o.platform ?? process.platform;
   const sid = ev.conversation_id ?? ev.session_id;
   const root = projectOf(ev.workspace_roots ?? [], env, ev.cwd);
   if (sid === void 0 || root === void 0) return ev.hook_event_name === "beforeSubmitPrompt" ? say({ continue: true }) : NOTHING2;
   const now = o.now ?? (/* @__PURE__ */ new Date()).toISOString();
-  const file = join4(stateDir2(home), `${sid.replace(/[^A-Za-z0-9._-]/g, "_")}.json`);
-  const state = readJson2(file, FRESH);
+  const file = join3(stateDir(home), `${sid.replace(/[^A-Za-z0-9._-]/g, "_")}.json`);
+  const state = readJson(file, FRESH);
   const record = (f) => {
     try {
       f();
     } catch {
     }
   };
-  const save = () => record(() => writeJson2(file, state));
-  record(() => writeJson2(join4(stateDir2(home), "active.json"), { conversationId: sid, root, at: now }));
+  const save = () => record(() => writeJson(file, state));
+  record(() => writeJson(join3(stateDir(home), "active.json"), { conversationId: sid, root, at: now }));
   const ask = (op) => handleRequest({ v: 1, root, ...op });
   const stage = (status, always = false) => {
-    const doc = join4(root, CONTEXT_DOC);
+    const doc = join3(root, CONTEXT_DOC);
     if (!exists(doc)) return void 0;
     const seen = contextOf(readText(doc));
     if (seen === void 0 || !always && seen.key === state.delivered) return void 0;
@@ -993,7 +871,7 @@ async function runCursor(text3, env, o = {}) {
       const res = await ask({ op: "status" });
       if (!res.ok || res.shell.policy === null) return reply2();
       const exitCode = tool === SHELL && !failed ? exitCodeOf(ev.tool_output) : void 0;
-      const wrotePath = writesFiles(tool) && !failed ? projectPath3(root, pathOf(input)) : void 0;
+      const wrotePath = writesFiles(tool) && !failed ? projectPath2(root, pathOf(input)) : void 0;
       const isError = failed || typeof exitCode === "number" && exitCode !== 0;
       const outcome = { isError, gitOperation: false, consulted: false, ...typeof exitCode === "number" ? { exitCode } : {}, ...wrotePath !== void 0 ? { wrotePath } : {} };
       if (!afterNeeded(res.shell.policy, call, outcome)) return reply2();
@@ -1015,7 +893,7 @@ async function runCursor(text3, env, o = {}) {
 ${after.context}` : after.context);
     }
     case "afterFileEdit": {
-      const path = projectPath3(root, ev.file_path);
+      const path = projectPath2(root, ev.file_path);
       if (path !== void 0) record(() => {
         recordFile(root, CURSOR_HOST, sid, path, now);
       });
@@ -1073,7 +951,7 @@ function hooksWith(file, command) {
 }
 function readSettings(file) {
   if (!existsSync(file)) return {};
-  const text3 = readFileSync3(file, "utf8");
+  const text3 = readFileSync2(file, "utf8");
   if (text3.trim() === "") return {};
   let v;
   try {
@@ -1084,36 +962,27 @@ function readSettings(file) {
   if (typeof v !== "object" || v === null || Array.isArray(v)) throw new Error(`${file} is not a JSON object`);
   return v;
 }
-function installCursor(bundle, home = homedir2()) {
-  const dir = join4(home, ".cursor");
-  const hooksFile = join4(dir, "hooks.json");
-  const mcpFile = join4(dir, "mcp.json");
-  mkdirSync3(dir, { recursive: true });
+function installCursor(bundle, home = homedir()) {
+  const dir = join3(home, ".cursor");
+  const hooksFile = join3(dir, "hooks.json");
+  const mcpFile = join3(dir, "mcp.json");
+  mkdirSync2(dir, { recursive: true });
   const path = bundle.split("\\").join("/");
   const hooks = readSettings(hooksFile);
   const mcp = readSettings(mcpFile);
-  writeFileSync3(hooksFile, `${JSON.stringify(hooksWith(hooks, `node "${path}" cursor`), null, 2)}
+  writeFileSync2(hooksFile, `${JSON.stringify(hooksWith(hooks, `node "${path}" cursor`), null, 2)}
 `, "utf8");
   mcp.mcpServers = { ...mcp.mcpServers ?? {}, gemworks: { command: "node", args: [bundle, "mcp", "--host", CURSOR_HOST] } };
-  writeFileSync3(mcpFile, `${JSON.stringify(mcp, null, 2)}
+  writeFileSync2(mcpFile, `${JSON.stringify(mcp, null, 2)}
 `, "utf8");
   return [hooksFile, mcpFile];
 }
 
-// src/hosts/qwen/adapter.ts
-import { mkdirSync as mkdirSync5, writeFileSync as writeFileSync5 } from "node:fs";
-import { homedir as homedir4 } from "node:os";
-import { join as join6, resolve as resolve4 } from "node:path";
-
 // src/hosts/hooked.ts
-import { createHash } from "node:crypto";
-import { existsSync as existsSync2, mkdirSync as mkdirSync4, readFileSync as readFileSync4, writeFileSync as writeFileSync4 } from "node:fs";
-import { homedir as homedir3 } from "node:os";
-import { join as join5 } from "node:path";
 var FRESH2 = { delivered: null, decisionsSeen: null, turn: null, committed: false, acted: false, reminded: false };
 function readState2(file) {
   try {
-    return { ...FRESH2, ...JSON.parse(readFileSync4(file, "utf8")) };
+    return { ...FRESH2, ...JSON.parse(readFileSync3(file, "utf8")) };
   } catch {
     return { ...FRESH2 };
   }
@@ -1128,28 +997,28 @@ function speaksEvidence3(policy, command) {
     return row?.for !== void 0 && evidence.has(row.for);
   });
 }
-var hostStateDir = (host, home = homedir3()) => join5(home, ".gemworks", host);
-function activeOf3(host, home = homedir3()) {
+var hostStateDir = (host, home = homedir2()) => join4(home, ".gemworks", host);
+function activeOf2(host, home = homedir2()) {
   try {
-    const a = JSON.parse(readFileSync4(join5(hostStateDir(host, home), "active.json"), "utf8"));
+    const a = JSON.parse(readFileSync3(join4(hostStateDir(host, home), "active.json"), "utf8"));
     return typeof a.session === "string" && typeof a.root === "string" ? { session: a.session, root: a.root, at: a.at ?? "" } : void 0;
   } catch {
     return void 0;
   }
 }
-function mcpRootOf(host, root, home = homedir3()) {
-  return existsSync2(join5(root, ".geml")) ? void 0 : activeOf3(host, home);
+function mcpRootOf(host, root, home = homedir2()) {
+  return existsSync2(join4(root, ".geml")) ? void 0 : activeOf2(host, home);
 }
 async function runHooked(host, tools, sid, root, ev, o = {}) {
-  const home = o.home ?? homedir3();
+  const home = o.home ?? homedir2();
   const platform = o.platform ?? process.platform;
   const now = o.now ?? (/* @__PURE__ */ new Date()).toISOString();
   const dir = hostStateDir(host, home);
-  const file = join5(dir, `${sid.replace(/[^A-Za-z0-9._-]/g, "_")}.json`);
+  const file = join4(dir, `${sid.replace(/[^A-Za-z0-9._-]/g, "_")}.json`);
   const state = readState2(file);
   try {
-    mkdirSync4(dir, { recursive: true });
-    writeFileSync4(join5(dir, "active.json"), JSON.stringify({ session: sid, root, at: now }), "utf8");
+    mkdirSync3(dir, { recursive: true });
+    writeFileSync3(join4(dir, "active.json"), JSON.stringify({ session: sid, root, at: now }), "utf8");
   } catch {
   }
   const record = (f) => {
@@ -1159,15 +1028,15 @@ async function runHooked(host, tools, sid, root, ev, o = {}) {
     }
   };
   const save = () => record(() => {
-    mkdirSync4(dir, { recursive: true });
-    writeFileSync4(file, JSON.stringify(state), "utf8");
+    mkdirSync3(dir, { recursive: true });
+    writeFileSync3(file, JSON.stringify(state), "utf8");
   });
   const ask = (op) => handleRequest({ v: 1, root, ...op });
   const isShell2 = (tool) => tools.isShell !== void 0 ? tools.isShell(tool) : tool === tools.shell;
   const own = (tool) => isOwnTool(tool) || isOwnTool(tools.bareTool(tool));
   const idOf = (given, call) => given ?? `${host}-${createHash("sha1").update(JSON.stringify(call)).digest("hex").slice(0, 12)}`;
   const stage = (status, always = false) => {
-    const doc = join5(root, CONTEXT_DOC);
+    const doc = join4(root, CONTEXT_DOC);
     if (!exists(doc)) return void 0;
     const seen = contextOf(readText(doc));
     if (seen === void 0 || !always && seen.key === state.delivered) return void 0;
@@ -1187,7 +1056,8 @@ async function runHooked(host, tools, sid, root, ev, o = {}) {
       } catch {
       }
       if (ev.source === void 0 || ev.source === "startup") record(() => {
-        if (boardHasWork(root)) openBoardOnce(root, sid);
+        if (o.pane === true) writeBoard(root);
+        else if (boardHasWork(root)) openBoardOnce(root, sid);
       });
       let text3;
       const res = await ask({ op: "status" });
@@ -1258,7 +1128,7 @@ async function runHooked(host, tools, sid, root, ev, o = {}) {
       const raw = isShell2(tool) ? commandOf(ev.input) : void 0;
       const input = raw !== void 0 && isWrapped(raw) ? { ...ev.input, command: unwrapCommand(raw) } : ev.input;
       const call = tools.callOf(tool, input);
-      const written = failed ? [] : tools.writes(tool, input).map((p) => projectPath3(root, p)).filter((p) => p !== void 0);
+      const written = failed ? [] : tools.writes(tool, input).map((p) => projectPath2(root, p)).filter((p) => p !== void 0);
       for (const p of written) record(() => {
         recordFile(root, host, sid, p, now);
       });
@@ -1323,6 +1193,258 @@ ${after.context}` : after.context };
   }
 }
 
+// src/hosts/antigravity/adapter.ts
+var ANTIGRAVITY_HOST = "antigravity";
+function stateDir2(home = homedir3()) {
+  return hostStateDir(ANTIGRAVITY_HOST, home);
+}
+var conversationFile = (cid, home) => join5(stateDir2(home), `${cid.replace(/[^A-Za-z0-9._-]/g, "_")}.json`);
+function readJson2(file, fallback) {
+  try {
+    return { ...fallback, ...JSON.parse(readFileSync4(file, "utf8")) };
+  } catch {
+    return fallback;
+  }
+}
+function saveConversation(file, change) {
+  try {
+    const now = readJson2(file, {});
+    mkdirSync4(resolve3(file, ".."), { recursive: true });
+    writeFileSync4(file, JSON.stringify({ ...now, ...change }), "utf8");
+  } catch {
+  }
+}
+function activeOf3(home = homedir3()) {
+  const a = readJson2(join5(stateDir2(home), "active.json"), {});
+  const id = typeof a.session === "string" ? a.session : typeof a.conversationId === "string" ? a.conversationId : void 0;
+  return id !== void 0 && typeof a.root === "string" ? { conversationId: id, root: a.root, at: typeof a.at === "string" ? a.at : "" } : void 0;
+}
+function conversationOf(cid, home = homedir3()) {
+  if (cid === "") return void 0;
+  const s = readJson2(conversationFile(cid, home), {});
+  if (typeof s.root === "string") return { conversationId: cid, root: s.root, at: "" };
+  const a = activeOf3(home);
+  return a?.conversationId === cid ? a : void 0;
+}
+function stepsOf(path) {
+  if (path === void 0) return [];
+  let text3;
+  try {
+    text3 = readFileSync4(path, "utf8");
+  } catch {
+    return [];
+  }
+  const out2 = [];
+  for (const line of text3.split(/\r?\n/)) {
+    if (line.trim() === "") continue;
+    try {
+      out2.push(JSON.parse(line));
+    } catch {
+    }
+  }
+  return out2;
+}
+function requestOf(content) {
+  const m = /<USER_REQUEST>\s*([\s\S]*?)\s*<\/USER_REQUEST>/.exec(content);
+  return (m?.[1] ?? content).trim();
+}
+function promptsAfter(steps, after) {
+  return steps.filter((s) => s.type === "USER_INPUT" && (s.source === void 0 || s.source === "USER_EXPLICIT") && typeof s.step_index === "number" && s.step_index > after && typeof s.content === "string").map((s) => ({ step: s.step_index, text: requestOf(s.content) })).filter((p) => p.text !== "");
+}
+function answerOf(steps) {
+  let lastInput = -1;
+  steps.forEach((s, i) => {
+    if (s.type === "USER_INPUT") lastInput = i;
+  });
+  for (let i = steps.length - 1; i > lastInput; i--) {
+    const s = steps[i];
+    if (s.type === "PLANNER_RESPONSE" && typeof s.content === "string" && s.content.trim() !== "") return s.content;
+  }
+  return "";
+}
+var isRecord = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
+var SHELL2 = "run_command";
+var WRITERS2 = { write_to_file: "Write", replace_file_content: "Edit", multi_replace_file_content: "Edit" };
+var READERS = { read_file: "Read", view_file: "Read", list_dir: "LS", grep_search: "Grep", find_by_name: "Glob", search_web: "WebSearch", read_url_content: "WebFetch" };
+var MCP_CALL = "call_mcp_tool";
+var bareTool2 = (tool) => {
+  const m = /^mcp__.+?__(.+)$/.exec(tool);
+  return m !== null ? m[1] : tool;
+};
+function mcpCallOf(args) {
+  const server = args["ServerName"];
+  const tool = args["ToolName"];
+  if (typeof server !== "string" || server === "" || typeof tool !== "string" || tool === "") return void 0;
+  const name = /^(?:gemworks_)?gemworks$/.test(server) ? "gemworks" : server;
+  return { tool: `mcp__${name}__${tool}`, input: isRecord(args["Arguments"]) ? { ...args["Arguments"] } : {} };
+}
+var PAGE_TOOLS = /* @__PURE__ */ new Set(["mcp__gemworks__board", "mcp__gemworks__board_act"]);
+function fileOf(input) {
+  for (const k of ["TargetFile", "AbsolutePath", "Path"]) if (typeof input[k] === "string" && input[k] !== "") return input[k];
+  return void 0;
+}
+var ANTIGRAVITY_TOOLS = {
+  shell: SHELL2,
+  callOf: (tool, input) => {
+    if (tool === SHELL2) return { tool: "Bash", input: { ...input, ...typeof input["CommandLine"] === "string" ? { command: input["CommandLine"] } : {} } };
+    const path = fileOf(input);
+    const as = WRITERS2[tool] ?? READERS[tool];
+    if (as !== void 0) return { tool: as, input: { ...input, ...path !== void 0 ? { file_path: path } : {} } };
+    return { tool, input: { ...input } };
+  },
+  writes: (tool, input) => {
+    const p = WRITERS2[tool] !== void 0 ? fileOf(input) : void 0;
+    return p === void 0 ? [] : [p];
+  },
+  // The shell tool reports `Command exited with code N.` before the command's output.
+  exitCodeOf: (response) => {
+    const m = typeof response === "string" ? /Command exited with code (-?\d+)/.exec(response) : null;
+    return m !== null ? Number(m[1]) : null;
+  },
+  bareTool: bareTool2
+};
+function outwardAsk(root, tool, input) {
+  try {
+    const found = outwardOf(tool, input, ["Bash"]);
+    if (found.length === 0) return void 0;
+    const allowed = outwardAllowed(root);
+    const left = found.filter((o) => !allowedOutward(allowed, o));
+    if (left.length === 0) return void 0;
+    const shown3 = typeof input["command"] === "string" ? input["command"] : tool.split("__").slice(1).join(" \xB7 ");
+    return outwardQuestion(left, shown3, wordsFor(boardLang())).question;
+  } catch {
+    return void 0;
+  }
+}
+var NOTHING3 = { stdout: "" };
+var say2 = (o) => ({ stdout: `${JSON.stringify(o)}
+` });
+var ALLOW = { decision: "allow" };
+async function runAntigravity(event, text3, home = homedir3(), now = (/* @__PURE__ */ new Date()).toISOString(), o = {}) {
+  const quiet = event === "PreToolUse" ? say2(ALLOW) : NOTHING3;
+  try {
+    return await runEvent(event, text3, home, now, o, quiet);
+  } catch {
+    return quiet;
+  }
+}
+async function runEvent(event, text3, home, now, o, quiet) {
+  let ev;
+  try {
+    const v = JSON.parse(text3);
+    if (!isRecord(v)) return quiet;
+    ev = v;
+  } catch {
+    return quiet;
+  }
+  const cid = typeof ev["conversationId"] === "string" && ev["conversationId"] !== "" ? ev["conversationId"] : void 0;
+  const paths = Array.isArray(ev["workspacePaths"]) ? ev["workspacePaths"].filter((p) => typeof p === "string") : [];
+  if (cid === void 0 || paths[0] === void 0) return quiet;
+  const root = resolve3(paths[0]);
+  const top = typeof ev["rootConversationId"] === "string" && ev["rootConversationId"] !== "" ? ev["rootConversationId"] : cid;
+  const sub = top !== cid;
+  const transcript = typeof ev["transcriptPath"] === "string" ? ev["transcriptPath"] : void 0;
+  const file = conversationFile(cid, home);
+  const state = readJson2(file, { lastPromptStep: -1 });
+  if (state.root !== root) saveConversation(file, { root });
+  const hooked = (e) => runHooked(ANTIGRAVITY_HOST, ANTIGRAVITY_TOOLS, top, root, e, { home, now, pane: true, ...o.platform !== void 0 ? { platform: o.platform } : {} });
+  const callIn = () => {
+    const call = isRecord(ev["toolCall"]) ? ev["toolCall"] : void 0;
+    const name = typeof call?.["name"] === "string" ? call["name"] : void 0;
+    if (name === void 0) return void 0;
+    const args = isRecord(call?.["args"]) ? call["args"] : {};
+    const mcp = name === MCP_CALL ? mcpCallOf(args) : void 0;
+    if (mcp !== void 0) return { ...mcp, mcp: true };
+    const command = name === SHELL2 && typeof args["CommandLine"] === "string" ? { command: args["CommandLine"] } : {};
+    return { tool: name, input: { ...args, ...command }, mcp: false };
+  };
+  switch (event) {
+    case "SessionStart": {
+      if (sub) return NOTHING3;
+      const a = await hooked({ kind: "start" });
+      return a?.kind === "context" ? say2({ injectSteps: [{ systemMessage: { systemMessage: a.text } }] }) : NOTHING3;
+    }
+    case "PreInvocation": {
+      if (sub) return NOTHING3;
+      const asked = promptsAfter(stepsOf(transcript), state.lastPromptStep);
+      const last = asked[asked.length - 1];
+      if (last === void 0) return NOTHING3;
+      saveConversation(file, { lastPromptStep: last.step });
+      for (const p of asked.slice(0, -1)) {
+        try {
+          recordPrompt(root, ANTIGRAVITY_HOST, cid, p.text, now);
+        } catch {
+        }
+      }
+      const a = await hooked({ kind: "prompt", words: last.text, turn: `${cid}#${last.step}`, personal: true });
+      return a?.kind === "context" ? say2({ injectSteps: [{ ephemeralMessage: a.text }] }) : NOTHING3;
+    }
+    case "PreToolUse": {
+      const call = callIn();
+      if (call === void 0) return quiet;
+      if (PAGE_TOOLS.has(call.tool)) return say2({ decision: "deny", reason: `gemworks: ${call.tool.replace(/^mcp__gemworks__/, "")} is the Gemworks board page's own tool; only the person presses on the board.` });
+      const a = await hooked({ kind: "before", tool: call.tool, input: call.input });
+      if (a?.kind === "deny") return say2({ decision: "deny", reason: `gemworks: ${a.reason}` });
+      const facts = ANTIGRAVITY_TOOLS.callOf(call.tool, call.input);
+      const ask = outwardAsk(root, facts.tool, facts.input);
+      if (ask !== void 0) return say2({ decision: "force_ask", reason: ask });
+      if (a?.kind === "allow" && a.input !== void 0 && call.mcp) return say2({ ...ALLOW, overwrite: { Arguments: a.input } });
+      return quiet;
+    }
+    case "PostToolUse": {
+      const call = callIn();
+      if (call === void 0) return NOTHING3;
+      const result2 = ev["result"];
+      const failed = typeof ev["error"] === "string" && ev["error"] !== "";
+      const a = await hooked({ kind: "after", tool: call.tool, input: call.input, failed, ...result2 !== void 0 ? { response: result2 } : {} });
+      if (a?.kind === "context" && typeof result2 === "string") return say2({ overwriteResult: `${result2}
+
+${a.text}` });
+      return NOTHING3;
+    }
+    case "Stop": {
+      if (sub || ev["fullyIdle"] === false) return NOTHING3;
+      const a = await hooked({ kind: "stop", answer: answerOf(stepsOf(transcript)), retry: ev["continuationActive"] === true });
+      return a?.kind === "continue" ? say2({ decision: "continue", reason: a.reason }) : NOTHING3;
+    }
+    default:
+      return NOTHING3;
+  }
+}
+var TIMEOUTS = { SessionStart: 20, PreInvocation: 20, PreToolUse: 5, PostToolUse: 20, Stop: 20 };
+function hooksFor(command) {
+  const run3 = (event) => ({ type: "command", command: `${command} antigravity ${event}`, timeout: TIMEOUTS[event] ?? 20 });
+  return {
+    SessionStart: [run3("SessionStart")],
+    PreInvocation: [run3("PreInvocation")],
+    PreToolUse: [{ matcher: ".*", hooks: [run3("PreToolUse")] }],
+    PostToolUse: [{ matcher: ".*", hooks: [run3("PostToolUse")] }],
+    Stop: [run3("Stop")]
+  };
+}
+function installAntigravity(bundle, home = homedir3()) {
+  const dir = join5(home, ".gemini", "config");
+  const hooksFile = join5(dir, "hooks.json");
+  const mcpFile = join5(dir, "mcp_config.json");
+  const hooks = readJson2(hooksFile, {});
+  delete hooks["gemworks-probe"];
+  const path = bundle.split("\\").join("/");
+  hooks["gemworks"] = hooksFor(`node ${/\s/.test(path) ? `"${path}"` : path}`);
+  mkdirSync4(dir, { recursive: true });
+  writeFileSync4(hooksFile, `${JSON.stringify(hooks, null, 2)}
+`, "utf8");
+  const mcp = readJson2(mcpFile, {});
+  mcp.mcpServers = { ...mcp.mcpServers ?? {}, gemworks: { command: "node", args: [bundle, "mcp", "--host", ANTIGRAVITY_HOST] } };
+  writeFileSync4(mcpFile, `${JSON.stringify(mcp, null, 2)}
+`, "utf8");
+  return [hooksFile, mcpFile];
+}
+
+// src/hosts/qwen/adapter.ts
+import { mkdirSync as mkdirSync5, writeFileSync as writeFileSync5 } from "node:fs";
+import { homedir as homedir4 } from "node:os";
+import { join as join6, resolve as resolve4 } from "node:path";
+
 // src/hosts/qwen/hook.ts
 var isObject3 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 function readEvent3(text3) {
@@ -1342,11 +1464,11 @@ function readEvent3(text3) {
   if (typeof v["stop_hook_active"] === "boolean") out2.stop_hook_active = v["stop_hook_active"];
   return out2;
 }
-var SHELL2 = "run_shell_command";
-var WRITERS2 = { write_file: "Write", edit: "Edit", replace: "Edit", notebook_edit: "NotebookEdit" };
-var writesFiles2 = (tool) => Object.hasOwn(WRITERS2, tool);
-var READERS = { read_file: "Read", read_many_files: "Read", grep_search: "Grep", glob: "Glob", list_directory: "LS", web_fetch: "WebFetch", web_search: "WebSearch", todo_write: "TodoWrite", task: "Task" };
-var bareTool2 = (tool) => {
+var SHELL3 = "run_shell_command";
+var WRITERS3 = { write_file: "Write", edit: "Edit", replace: "Edit", notebook_edit: "NotebookEdit" };
+var writesFiles2 = (tool) => Object.hasOwn(WRITERS3, tool);
+var READERS2 = { read_file: "Read", read_many_files: "Read", grep_search: "Grep", glob: "Glob", list_directory: "LS", web_fetch: "WebFetch", web_search: "WebSearch", todo_write: "TodoWrite", task: "Task" };
+var bareTool3 = (tool) => {
   const m = tool.match(/^mcp__.+?__(.+)$/);
   return m !== null ? m[1] : tool;
 };
@@ -1355,12 +1477,12 @@ function pathOf2(input) {
   return void 0;
 }
 function callOf3(tool, input) {
-  if (tool === SHELL2) return { tool: "Bash", input: { ...input } };
+  if (tool === SHELL3) return { tool: "Bash", input: { ...input } };
   if (writesFiles2(tool)) {
     const path = pathOf2(input);
-    return { tool: WRITERS2[tool], input: { ...input, ...path !== void 0 ? { file_path: path } : {} } };
+    return { tool: WRITERS3[tool], input: { ...input, ...path !== void 0 ? { file_path: path } : {} } };
   }
-  return { tool: READERS[tool] ?? bareTool2(tool), input: { ...input } };
+  return { tool: READERS2[tool] ?? bareTool3(tool), input: { ...input } };
 }
 function exitCodeOf2(response) {
   const marked = exitCodeIn(response);
@@ -1400,24 +1522,24 @@ function projectOf2(env, cwd) {
   return dir === void 0 ? void 0 : resolve4(dir);
 }
 var TOOLS = {
-  shell: SHELL2,
+  shell: SHELL3,
   callOf: callOf3,
   writes: (tool, input) => {
     const p = writesFiles2(tool) ? pathOf2(input) : void 0;
     return p === void 0 ? [] : [p];
   },
   exitCodeOf: exitCodeOf2,
-  bareTool: bareTool2
+  bareTool: bareTool3
 };
-var NOTHING3 = { stdout: "" };
-var say2 = (o) => o === void 0 ? NOTHING3 : { stdout: `${JSON.stringify(o)}
+var NOTHING4 = { stdout: "" };
+var say3 = (o) => o === void 0 ? NOTHING4 : { stdout: `${JSON.stringify(o)}
 ` };
 async function runQwen(text3, env, o = {}) {
   const ev = readEvent3(text3);
-  if (ev === void 0) return NOTHING3;
+  if (ev === void 0) return NOTHING4;
   const sid = ev.session_id;
   const root = projectOf2(env, ev.cwd);
-  if (sid === void 0 || root === void 0) return NOTHING3;
+  if (sid === void 0 || root === void 0) return NOTHING4;
   let event;
   switch (ev.hook_event_name) {
     case "SessionStart":
@@ -1431,32 +1553,32 @@ async function runQwen(text3, env, o = {}) {
       break;
     }
     case "PreToolUse":
-      if (ev.tool_name === void 0) return NOTHING3;
+      if (ev.tool_name === void 0) return NOTHING4;
       event = { kind: "before", tool: ev.tool_name, input: ev.tool_input ?? {}, ...ev.tool_use_id !== void 0 ? { callId: ev.tool_use_id } : {} };
       break;
     case "PostToolUse":
     case "PostToolUseFailure":
-      if (ev.tool_name === void 0) return NOTHING3;
+      if (ev.tool_name === void 0) return NOTHING4;
       event = { kind: "after", tool: ev.tool_name, input: ev.tool_input ?? {}, failed: ev.hook_event_name === "PostToolUseFailure", response: ev.tool_response, ...ev.tool_use_id !== void 0 ? { callId: ev.tool_use_id } : {} };
       break;
     case "Stop":
       event = { kind: "stop", retry: ev.stop_hook_active === true, ...ev.last_assistant_message !== void 0 ? { answer: ev.last_assistant_message } : {} };
       break;
     default:
-      return NOTHING3;
+      return NOTHING4;
   }
   const answer2 = await runHooked(QWEN_HOST, TOOLS, sid, root, event, o);
-  if (answer2 === void 0) return NOTHING3;
+  if (answer2 === void 0) return NOTHING4;
   switch (answer2.kind) {
     case "context":
-      if (ev.hook_event_name === "PreToolUse" || ev.hook_event_name === "Stop") return NOTHING3;
-      return say2(contextFor2(ev.hook_event_name, answer2.text));
+      if (ev.hook_event_name === "PreToolUse" || ev.hook_event_name === "Stop") return NOTHING4;
+      return say3(contextFor2(ev.hook_event_name, answer2.text));
     case "deny":
-      return say2(denyCall3(answer2.reason));
+      return say3(denyCall3(answer2.reason));
     case "allow":
-      return say2(allowCall2(answer2.input, answer2.context));
+      return say3(allowCall2(answer2.input, answer2.context));
     case "continue":
-      return say2({ decision: "block", reason: answer2.reason });
+      return say3({ decision: "block", reason: answer2.reason });
   }
 }
 var EVENTS2 = { SessionStart: 60, UserPromptSubmit: 30, PreToolUse: 30, PostToolUse: 60, PostToolUseFailure: 30, Stop: 30 };
@@ -1495,24 +1617,24 @@ import { homedir as homedir5 } from "node:os";
 import { join as join7, resolve as resolve5 } from "node:path";
 
 // src/hosts/opencode/hook.ts
-var SHELL3 = "shell";
-var WRITERS3 = { write: "Write", edit: "Edit", patch: "Edit" };
-var READERS2 = { read: "Read", grep: "Grep", glob: "Glob", webfetch: "WebFetch", websearch: "WebSearch", todowrite: "TodoWrite", subagent: "Task" };
+var SHELL4 = "shell";
+var WRITERS4 = { write: "Write", edit: "Edit", patch: "Edit" };
+var READERS3 = { read: "Read", grep: "Grep", glob: "Glob", webfetch: "WebFetch", websearch: "WebSearch", todowrite: "TodoWrite", subagent: "Task" };
 var isObject4 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
-var bareTool3 = (tool) => {
+var bareTool4 = (tool) => {
   const m = tool.match(/^[^.]+\.(.+)$/);
   return m !== null ? m[1] : tool;
 };
 function writes(tool, input) {
   if (tool === "patch") return typeof input["patchText"] === "string" ? patchPaths(input["patchText"]) : [];
-  if (!Object.hasOwn(WRITERS3, tool)) return [];
+  if (!Object.hasOwn(WRITERS4, tool)) return [];
   return typeof input["path"] === "string" && input["path"] !== "" ? [input["path"]] : [];
 }
 function callOf4(tool, input) {
-  if (tool === SHELL3) return { tool: "Bash", input: { ...input } };
-  const file = Object.hasOwn(WRITERS3, tool) ? writes(tool, input)[0] : typeof input["path"] === "string" && input["path"] !== "" ? input["path"] : void 0;
-  const named = WRITERS3[tool] ?? READERS2[tool];
-  return { tool: named ?? bareTool3(tool), input: { ...input, ...named !== void 0 && file !== void 0 ? { file_path: file } : {} } };
+  if (tool === SHELL4) return { tool: "Bash", input: { ...input } };
+  const file = Object.hasOwn(WRITERS4, tool) ? writes(tool, input)[0] : typeof input["path"] === "string" && input["path"] !== "" ? input["path"] : void 0;
+  const named = WRITERS4[tool] ?? READERS3[tool];
+  return { tool: named ?? bareTool4(tool), input: { ...input, ...named !== void 0 && file !== void 0 ? { file_path: file } : {} } };
 }
 function exitCodeOf3(response) {
   const marked = exitCodeIn(response);
@@ -1524,7 +1646,7 @@ function exitCodeOf3(response) {
 
 // src/hosts/opencode/adapter.ts
 var OPENCODE_HOST = "opencode";
-var TOOLS2 = { shell: SHELL3, callOf: callOf4, writes, exitCodeOf: exitCodeOf3, bareTool: bareTool3 };
+var TOOLS2 = { shell: SHELL4, callOf: callOf4, writes, exitCodeOf: exitCodeOf3, bareTool: bareTool4 };
 var isObject5 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 function readRequest(text3) {
   let v;
@@ -1686,16 +1808,16 @@ import { homedir as homedir6 } from "node:os";
 import { join as join8, resolve as resolve6 } from "node:path";
 
 // src/hosts/devin/hook.ts
-var SHELL4 = "exec";
-var WRITERS4 = { write: "Write", edit: "Edit", apply_patch: "Edit", notebook_edit: "NotebookEdit" };
-var READERS3 = { read: "Read", notebook_read: "Read", grep: "Grep", glob: "Glob", webfetch: "WebFetch", todo_write: "TodoWrite", run_subagent: "Task" };
+var SHELL5 = "exec";
+var WRITERS5 = { write: "Write", edit: "Edit", apply_patch: "Edit", notebook_edit: "NotebookEdit" };
+var READERS4 = { read: "Read", notebook_read: "Read", grep: "Grep", glob: "Glob", webfetch: "WebFetch", todo_write: "TodoWrite", run_subagent: "Task" };
 var isObject6 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 function pathOf3(input) {
   for (const k of ["file_path", "path", "absolute_path", "notebook_path", "target_file"]) if (typeof input[k] === "string" && input[k] !== "") return input[k];
   return void 0;
 }
 function writes2(tool, input) {
-  if (!Object.hasOwn(WRITERS4, tool)) return [];
+  if (!Object.hasOwn(WRITERS5, tool)) return [];
   if (tool === "apply_patch") {
     const paths = Object.values(input).flatMap((v) => typeof v === "string" ? patchPaths(v) : []);
     if (paths.length > 0) return paths;
@@ -1704,33 +1826,33 @@ function writes2(tool, input) {
   return p === void 0 ? [] : [p];
 }
 function callOf5(tool, input) {
-  if (tool === SHELL4) return { tool: "Bash", input: { ...input } };
-  if (Object.hasOwn(WRITERS4, tool)) {
+  if (tool === SHELL5) return { tool: "Bash", input: { ...input } };
+  if (Object.hasOwn(WRITERS5, tool)) {
     const file = writes2(tool, input)[0];
-    return { tool: WRITERS4[tool], input: { ...input, ...file !== void 0 ? { file_path: file } : {} } };
+    return { tool: WRITERS5[tool], input: { ...input, ...file !== void 0 ? { file_path: file } : {} } };
   }
-  return { tool: READERS3[tool] ?? bareTool2(tool), input: { ...input } };
+  return { tool: READERS4[tool] ?? bareTool3(tool), input: { ...input } };
 }
 var exitCodeOf4 = (response) => exitCodeIn(response);
 var failedIn = (response) => isObject6(response) && response["success"] === false;
 
 // src/hosts/devin/adapter.ts
 var DEVIN_HOST = "devin";
-var TOOLS3 = { shell: SHELL4, callOf: callOf5, writes: writes2, exitCodeOf: exitCodeOf4, bareTool: bareTool2 };
+var TOOLS3 = { shell: SHELL5, callOf: callOf5, writes: writes2, exitCodeOf: exitCodeOf4, bareTool: bareTool3 };
 function projectOf3(env, cwd, here = process.cwd()) {
   const dir = env["DEVIN_PROJECT_DIR"] !== void 0 && env["DEVIN_PROJECT_DIR"] !== "" ? env["DEVIN_PROJECT_DIR"] : cwd ?? here;
   return resolve6(dir);
 }
 var mcpRootOf2 = (root, home = homedir6()) => mcpRootOf(DEVIN_HOST, root, home);
-var NOTHING4 = { stdout: "", stderr: "", code: 0 };
-var say3 = (o) => ({ stdout: `${JSON.stringify(o)}
+var NOTHING5 = { stdout: "", stderr: "", code: 0 };
+var say4 = (o) => ({ stdout: `${JSON.stringify(o)}
 `, stderr: "", code: 0 });
-var context = (event, text3) => say3({ hookSpecificOutput: { hookEventName: event, additionalContext: text3 } });
+var context = (event, text3) => say4({ hookSpecificOutput: { hookEventName: event, additionalContext: text3 } });
 async function runDevin(text3, env, o = {}) {
   const ev = readEvent3(text3);
-  if (ev === void 0) return NOTHING4;
+  if (ev === void 0) return NOTHING5;
   const sid = ev.session_id;
-  if (sid === void 0) return NOTHING4;
+  if (sid === void 0) return NOTHING5;
   const root = projectOf3(env, ev.cwd, o.here);
   let event;
   switch (ev.hook_event_name) {
@@ -1741,12 +1863,12 @@ async function runDevin(text3, env, o = {}) {
       event = { kind: "prompt", personal: false, ...ev.prompt !== void 0 ? { words: ev.prompt } : {}, ...ev.prompt_id !== void 0 ? { turn: ev.prompt_id } : {} };
       break;
     case "PreToolUse":
-      if (ev.tool_name === void 0) return NOTHING4;
+      if (ev.tool_name === void 0) return NOTHING5;
       event = { kind: "before", tool: ev.tool_name, input: ev.tool_input ?? {} };
       break;
     case "PostToolUse": {
-      if (ev.tool_name === void 0) return NOTHING4;
-      const failed = failedIn(ev.tool_response) && !(ev.tool_name === SHELL4 && exitCodeOf4(ev.tool_response) !== null);
+      if (ev.tool_name === void 0) return NOTHING5;
+      const failed = failedIn(ev.tool_response) && !(ev.tool_name === SHELL5 && exitCodeOf4(ev.tool_response) !== null);
       event = { kind: "after", tool: ev.tool_name, input: ev.tool_input ?? {}, failed, response: ev.tool_response };
       break;
     }
@@ -1754,20 +1876,20 @@ async function runDevin(text3, env, o = {}) {
       event = { kind: "stop", retry: ev.stop_hook_active === true, ...ev.last_assistant_message !== void 0 ? { answer: ev.last_assistant_message } : {} };
       break;
     default:
-      return NOTHING4;
+      return NOTHING5;
   }
   const answer2 = await runHooked(DEVIN_HOST, TOOLS3, sid, root, event, o);
-  if (answer2 === void 0) return NOTHING4;
+  if (answer2 === void 0) return NOTHING5;
   switch (answer2.kind) {
     case "context":
-      return ev.hook_event_name === "Stop" || ev.hook_event_name === "PreToolUse" ? NOTHING4 : context(ev.hook_event_name, answer2.text);
+      return ev.hook_event_name === "Stop" || ev.hook_event_name === "PreToolUse" ? NOTHING5 : context(ev.hook_event_name, answer2.text);
     case "deny":
       return { stdout: "", stderr: `gemworks: ${answer2.reason}
 `, code: 2 };
     case "allow":
-      return answer2.input === void 0 ? NOTHING4 : say3({ hookSpecificOutput: { hookEventName: "PreToolUse", updatedInput: answer2.input } });
+      return answer2.input === void 0 ? NOTHING5 : say4({ hookSpecificOutput: { hookEventName: "PreToolUse", updatedInput: answer2.input } });
     case "continue":
-      return say3({ decision: "block", reason: answer2.reason });
+      return say4({ decision: "block", reason: answer2.reason });
   }
 }
 var EVENTS3 = { SessionStart: 60, UserPromptSubmit: 30, PreToolUse: 30, PostToolUse: 60, Stop: 30 };
@@ -1811,37 +1933,37 @@ import { existsSync as existsSync3, mkdirSync as mkdirSync8, writeFileSync as wr
 import { homedir as homedir7 } from "node:os";
 import { join as join9, resolve as resolve7 } from "node:path";
 var TRAE_HOST = "trae";
-var SHELL5 = "RunCommand";
-var WRITERS5 = /* @__PURE__ */ new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"]);
+var SHELL6 = "RunCommand";
+var WRITERS6 = /* @__PURE__ */ new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"]);
 function callOf6(tool, input) {
-  if (tool === SHELL5) return { tool: "Bash", input: { ...input } };
-  if (WRITERS5.has(tool)) {
+  if (tool === SHELL6) return { tool: "Bash", input: { ...input } };
+  if (WRITERS6.has(tool)) {
     const path = pathOf2(input);
     return { tool, input: { ...input, ...path !== void 0 ? { file_path: path } : {} } };
   }
-  return { tool: bareTool2(tool), input: { ...input } };
+  return { tool: bareTool3(tool), input: { ...input } };
 }
 var TOOLS4 = {
-  shell: SHELL5,
+  shell: SHELL6,
   callOf: callOf6,
   writes: (tool, input) => {
-    const p = WRITERS5.has(tool) ? pathOf2(input) : void 0;
+    const p = WRITERS6.has(tool) ? pathOf2(input) : void 0;
     return p === void 0 ? [] : [p];
   },
   exitCodeOf: exitCodeOf2,
-  bareTool: bareTool2
+  bareTool: bareTool3
 };
 function projectOf4(roots, env, cwd) {
   const withGeml = roots.find((r) => existsSync3(join9(r, ".geml")));
   const dir = withGeml ?? (env["TRAE_PROJECT_DIR"] !== void 0 && env["TRAE_PROJECT_DIR"] !== "" ? env["TRAE_PROJECT_DIR"] : cwd);
   return dir === void 0 ? void 0 : resolve7(dir);
 }
-var NOTHING5 = { stdout: "" };
-var say4 = (o) => ({ stdout: `${JSON.stringify(o)}
+var NOTHING6 = { stdout: "" };
+var say5 = (o) => ({ stdout: `${JSON.stringify(o)}
 ` });
 async function runTrae(text3, env, o = {}) {
   const ev = readEvent3(text3);
-  if (ev === void 0) return NOTHING5;
+  if (ev === void 0) return NOTHING6;
   const sid = ev.session_id;
   let roots = [];
   try {
@@ -1850,7 +1972,7 @@ async function runTrae(text3, env, o = {}) {
   } catch {
   }
   const root = projectOf4(roots, env, ev.cwd);
-  if (sid === void 0 || root === void 0) return NOTHING5;
+  if (sid === void 0 || root === void 0) return NOTHING6;
   let event;
   switch (ev.hook_event_name) {
     case "SessionStart":
@@ -1861,32 +1983,32 @@ async function runTrae(text3, env, o = {}) {
       event = { kind: "prompt", personal: true, ...ev.prompt !== void 0 ? { words: ev.prompt } : {} };
       break;
     case "PreToolUse":
-      if (ev.tool_name === void 0) return NOTHING5;
+      if (ev.tool_name === void 0) return NOTHING6;
       event = { kind: "before", tool: ev.tool_name, input: ev.tool_input ?? {}, ...ev.tool_use_id !== void 0 ? { callId: ev.tool_use_id } : {} };
       break;
     case "PostToolUse":
-      if (ev.tool_name === void 0) return NOTHING5;
+      if (ev.tool_name === void 0) return NOTHING6;
       event = { kind: "after", tool: ev.tool_name, input: ev.tool_input ?? {}, failed: false, response: ev.tool_response, ...ev.tool_use_id !== void 0 ? { callId: ev.tool_use_id } : {} };
       break;
     case "Stop":
       event = { kind: "stop", retry: ev.stop_hook_active === true, ...ev.last_assistant_message !== void 0 ? { answer: ev.last_assistant_message } : {} };
       break;
     default:
-      return NOTHING5;
+      return NOTHING6;
   }
   const answer2 = await runHooked(TRAE_HOST, TOOLS4, sid, root, event, o);
-  if (answer2 === void 0) return NOTHING5;
+  if (answer2 === void 0) return NOTHING6;
   switch (answer2.kind) {
     case "context":
-      if (ev.hook_event_name === "Stop") return NOTHING5;
-      if (ev.hook_event_name === "PreToolUse") return say4({ hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: answer2.text } });
-      return say4(contextFor2(ev.hook_event_name, answer2.text));
+      if (ev.hook_event_name === "Stop") return NOTHING6;
+      if (ev.hook_event_name === "PreToolUse") return say5({ hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: answer2.text } });
+      return say5(contextFor2(ev.hook_event_name, answer2.text));
     case "deny":
-      return say4(denyCall3(answer2.reason));
+      return say5(denyCall3(answer2.reason));
     case "allow":
-      return say4({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "allow", permissionDecisionReason: "gemworks", ...answer2.input !== void 0 ? { updatedInput: answer2.input } : {}, ...answer2.context !== void 0 ? { additionalContext: answer2.context } : {} } });
+      return say5({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "allow", permissionDecisionReason: "gemworks", ...answer2.input !== void 0 ? { updatedInput: answer2.input } : {}, ...answer2.context !== void 0 ? { additionalContext: answer2.context } : {} } });
     case "continue":
-      return say4({ decision: "block", reason: answer2.reason });
+      return say5({ decision: "block", reason: answer2.reason });
   }
 }
 var EVENTS4 = { SessionStart: 60, UserPromptSubmit: 30, PreToolUse: 30, PostToolUse: 60, Stop: 30 };
@@ -1910,11 +2032,11 @@ function installTrae(bundle, home = homedir7()) {
   const dirs = [join9(home, ".trae"), join9(home, ".trae-cn")];
   const present = dirs.filter((d) => existsSync3(d));
   const files = (present.length > 0 ? present : dirs).map((d) => join9(d, "hooks.json"));
-  const read = files.map((f) => readSettings(f));
+  const read2 = files.map((f) => readSettings(f));
   const path = bundle.split("\\").join("/");
   files.forEach((f, i) => {
     mkdirSync8(resolve7(f, ".."), { recursive: true });
-    writeFileSync8(f, `${JSON.stringify(hooksWith4(read[i], `node "${path}" trae`), null, 2)}
+    writeFileSync8(f, `${JSON.stringify(hooksWith4(read2[i], `node "${path}" trae`), null, 2)}
 `, "utf8");
   });
   return files;
@@ -1928,8 +2050,8 @@ import { join as join10, resolve as resolve8 } from "node:path";
 // src/hosts/kiro/hook.ts
 var fold = (tool) => tool.toLowerCase().replace(/[_-]/g, "");
 var SHELLS = /* @__PURE__ */ new Set(["shell", "executebash", "executecmd", "executepwsh", "bash"]);
-var WRITERS6 = { write: "Write", fswrite: "Write", fsappend: "Edit", strreplace: "Edit", edit: "Edit" };
-var READERS4 = {
+var WRITERS7 = { write: "Write", fswrite: "Write", fsappend: "Edit", strreplace: "Edit", edit: "Edit" };
+var READERS5 = {
   read: "Read",
   fsread: "Read",
   readfile: "Read",
@@ -1946,7 +2068,7 @@ var READERS4 = {
   todo: "TodoWrite"
 };
 var isShell = (tool) => SHELLS.has(fold(tool));
-function bareTool4(tool) {
+function bareTool5(tool) {
   if (tool.startsWith("mcp_gemworks_")) return tool.slice("mcp_gemworks_".length);
   const m = tool.match(/^mcp_[^_]+_(.+)$/);
   return m !== null ? m[1] : tool;
@@ -1956,18 +2078,18 @@ function pathOf4(input) {
   return void 0;
 }
 function writes3(tool, input) {
-  if (!Object.hasOwn(WRITERS6, fold(tool))) return [];
+  if (!Object.hasOwn(WRITERS7, fold(tool))) return [];
   const p = pathOf4(input);
   return p === void 0 ? [] : [p];
 }
 function callOf7(tool, input) {
   if (isShell(tool)) return { tool: "Bash", input: { ...input } };
   const f = fold(tool);
-  if (Object.hasOwn(WRITERS6, f)) {
+  if (Object.hasOwn(WRITERS7, f)) {
     const p = pathOf4(input);
-    return { tool: WRITERS6[f], input: { ...input, ...p !== void 0 ? { file_path: p } : {} } };
+    return { tool: WRITERS7[f], input: { ...input, ...p !== void 0 ? { file_path: p } : {} } };
   }
-  return { tool: READERS4[f] ?? bareTool4(tool), input: { ...input } };
+  return { tool: READERS5[f] ?? bareTool5(tool), input: { ...input } };
 }
 var isObject7 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 function exitCodeOf5(response) {
@@ -2001,9 +2123,9 @@ function exitCodeOf5(response) {
 
 // src/hosts/kiro/adapter.ts
 var KIRO_HOST = "kiro";
-var TOOLS5 = { shell: "shell", isShell, callOf: callOf7, writes: writes3, exitCodeOf: exitCodeOf5, bareTool: bareTool4 };
+var TOOLS5 = { shell: "shell", isShell, callOf: callOf7, writes: writes3, exitCodeOf: exitCodeOf5, bareTool: bareTool5 };
 var isObject8 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
-var NOTHING6 = { stdout: "", stderr: "", code: 0 };
+var NOTHING7 = { stdout: "", stderr: "", code: 0 };
 var text = (t) => ({ stdout: `${t}
 `, stderr: "", code: 0 });
 async function runKiro(input, env, o = {}) {
@@ -2011,12 +2133,12 @@ async function runKiro(input, env, o = {}) {
   try {
     v = JSON.parse(input);
   } catch {
-    return NOTHING6;
+    return NOTHING7;
   }
-  if (!isObject8(v) || typeof v["hook_event_name"] !== "string") return NOTHING6;
+  if (!isObject8(v) || typeof v["hook_event_name"] !== "string") return NOTHING7;
   const str = (k) => typeof v[k] === "string" ? v[k] : void 0;
   const sid = str("session_id");
-  if (sid === void 0) return NOTHING6;
+  if (sid === void 0) return NOTHING7;
   const root = resolve8(str("cwd") ?? o.here ?? process.cwd());
   const tool = str("tool_name");
   const toolInput = isObject8(v["tool_input"]) ? v["tool_input"] : {};
@@ -2035,12 +2157,12 @@ async function runKiro(input, env, o = {}) {
     }
     case "PreToolUse":
     case "preToolUse":
-      if (tool === void 0) return NOTHING6;
+      if (tool === void 0) return NOTHING7;
       event = { kind: "before", tool, input: toolInput };
       break;
     case "PostToolUse":
     case "postToolUse":
-      if (tool === void 0) return NOTHING6;
+      if (tool === void 0) return NOTHING7;
       event = { kind: "after", tool, input: toolInput, failed: false, response: v["tool_response"] };
       break;
     case "Stop":
@@ -2048,10 +2170,10 @@ async function runKiro(input, env, o = {}) {
       event = { kind: "stop", retry: false, ...str("assistant_response") !== void 0 ? { answer: str("assistant_response") } : {} };
       break;
     default:
-      return NOTHING6;
+      return NOTHING7;
   }
   const answer2 = await runHooked(KIRO_HOST, TOOLS5, sid, root, event, o);
-  if (answer2 === void 0) return NOTHING6;
+  if (answer2 === void 0) return NOTHING7;
   switch (answer2.kind) {
     case "context":
       return text(answer2.text);
@@ -2060,7 +2182,7 @@ async function runKiro(input, env, o = {}) {
 `, code: 2 };
     // Kiro cannot take a changed input: only the note reaches the agent.
     case "allow":
-      return answer2.context === void 0 ? NOTHING6 : text(answer2.context);
+      return answer2.context === void 0 ? NOTHING7 : text(answer2.context);
     case "continue":
       return text(answer2.reason);
   }
@@ -2097,371 +2219,488 @@ function installKiro(bundle, project, home = homedir8()) {
 }
 
 // src/mcp.ts
-import { existsSync as existsSync4, readFileSync as readFileSync5 } from "node:fs";
-import { isAbsolute as isAbsolute2, join as join11 } from "node:path";
+import { existsSync as existsSync5, readFileSync as readFileSync6 } from "node:fs";
+import { isAbsolute as isAbsolute2, join as join12 } from "node:path";
 import { createInterface } from "node:readline";
-
-// src/hosts/antigravity/panel-page.ts
-var PANEL_URI = "ui://gemworks/panel.html";
-var PANEL_MIME = "text/html;profile=mcp-app";
-var PANEL_DATA_TOOL = "panel_data";
-var PANEL_HTML = String.raw`<!DOCTYPE html>
-<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Gemworks</title>
-<style>
-  :root {
-    --color-background-primary:#070708; --color-background-secondary:#131317; --color-background-tertiary:rgb(255 255 255 / 0.075);
-    --color-text-primary:#ffffff; --color-text-secondary:#bcbdc6; --color-text-tertiary:#87888f; --color-text-success:#7aae66; --color-text-warning:#f3c949; --color-text-info:#6a9fcb;
-    --color-border-primary:rgb(255 255 255 / 0.08); --color-ring-primary:#2f71e3;
-    --font-sans:system-ui,-apple-system,"Segoe UI",Roboto,"Microsoft YaHei",sans-serif;
-    --gw-red:#ef3b3f;
-    color-scheme: dark;
-  }
-  :root[data-theme="light"] {
-    --color-background-primary:#ffffff; --color-background-secondary:#f5f5f7; --color-background-tertiary:rgb(0 0 0 / 0.05);
-    --color-text-primary:#1f1f1f; --color-text-secondary:#444650; --color-text-tertiary:#73747c; --color-text-success:#3f7a2a; --color-text-warning:#8a6a00; --color-text-info:#2f6aa8;
-    --color-border-primary:rgb(0 0 0 / 0.1); --gw-red:#d62d31;
-    color-scheme: light;
-  }
-  html, body { margin:0; height:100%; background:var(--color-background-primary); color:var(--color-text-primary); font-family:var(--font-sans); }
-  #app { height:100%; overflow:auto; box-sizing:border-box; padding:12px 14px 48px; font-size:13px; line-height:1.45; }
-  .head { display:flex; align-items:center; gap:6px; margin-bottom:4px; }
-  .head b { font-weight:600; }
-  .head .dim { color:var(--color-text-tertiary); font-size:12px; margin-left:auto; white-space:nowrap; }
-  h2 { font-size:12px; font-weight:600; color:var(--color-text-secondary); margin:16px 0 6px; }
-  h2 .n { color:var(--color-text-tertiary); font-weight:400; margin-left:6px; }
-  .card { background:var(--color-background-secondary); border:1px solid var(--color-border-primary); border-radius:8px; padding:9px 10px; margin-bottom:8px; }
-  .about { font-size:12px; color:var(--color-text-tertiary); margin-bottom:3px; overflow-wrap:anywhere; }
-  .ask { margin-bottom:8px; overflow-wrap:anywhere; }
-  .btns { display:flex; flex-wrap:wrap; gap:6px; }
-  .btn { font:inherit; font-size:12px; border-radius:999px; padding:3px 12px; cursor:pointer; border:1px solid var(--color-border-primary); background:var(--color-background-tertiary); color:var(--color-text-primary); }
-  .btn.first { background:var(--color-ring-primary); border-color:var(--color-ring-primary); color:#fff; }
-  .btn:hover { filter:brightness(1.15); }
-  .btn:disabled { opacity:0.5; cursor:default; filter:none; }
-  .chip { font-size:12px; border-radius:999px; padding:3px 12px; border:1px solid var(--color-border-primary); color:var(--color-text-secondary); }
-  .item { padding:8px 0; border-bottom:1px solid var(--color-border-primary); cursor:pointer; }
-  .item:last-child { border-bottom:0; }
-  .t { display:flex; gap:6px; align-items:baseline; }
-  .t .title { overflow-wrap:anywhere; }
-  .t .id { color:var(--color-text-tertiary); font-size:11px; white-space:nowrap; }
-  .tag { font-size:11px; padding:0 6px; border-radius:4px; white-space:nowrap; margin-left:auto; }
-  .tag.you { color:var(--color-text-warning); background:color-mix(in srgb, var(--color-text-warning) 15%, transparent); }
-  .tag.me { color:var(--color-text-secondary); background:var(--color-background-tertiary); }
-  .steps { font-size:11.5px; color:var(--color-text-tertiary); margin:3px 0; }
-  .steps .met { color:var(--color-text-success); }
-  .steps .here { color:var(--gw-red); font-weight:600; }
-  .steps .skipped { text-decoration:line-through; }
-  .line { font-size:12px; color:var(--color-text-secondary); overflow-wrap:anywhere; }
-  .line .k { color:var(--color-text-tertiary); margin-right:4px; }
-  .more { display:none; margin-top:4px; }
-  .item.open .more { display:block; }
-  .fold { color:var(--color-text-tertiary); font-size:12px; cursor:pointer; padding:6px 0; background:none; border:0; font-family:inherit; }
-  .row { display:flex; gap:8px; font-size:12px; padding:4px 0; align-items:baseline; }
-  .row .grow { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .link { background:none; border:0; padding:0; font:inherit; color:var(--color-text-info); cursor:pointer; text-align:left; }
-  .link:hover { text-decoration:underline; }
-  .row .dim { color:var(--color-text-tertiary); white-space:nowrap; }
-  .none { color:var(--color-text-tertiary); font-size:12px; padding:2px 0 4px; }
-  .toast { position:fixed; left:14px; right:14px; bottom:12px; background:var(--color-background-secondary); border:1px solid var(--color-border-primary); border-radius:6px; padding:6px 10px; font-size:12px; color:var(--color-text-secondary); display:none; }
-  .toast.on { display:block; }
-</style></head>
-<body>
-<div id="app">
-  <div class="head"><svg viewBox="17.5 17 66 66" width="16" height="16" aria-hidden="true"><polygon points="27,20 55,20 79,50 67,50 48,30 35,30 51,50 39,50 22,30 22,25" fill="#06b6d4"/><polygon points="27,80 55,80 79,50 67,50 48,70 35,70 51,50 39,50 22,70 22,75" fill="#8b5cf6"/><polygon points="39,50 45,42 51,50 45,58" fill="#67e8f9"/><polygon points="67,50 73,42 79,50 73,58" fill="#67e8f9"/></svg><b>Gemworks</b><span id="project"></span><span id="meta" class="dim"></span></div>
-  <div id="body"></div>
-</div>
-<div id="toast" class="toast" role="status"></div>
-<script>
-(function () {
-  "use strict";
-  var DATA_TOOL = "panel_data";
-  var POLL_MS = 3000;
-  var pending = new Map();
-  var nextId = 1;
-  var caps = {};
-  var locale = "";
-  var view = null;
-  var drawn = "";
-  var opened = new Set();
-  var heldOpen = false;
-  var toastTimer = 0;
-
-  function post(msg) { window.parent.postMessage(msg, "*"); }
-  function request(method, params, ms) {
-    var id = nextId++;
-    return new Promise(function (resolve, reject) {
-      var timer = setTimeout(function () { pending.delete(id); reject(new Error("timeout")); }, ms || 10000);
-      pending.set(id, { resolve: resolve, reject: reject, timer: timer });
-      post({ jsonrpc: "2.0", id: id, method: method, params: params });
-    });
-  }
-  window.addEventListener("message", function (e) {
-    if (e.source !== window.parent) return;
-    var m = e.data;
-    if (m === null || typeof m !== "object" || m.jsonrpc !== "2.0") return;
-    if (m.id !== undefined && m.method === undefined) {
-      var p = pending.get(m.id);
-      if (p === undefined) return;
-      pending.delete(m.id);
-      clearTimeout(p.timer);
-      if (m.error !== undefined) p.reject(m.error); else p.resolve(m.result);
-      return;
-    }
-    if (typeof m.method !== "string") return;
-    if (m.id !== undefined) {
-      // The host asks: ping, teardown. Nothing else is answered but "not here".
-      if (m.method === "ping" || m.method === "ui/resource-teardown") post({ jsonrpc: "2.0", id: m.id, result: {} });
-      else post({ jsonrpc: "2.0", id: m.id, error: { code: -32601, message: "method not found" } });
-      return;
-    }
-    if (m.method === "ui/notifications/tool-result" && m.params) take(m.params.structuredContent);
-    else if (m.method === "ui/notifications/host-context-changed" && m.params) context(m.params);
-  });
-
-  function context(ctx) {
-    if (ctx.theme === "light" || ctx.theme === "dark") document.documentElement.setAttribute("data-theme", ctx.theme);
-    var vars = ctx.styles && ctx.styles.variables;
-    if (vars && typeof vars === "object") {
-      Object.keys(vars).forEach(function (k) {
-        if (/^--[A-Za-z0-9-]+$/.test(k) && typeof vars[k] === "string") document.documentElement.style.setProperty(k, vars[k]);
-      });
-    }
-    if (typeof ctx.locale === "string") locale = ctx.locale;
-  }
-
-  function take(data) {
-    if (data === null || typeof data !== "object" || !Array.isArray(data.items) || data.words === null || typeof data.words !== "object") return;
-    view = data;
-    // The time it was read changes every minute: the header says it, and only a change in the rows redraws them.
-    document.getElementById("meta").textContent = [data.version, data.updated].filter(Boolean).join(" · ");
-    var key = JSON.stringify(Object.assign({}, data, { updated: "" }));
-    if (key === drawn) return;
-    drawn = key;
-    draw();
-  }
-
-  function w(key, arg) {
-    var text = view && typeof view.words[key] === "string" ? view.words[key] : key;
-    return arg === undefined ? text : text.replace("{0}", String(arg));
-  }
-  function el(tag, cls, text) {
-    var n = document.createElement(tag);
-    if (cls) n.className = cls;
-    if (text !== undefined) n.textContent = text;
-    return n;
-  }
-  function heading(key, count) {
-    var h = el("h2", "", w(key));
-    if (count > 0) h.appendChild(el("span", "n", String(count)));
-    return h;
-  }
-  function toast(text) {
-    var t = document.getElementById("toast");
-    t.textContent = text;
-    t.className = "toast on";
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { t.className = "toast"; }, 2500);
-  }
-
-  function say(text, buttons) {
-    buttons.forEach(function (b) { b.disabled = true; });
-    var as = function (content) { return request("ui/message", { role: "user", content: content }, 15000); };
-    as([{ type: "text", text: text }]).catch(function (e) {
-      // The spec's own example gives one content block, not a list: tried once more only when the shape was refused.
-      if (e && typeof e.message === "string" && /format|invalid|param/i.test(e.message)) return as({ type: "text", text: text });
-      throw e;
-    }).then(function () { toast(w("已在对话里替你说：「{0}」", text)); }, function (e) {
-      buttons.forEach(function (b) { b.disabled = false; });
-      toast(w("没发出去：{0}", e && e.message ? e.message : text));
-    });
-  }
-
-  function openLink(name, href) {
-    var fail = function () { toast(w("打不开：{0}", name)); };
-    if (/^https?:\/\//i.test(href)) {
-      if (!caps.openLinks) return fail();
-      request("ui/open-link", { url: href }).catch(fail);
-    } else if (/^file:\/\//i.test(href)) {
-      request("com.google.antigravity/toggle-aux-pane", { tabType: "fileView", uri: href }).then(function (r) { if (r && r.isError) fail(); }, fail);
-    } else fail();
-  }
-
-  function itemRow(item) {
-    var row = el("div", "item" + (opened.has(item.id) ? " open" : ""));
-    var top = el("div", "t");
-    top.appendChild(el("span", "title", item.title));
-    top.appendChild(el("span", "id", "#" + item.id));
-    top.appendChild(item.held ? el("span", "tag me", w("暂缓")) : item.whose === "you" ? el("span", "tag you", w("等你")) : el("span", "tag me", w("进行中")));
-    row.appendChild(top);
-    var steps = el("div", "steps");
-    item.steps.forEach(function (s, i) {
-      if (i > 0) steps.appendChild(document.createTextNode(" → "));
-      steps.appendChild(el("span", s.cell, s.cell === "met" ? s.title + " ✓" : s.title));
-    });
-    row.appendChild(steps);
-    var line = function (key, text, into) {
-      if (!text) return;
-      var l = el("div", "line");
-      l.appendChild(el("span", "k", w(key)));
-      l.appendChild(document.createTextNode(text));
-      into.appendChild(l);
-    };
-    line("还要什么", item.needs, row);
-    var more = el("div", "more");
-    line("接下来", item.next, more);
-    line("目标", item.goal, more);
-    row.appendChild(more);
-    row.addEventListener("click", function () {
-      if (opened.has(item.id)) opened.delete(item.id); else opened.add(item.id);
-      row.className = "item" + (opened.has(item.id) ? " open" : "");
-    });
-    return row;
-  }
-
-  function draw() {
-    document.getElementById("project").textContent = view.project ? "· " + view.project : "";
-    document.getElementById("meta").textContent = [view.version, view.updated].filter(Boolean).join(" · ");
-    var app = document.getElementById("app");
-    var scrolled = app.scrollTop;
-    var body = document.getElementById("body");
-    body.replaceChildren();
-    // No project yet: Antigravity's hooks name the conversation's project at its first message.
-    if (!view.project) {
-      body.appendChild(el("div", "none", w("这个对话发出第一条消息后，这里显示它所在项目的工作。")));
-      app.scrollTop = scrolled;
-      return;
-    }
-
-    body.appendChild(heading("等你", view.waiting.length));
-    if (view.waiting.length === 0) body.appendChild(el("div", "none", w("没有要你定的事。")));
-    view.waiting.forEach(function (q) {
-      var card = el("div", "card");
-      if (q.about) card.appendChild(el("div", "about", q.about));
-      card.appendChild(el("div", "ask", q.ask));
-      var btns = el("div", "btns");
-      var made = [];
-      q.say.forEach(function (s, i) {
-        if (caps.message) {
-          var b = el("button", "btn" + (i === 0 ? " first" : ""), s);
-          b.type = "button";
-          // What the press says names what it answers ("question：answer"), as the band's press does.
-          var sent = Array.isArray(q.send) && typeof q.send[i] === "string" ? q.send[i] : s;
-          b.addEventListener("click", function (e) { e.stopPropagation(); say(sent, made); });
-          made.push(b);
-          btns.appendChild(b);
-        } else btns.appendChild(el("span", "chip", s));
-      });
-      card.appendChild(btns);
-      body.appendChild(card);
-    });
-
-    var open = view.items.filter(function (i) { return !i.held; });
-    var held = view.items.filter(function (i) { return i.held; });
-    body.appendChild(heading("工作项", open.length));
-    if (open.length === 0) body.appendChild(el("div", "none", w("没有进行中的工作项。")));
-    else { var c = el("div", "card"); open.forEach(function (i) { c.appendChild(itemRow(i)); }); body.appendChild(c); }
-    if (held.length > 0) {
-      var fold = el("button", "fold", w("暂缓 {0} 件", held.length) + (heldOpen ? " ▾" : " ▸"));
-      fold.type = "button";
-      var box = el("div", "card");
-      box.style.display = heldOpen ? "block" : "none";
-      held.forEach(function (i) { box.appendChild(itemRow(i)); });
-      fold.addEventListener("click", function () {
-        heldOpen = !heldOpen;
-        box.style.display = heldOpen ? "block" : "none";
-        fold.textContent = w("暂缓 {0} 件", held.length) + (heldOpen ? " ▾" : " ▸");
-      });
-      body.appendChild(fold);
-      body.appendChild(box);
-    }
-
-    body.appendChild(heading("产物", 0));
-    if (view.artifacts.length === 0) body.appendChild(el("div", "none", w("还没有产物。")));
-    view.artifacts.forEach(function (a) {
-      var r = el("div", "row");
-      if (a.href) {
-        var l = el("button", "link grow", a.name);
-        l.type = "button";
-        l.title = a.name;
-        l.addEventListener("click", function () { openLink(a.name, a.href); });
-        r.appendChild(l);
-      } else r.appendChild(el("span", "grow", a.name));
-      r.appendChild(el("span", "dim", "#" + a.item + " · v" + a.version + " · " + a.at));
-      body.appendChild(r);
-    });
-
-    body.appendChild(heading("其他会话的决定", 0));
-    if (view.decisions.length === 0) body.appendChild(el("div", "none", w("还没有。")));
-    view.decisions.forEach(function (d) {
-      var r = el("div", "row");
-      var t = el("span", "grow", d.text);
-      t.title = d.text;
-      r.appendChild(t);
-      r.appendChild(el("span", "dim", d.host + " · " + d.at));
-      body.appendChild(r);
-    });
-    app.scrollTop = scrolled;
-  }
-
-  function poll() {
-    if (document.hidden) return later();
-    request("tools/call", { name: DATA_TOOL, arguments: locale ? { locale: locale } : {} }, 10000)
-      .then(function (r) { if (r && !r.isError) take(r.structuredContent); }, function () { /* asked again next time */ })
-      .then(later);
-  }
-  function later() { setTimeout(poll, POLL_MS); }
-
-  request("ui/initialize", { protocolVersion: "2026-01-26", appInfo: { name: "gemworks", version: "panel" }, appCapabilities: {} }, 10000).then(function (r) {
-    caps = (r && r.hostCapabilities) || {};
-    context((r && r.hostContext) || {});
-    post({ jsonrpc: "2.0", method: "ui/notifications/initialized" });
-    if (view) draw();
-  }, function () { /* drawn from the tool's result and the polls all the same */ }).then(poll);
-})();
-</script>
-</body></html>
-`;
+import { fileURLToPath } from "node:url";
 
 // src/hosts/antigravity/panel.ts
-var PANEL_TOOL = "panel";
 var CONVERSATION_META = "antigravity.google/conversation_id";
-var PANEL_TOOLS = [
-  {
-    name: PANEL_TOOL,
-    title: "Gemworks",
-    description: "Opens the Gemworks panel beside the conversation: what waits on the person, the work items, their artifacts and the other sessions' decisions. Call it only when the person asks to see the Gemworks panel or board.",
-    inputSchema: { type: "object", properties: {} },
-    annotations: { title: "Gemworks", readOnlyHint: true },
-    _meta: {
-      ui: { resourceUri: PANEL_URI },
-      "com.google.antigravity/ui": { entrypoints: [{ type: "aux_pane", title: "Gemworks" }] }
+var ANTIGRAVITY_OPEN_META = {
+  "com.google.antigravity/ui": { entrypoints: [{ type: "aux_pane", title: "Gemworks" }] }
+};
+
+// src/hosts/mcp-app.ts
+import { randomBytes } from "node:crypto";
+
+// src/hosts/node-board.ts
+import { spawn } from "node:child_process";
+import { existsSync as existsSync4, mkdirSync as mkdirSync10, readdirSync, readFileSync as readFileSync5, renameSync, statSync, writeFileSync as writeFileSync10 } from "node:fs";
+import { homedir as homedir9 } from "node:os";
+import { dirname as dirname2, join as join11 } from "node:path";
+var WEB_CAN = Object.freeze({ fill: false, copy: false, model: false, scroll: false, capture: false, critique: false, edit: false });
+var WEB_SURFACE = "web";
+var FRESH_MS = 3e3;
+function fileStore(path) {
+  const readAll = () => {
+    try {
+      const v = JSON.parse(readFileSync5(path, "utf8"));
+      return v !== null && typeof v === "object" && !Array.isArray(v) ? v : {};
+    } catch {
+      return {};
     }
-  },
-  {
-    name: PANEL_DATA_TOOL,
-    title: "Gemworks panel rows",
-    description: "The Gemworks panel's rows; called by the panel itself.",
-    inputSchema: { type: "object", properties: { locale: { type: "string" } } },
-    annotations: { readOnlyHint: true },
-    _meta: { ui: { visibility: ["app"] } }
-  }
-];
-var PANEL_RESOURCE = { uri: PANEL_URI, name: "Gemworks", mimeType: PANEL_MIME, _meta: { ui: { prefersBorder: false } } };
-function readPanel(uri) {
-  return uri === PANEL_URI ? { contents: [{ uri: PANEL_URI, mimeType: PANEL_MIME, text: PANEL_HTML, _meta: { ui: { prefersBorder: false } } }] } : void 0;
+  };
+  const writeAll = (all) => {
+    mkdirSync10(dirname2(path), { recursive: true });
+    const tmp = `${path}.${process.pid}.tmp`;
+    writeFileSync10(tmp, JSON.stringify(all), "utf8");
+    renameSync(tmp, path);
+  };
+  return {
+    get: async (key) => Object.hasOwn(readAll(), key) ? readAll()[key] : void 0,
+    set: async (key, value) => {
+      const all = readAll();
+      all[key] = value;
+      writeAll(all);
+    },
+    delete: async (key) => {
+      const all = readAll();
+      delete all[key];
+      writeAll(all);
+    }
+  };
 }
-function panelResult(name, view) {
-  const waiting = view.waiting.length;
-  const line = name === PANEL_TOOL ? `The Gemworks panel is open beside the conversation${view.project !== "" ? ` (${view.project}: ${waiting} waiting on the person, ${view.items.filter((i) => !i.held).length} work items on the way)` : ""}.` : `Gemworks panel rows for ${view.project !== "" ? view.project : "no project"}.`;
-  return { content: [{ type: "text", text: line }], structuredContent: view };
+function run2(argv2, o = {}) {
+  return new Promise((resolve10, reject) => {
+    const [cmd, ...args] = argv2;
+    if (cmd === void 0) {
+      reject(new Error("no command"));
+      return;
+    }
+    const child = spawn(cmd, args, { cwd: o.cwd, shell: false, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+    let stdout = "";
+    let stderr = "";
+    const timer = o.timeoutMs !== void 0 ? setTimeout(() => {
+      child.kill();
+      reject(new Error(`timed out after ${o.timeoutMs} ms`));
+    }, o.timeoutMs) : void 0;
+    timer?.unref();
+    child.stdout.on("data", (b) => {
+      stdout += b.toString("utf8");
+    });
+    child.stderr.on("data", (b) => {
+      stderr += b.toString("utf8");
+    });
+    child.on("error", (e) => {
+      if (timer !== void 0) clearTimeout(timer);
+      reject(e);
+    });
+    child.on("close", (code) => {
+      if (timer !== void 0) clearTimeout(timer);
+      resolve10({ exitCode: code ?? -1, stdout, stderr });
+    });
+    child.stdin.end(o.stdin ?? "");
+  });
+}
+function within(ms, work) {
+  return new Promise((resolve10, reject) => {
+    const timer = setTimeout(() => resolve10(void 0), ms);
+    timer.unref();
+    work.then((v) => {
+      clearTimeout(timer);
+      resolve10(v);
+    }, (e) => {
+      clearTimeout(timer);
+      reject(e);
+    });
+  });
+}
+var NodeBoard = class {
+  constructor(o) {
+    this.o = o;
+    const self = this;
+    const state = {
+      read: async (slot) => self.values.has(slot.ref.key) ? self.values.get(slot.ref.key) : slot.initial,
+      update: async (slot, change) => {
+        const was = self.values.has(slot.ref.key) ? self.values.get(slot.ref.key) : slot.initial;
+        const now = change(was);
+        self.values.set(slot.ref.key, now);
+        return now;
+      }
+    };
+    const fs = {
+      read: async (path) => readFileSync5(path, "utf8"),
+      write: async (path, text3) => {
+        mkdirSync10(dirname2(path), { recursive: true });
+        writeFileSync10(path, text3, "utf8");
+      },
+      exists: async (path) => existsSync4(path),
+      list: async (dir) => readdirSync(dir, { withFileTypes: true }).map((d) => {
+        let size = 0, mtimeMs = 0;
+        try {
+          const s = statSync(join11(dir, d.name));
+          size = s.size;
+          mtimeMs = s.mtimeMs;
+        } catch {
+        }
+        return { name: d.name, kind: d.isDirectory() ? "directory" : d.isFile() ? "file" : "other", size, mtimeMs };
+      }),
+      stat: async (path) => {
+        const s = statSync(path);
+        return { size: s.size, mtimeMs: s.mtimeMs };
+      }
+    };
+    const ui = {
+      toast: (text3) => {
+        self.toasts.push(text3);
+      },
+      ask: (question, options) => new Promise((resolve10, reject) => {
+        const given = options;
+        const list = (Array.isArray(given) ? given : Array.isArray(given.options) ? given.options : []).map(String);
+        const header = !Array.isArray(given) && typeof given.header === "string" ? given.header : void 0;
+        self.asking?.settle(void 0);
+        const id = ++self.asks;
+        self.asking = {
+          id,
+          question,
+          options: list,
+          ...header !== void 0 ? { header } : {},
+          settle: (answer2) => {
+            self.asking = void 0;
+            if (answer2 === void 0) reject(new Error("not answered"));
+            else resolve10(answer2);
+          }
+        };
+        const waiting = self.onAsk;
+        self.onAsk = [];
+        for (const f of waiting) f();
+      }),
+      open: async (p) => {
+        self.panes.set(p.id, p.title ?? "");
+        return { isPlaced: true };
+      },
+      close: async (p) => {
+        self.panes.delete(p.id);
+      },
+      copy: async () => ({ isCopied: false, reason: "clipboard" }),
+      notify: async () => void 0,
+      invalidate: () => void 0,
+      log: () => void 0,
+      scroll: async () => {
+        throw new Error("this host does not scroll its conversation");
+      },
+      panes: async () => [{ id: BOARD_ID }, ...[...self.panes.keys()].filter((id) => id !== BOARD_ID).map((id) => ({ id }))]
+    };
+    this.host = {
+      host: o.host,
+      can: o.can ?? WEB_CAN,
+      state,
+      fs,
+      clock: {
+        now: async () => Date.now(),
+        after: (ms, fn) => {
+          const t = setTimeout(fn, ms);
+          t.unref();
+          return t;
+        },
+        sleep: (ms, so) => new Promise((resolve10, reject) => {
+          const t = setTimeout(resolve10, ms);
+          so?.signal?.addEventListener("abort", () => {
+            clearTimeout(t);
+            reject(new Error("aborted"));
+          }, { once: true });
+        })
+      },
+      env: { get: async (name) => process.env[name] },
+      plugin: { root: o.pluginRoot },
+      session: { id: async () => o.session },
+      store: fileStore(join11(o.home ?? join11(homedir9(), ".gemworks"), o.host, "store.json")),
+      prompt: {
+        fill: async (f) => {
+          if (f.mode === "replace") return { isFilled: false };
+          self.told.push({ as: f.as ?? "say", text: f.text.replace(/\n+$/, "") });
+          return { isFilled: true };
+        }
+      },
+      process: { run: (argv2, ro) => run2(argv2, ro) },
+      model: { complete: async () => {
+        throw new Error("this host offers no model to the board");
+      } },
+      ui,
+      request: (op, timeoutMs, onFile) => self.request(op, timeoutMs, onFile),
+      restart: async () => void 0
+    };
+  }
+  o;
+  host;
+  values = /* @__PURE__ */ new Map();
+  panes = /* @__PURE__ */ new Map();
+  toasts = [];
+  told = [];
+  asking;
+  asks = 0;
+  /** Each is called once when a question is put: a press waiting on its act stops waiting and shows it. */
+  onAsk = [];
+  /** The press under way, while it waits for an answer. */
+  pressing;
+  started;
+  readAt = 0;
+  reading;
+  /** One request to the bridge, in this process; what it says of the workflow kept as the plugin keeps it. */
+  async request(op, timeoutMs = BRIDGE_TIMEOUT_MS, onFile) {
+    const $ = this.host;
+    const root = await read($, rootSlot);
+    if (root === null) return void 0;
+    const lastFile = onFile ?? await read($, lastFileSlot);
+    const gh = (await readShell($))?.status?.gh;
+    const req = { v: 1, root, ...lastFile !== null ? { lastFile } : {}, ...gh ? { gh } : {}, ...op };
+    let res;
+    try {
+      res = await within(timeoutMs, handleRequest(req));
+    } catch (e) {
+      await update($, problemSlot, () => `gemworks\uFF1A${reasonOf(e)}`);
+      return void 0;
+    }
+    if (res === void 0) return void 0;
+    const failed = !res.ok && res.shell === void 0 ? res.error.replace(/^gemworks: /, "") : null;
+    await update($, problemSlot, () => failed !== null ? `gemworks\uFF1A${failed}` : null);
+    const shell = res.shell;
+    if (shell !== void 0) await update($, shellSlot, () => shell);
+    if (res.ok && res.todo !== void 0) {
+      const todo = res.todo;
+      await update($, todoSlot, () => todo);
+    }
+    if (op.op === "verb" || op.op === "advance" || op.op === "learn") this.readAt = 0;
+    return res;
+  }
+  /** The board's start, once: the project, the language, the settings, the version; then what the record holds. */
+  start(locale) {
+    this.started ??= (async () => {
+      const $ = this.host;
+      await update($, rootSlot, () => this.o.root);
+      if (locale !== void 0 && locale !== "") await update($, localeSlot, () => locale);
+      await update($, versionSlot, () => this.o.version);
+      try {
+        const stored = await $.store.get(STORE_SETTINGS);
+        await update($, settingsSlot, () => settingsFrom(stored));
+      } catch {
+      }
+      await loadStored($).catch(() => void 0);
+      const res = await $.request({ op: "status", migrate: true }).catch(() => void 0);
+      if (res?.ok === true) {
+        const dir = res.sessions;
+        if (dir !== void 0) await update($, sessionsDirSlot, () => dir);
+        if (res.practices !== void 0) {
+          const p = res.practices;
+          await update($, practicesSlot, () => p);
+        }
+      }
+      await Promise.all([coachFlows($), loadGrowth($), loadFacts($)].map((p) => Promise.resolve(p).catch(() => void 0)));
+      await this.reread();
+    })();
+    return this.started;
+  }
+  /** The record read again: the board, the project's sessions, the practices and the rules, which other processes write. */
+  reread() {
+    this.reading ??= (async () => {
+      const $ = this.host;
+      try {
+        const res = await $.request({ op: "status" }).catch(() => void 0);
+        if (res?.ok === true && res.practices !== void 0) {
+          const p = res.practices;
+          await update($, practicesSlot, () => p);
+        }
+        await Promise.all([loadBoard($), loadProjectSessions($), restoreFromLog($), loadGrowth($)].map((p) => Promise.resolve(p).catch(() => void 0)));
+        await this.asksFromRecord().catch(() => void 0);
+      } finally {
+        this.readAt = Date.now();
+        this.reading = void 0;
+      }
+    })();
+    return this.reading;
+  }
+  /**
+   * The questions this conversation's last turn registered (the ask tool, which this host's model calls through the
+   * server and the record keeps until the person's next prompt) as the band's attention, as Claude Code keeps the ones
+   * its turn registered; none left, the attention is spent.
+   */
+  async asksFromRecord() {
+    const $ = this.host;
+    const own = (await read($, projectSessionsSlot))?.find((x) => x.id === this.o.session);
+    const asks = (own?.asks ?? []).map((q) => ({ question: q.question, options: [...q.options], ...q.recommended !== void 0 ? { recommended: q.recommended } : {}, ...q.item !== void 0 ? { item: q.item } : {}, at: q.at }));
+    const was = await read($, attentionSlot);
+    if (asks.length === 0) {
+      if (was !== null && !was.consumed && (was.asks?.length ?? 0) > 0) await update($, attentionSlot, () => ({ ...was, consumed: true }));
+      return;
+    }
+    if (was !== null && JSON.stringify(was.asks ?? []) === JSON.stringify(asks)) return;
+    const at = Date.parse(asks[asks.length - 1]?.at ?? "") || Date.now();
+    const next = { reply: "", replyAt: at, memory: was?.memory ?? NO_MEMORY, consumed: false, asks };
+    await update($, attentionSlot, () => next);
+  }
+  /** The rule tool, for the practice whose 改成规定 was pressed on this board. */
+  async rule(args) {
+    await this.start();
+    return writeRule(this.host, args);
+  }
+  /** The board as the web view draws it `columns` wide and `rows` high; what waited for it to show is taken with it. */
+  async view(columns, rows, locale) {
+    await this.start(locale);
+    const $ = this.host;
+    if (locale !== void 0 && locale !== "" && await read($, localeSlot) !== locale) await update($, localeSlot, () => locale);
+    if (this.pressing === void 0 && Date.now() - this.readAt >= FRESH_MS) await this.reread();
+    const t = await wordsNow($);
+    const room = { surface: WEB_SURFACE, props: { bodyColumns: columns, scroll: { bodyRows: rows } } };
+    const [board, band] = await Promise.all([boardView($, room, t), bandNow($, t, { gap: null, retrying: false }).catch(() => void 0)]);
+    let dialog;
+    const dialogOf = await read($, dialogSlot);
+    if (dialogOf !== null && this.panes.has(DIALOG_ID)) {
+      try {
+        dialog = { title: this.panes.get(DIALOG_ID) ?? "", rows: await dialogRows($, t, dialogOf, columns, WEB_SURFACE) };
+      } catch (e) {
+        dialog = { title: this.panes.get(DIALOG_ID) ?? "", rows: [{ kind: "text", text: `gemworks\uFF1A${reasonOf(e)}`, tone: "error" }] };
+      }
+    }
+    const toasts = this.toasts;
+    const told = this.told;
+    this.toasts = [];
+    this.told = [];
+    const asking = this.asking !== void 0 ? { id: this.asking.id, question: this.asking.question, options: this.asking.options, ...this.asking.header !== void 0 ? { header: this.asking.header } : {} } : void 0;
+    return { ...board, version: this.o.version, ...band !== void 0 ? { band } : {}, ...dialog !== void 0 ? { dialog } : {}, toasts, told, ...asking !== void 0 ? { asking } : {} };
+  }
+  /** Until the press under way ends or puts a question: what the web view shows next either way. */
+  async settle() {
+    const pressing = this.pressing;
+    if (pressing === void 0) return;
+    const asked = new Promise((resolve10) => {
+      this.onAsk.push(resolve10);
+    });
+    await Promise.race([pressing, asked]);
+  }
+  /** A press on the web view: its act runs until it ends or puts a question to the person. */
+  async press(action) {
+    await this.start();
+    if (this.pressing !== void 0) {
+      this.toasts.push((await wordsNow(this.host))("\u4E0A\u4E00\u4E2A\u64CD\u4F5C\u8FD8\u5728\u7B49\u4F60\u56DE\u7B54"));
+      return;
+    }
+    this.pressing = act(this.host, action, WEB_SURFACE).catch((e) => {
+      this.toasts.push(`gemworks\uFF1A${reasonOf(e)}`);
+    }).finally(() => {
+      this.pressing = void 0;
+      this.readAt = 0;
+    });
+    await this.settle();
+  }
+  /** The person's answer to the question put (undefined: they closed it); the press it held goes on until it ends or asks again. */
+  async answer(id, answer2) {
+    if (this.asking === void 0 || this.asking.id !== id) return;
+    this.asking.settle(answer2);
+    await this.settle();
+  }
+  /** The dialog pane closed from the web view. */
+  async closeDialog() {
+    await this.press({ op: "dialog", dialog: null });
+  }
+};
+var boards = /* @__PURE__ */ new Map();
+function boardFor(o) {
+  const key = `${o.host}\0${o.session}`;
+  const was = boards.get(key);
+  if (was !== void 0 && was.o.root === o.root) return was;
+  const made = new NodeBoard(o);
+  boards.set(key, made);
+  return made;
+}
+
+// src/hosts/mcp-app.ts
+var OPEN_TOOL = "panel";
+var TOKEN = randomBytes(16).toString("hex");
+var ROOM = { columns: 56, rows: 40 };
+function boardTools(open = {}) {
+  const room = { columns: { type: "number" }, rows: { type: "number" }, locale: { type: "string" }, token: { type: "string" } };
+  return [
+    {
+      name: OPEN_TOOL,
+      title: "Gemworks",
+      description: "Opens the Gemworks board beside the conversation: what waits on the person, the work items, the flows, the sessions. Call it only when the person asks to see the Gemworks board or panel.",
+      inputSchema: { type: "object", properties: {} },
+      annotations: { title: "Gemworks", readOnlyHint: true },
+      _meta: { ui: { resourceUri: BOARD_URI }, ...open }
+    },
+    { name: RULE_TOOL.name, description: RULE_TOOL.description, inputSchema: RULE_TOOL.inputSchema },
+    {
+      name: BOARD_TOOL,
+      title: "Gemworks board",
+      description: "The Gemworks board's rows; called by the board's own page, never by the model.",
+      inputSchema: { type: "object", properties: room },
+      annotations: { readOnlyHint: true },
+      _meta: { ui: { visibility: ["app"] } }
+    },
+    {
+      name: BOARD_ACT_TOOL,
+      title: "Gemworks board press",
+      description: "A press on the Gemworks board; called by the board's own page with its token, never by the model.",
+      inputSchema: { type: "object", properties: { ...room, action: { type: "object" }, answer: { type: "object" }, input: { type: "object" }, close: { type: "string" } } },
+      _meta: { ui: { visibility: ["app"] } }
+    }
+  ];
+}
+var BOARD_RESOURCE = { uri: BOARD_URI, name: "Gemworks", mimeType: BOARD_MIME, _meta: { ui: { prefersBorder: false } } };
+function readBoardResource(uri) {
+  return uri === BOARD_URI ? { contents: [{ uri: BOARD_URI, mimeType: BOARD_MIME, text: boardPage(TOKEN), _meta: { ui: { prefersBorder: false } } }] } : void 0;
+}
+function isBoardTool(name) {
+  return name === OPEN_TOOL || name === BOARD_TOOL || name === BOARD_ACT_TOOL || name === RULE_TOOL.name;
+}
+var sized = (v, fallback, most) => typeof v === "number" && Number.isFinite(v) ? Math.max(10, Math.min(most, Math.floor(v))) : fallback;
+function shown(line, board) {
+  return { content: [{ type: "text", text: line }], structuredContent: board };
+}
+function empty(version2, lang) {
+  const t = wordsFor(lang);
+  return { head: { version: version2, dialogs: [] }, tabs: [], tab: "items", label: "", rows: [{ kind: "text", text: t("\u8FD9\u4E2A\u5BF9\u8BDD\u53D1\u51FA\u7B2C\u4E00\u6761\u6D88\u606F\u540E\uFF0C\u8FD9\u91CC\u663E\u793A\u5B83\u6240\u5728\u9879\u76EE\u7684\u5DE5\u4F5C\u3002"), tone: "dim" }], version: version2, toasts: [], told: [] };
+}
+async function boardCall(name, given, place, version2) {
+  const a = given !== null && typeof given === "object" && !Array.isArray(given) ? given : {};
+  const locale = typeof a["locale"] === "string" ? a["locale"] : void 0;
+  const lang = langOf(process.env["GEMWORKS_LANG"], locale ?? process.env["LANG"]);
+  const columns = sized(a["columns"], ROOM.columns, 200);
+  const rows = sized(a["rows"], ROOM.rows, 400);
+  if (name === RULE_TOOL.name) {
+    if (place === void 0) return { content: [{ type: "text", text: "Not recorded: a rule is written only for the practice whose \u6539\u6210\u89C4\u5B9A the person pressed." }] };
+    return { content: [{ type: "text", text: await boardFor({ host: place.host, session: place.session, root: place.root, pluginRoot: place.pluginRoot, version: place.version }).rule(a) }] };
+  }
+  if (name !== OPEN_TOOL && a["token"] !== TOKEN) {
+    return { content: [{ type: "text", text: wordsFor(lang)("gemworks\uFF1A\u8FD9\u4E2A\u9762\u677F\u662F\u670D\u52A1\u91CD\u542F\u524D\u6253\u5F00\u7684\uFF0C\u5173\u6389\u518D\u6253\u5F00\u5C31\u597D\u3002") }], structuredContent: { stale: true }, isError: true };
+  }
+  if (place === void 0) return shown("The Gemworks board is open; it shows this conversation's project once the conversation has sent its first message.", empty(version2, lang));
+  const board = boardFor({ host: place.host, session: place.session, root: place.root, pluginRoot: place.pluginRoot, version: place.version });
+  if (name === BOARD_ACT_TOOL) {
+    const action = a["action"];
+    const answer2 = a["answer"];
+    const input = a["input"];
+    if (action !== null && typeof action === "object" && typeof action.op === "string") await board.press(action);
+    else if (answer2 !== void 0 && typeof answer2.id === "number") await board.answer(answer2.id, typeof answer2.text === "string" ? answer2.text : void 0);
+    else if (input !== void 0 && typeof input.field === "string" && typeof input.value === "string") {
+      const pressed = inputAction(input.field, input.value, typeof input.target === "string" ? input.target : void 0);
+      if (pressed !== void 0) await board.press(pressed);
+    } else if (a["close"] === "dialog") await board.closeDialog();
+  }
+  const view = await board.view(columns, rows, locale);
+  const line = name === OPEN_TOOL ? `The Gemworks board is open beside the conversation (${view.label}).` : `Gemworks board: ${view.label}.`;
+  return shown(line, view);
 }
 
 // src/mcp.ts
+function packageRoot() {
+  return fileURLToPath(new URL("..", import.meta.url)).replace(/[\\/]$/, "");
+}
 var version;
 function packageVersion() {
   if (version !== void 0) return version;
   try {
-    version = JSON.parse(readFileSync5(new URL("../package.json", import.meta.url), "utf8")).version;
+    version = JSON.parse(readFileSync6(new URL("../package.json", import.meta.url), "utf8")).version;
   } catch {
     version = "unknown";
   }
@@ -2485,7 +2724,7 @@ function codexTurnOf(params) {
   if (turn === null || typeof turn !== "object" || Array.isArray(turn)) return {};
   const t = turn;
   const spaces = t["workspaces"] !== null && typeof t["workspaces"] === "object" && !Array.isArray(t["workspaces"]) ? Object.keys(t["workspaces"]).filter(isAbsolute2) : [];
-  const root = spaces.find((p) => existsSync4(join11(p, ".geml"))) ?? spaces[0];
+  const root = spaces.find((p) => existsSync5(join12(p, ".geml"))) ?? spaces[0];
   const session = typeof t["session_id"] === "string" && t["session_id"] !== "" ? t["session_id"] : void 0;
   return { ...root !== void 0 ? { root } : {}, ...session !== void 0 ? { session } : {} };
 }
@@ -2521,18 +2760,18 @@ async function reply(msg, o) {
     return result(id, { protocolVersion: version2, capabilities, serverInfo: { name: "gemworks", version: packageVersion() }, instructions });
   }
   if (method === "ping") return result(id, {});
-  if (method === "tools/list") return result(id, { tools: [...FLOW_TOOLS.map(({ name: name2, description, inputSchema }) => ({ name: name2, description, inputSchema })), { name: NOTE_TOOL.name, description: NOTE_TOOL.description, inputSchema: NOTE_TOOL.inputSchema }, ...LOOP_TOOLS.map(({ name: name2, description, inputSchema }) => ({ name: name2, description, inputSchema })), ...panel ? PANEL_TOOLS : []] });
-  if (panel && method === "resources/list") return result(id, { resources: [PANEL_RESOURCE] });
+  if (method === "tools/list") return result(id, { tools: [...FLOW_TOOLS.map(({ name: name2, description, inputSchema }) => ({ name: name2, description, inputSchema })), { name: NOTE_TOOL.name, description: NOTE_TOOL.description, inputSchema: NOTE_TOOL.inputSchema }, ...LOOP_TOOLS.map(({ name: name2, description, inputSchema }) => ({ name: name2, description, inputSchema })), ...panel ? boardTools(ANTIGRAVITY_OPEN_META) : []] });
+  if (panel && method === "resources/list") return result(id, { resources: [BOARD_RESOURCE] });
   if (panel && method === "resources/templates/list") return result(id, { resourceTemplates: [] });
   if (panel && method === "resources/read") {
-    const page = readPanel(m?.params?.["uri"]);
+    const page = readBoardResource(m?.params?.["uri"]);
     return page !== void 0 ? result(id, page) : failure(id, -32002, `resource not found: ${String(m?.params?.["uri"])}`);
   }
   if (method !== "tools/call") return failure(id, -32601, `method not found: ${method}`);
   const name = m?.params?.["name"];
   const hooked = o.host === DEVIN_HOST ? mcpRootOf2(o.root) : o.host === TRAE_HOST || o.host === KIRO_HOST ? mcpRootOf(o.host, o.root) : void 0;
   const cid = m?.params?.["_meta"]?.[CONVERSATION_META];
-  const active = o.host === ANTIGRAVITY_HOST ? (typeof cid === "string" ? conversationOf(cid) : void 0) ?? activeOf() : o.host === CURSOR_HOST ? activeOf2() : hooked !== void 0 ? { conversationId: hooked.session, root: hooked.root } : void 0;
+  const active = o.host === ANTIGRAVITY_HOST ? (typeof cid === "string" ? conversationOf(cid) : void 0) ?? activeOf3() : o.host === CURSOR_HOST ? activeOf() : hooked !== void 0 ? { conversationId: hooked.session, root: hooked.root } : void 0;
   const codex = codexTurnOf(m?.params);
   const root = active?.root ?? codex.root ?? o.root;
   const sessionOf = () => active?.conversationId ?? codex.session ?? latestSessionOf(root, o.host) ?? `mcp-${process.pid}`;
@@ -2558,17 +2797,14 @@ ${news}` : body, isError);
       return "";
     }
   };
-  if (panel && (name === PANEL_TOOL || name === PANEL_DATA_TOOL)) {
-    const given = m?.params?.["arguments"];
-    const locale = given !== null && typeof given === "object" && typeof given["locale"] === "string" ? given["locale"] : void 0;
-    const lang = locale !== void 0 ? langOf(process.env["GEMWORKS_LANG"], locale) : boardLang();
-    const now = /* @__PURE__ */ new Date();
-    const shown2 = typeof cid === "string" ? conversationOf(cid) : active;
+  if (panel && isBoardTool(name)) {
+    const shown3 = typeof cid === "string" ? conversationOf(cid) : void 0;
+    const place = shown3 !== void 0 ? { host: o.host, session: shown3.conversationId, root: shown3.root, pluginRoot: packageRoot(), version: packageVersion() } : void 0;
     try {
-      if (shown2 !== void 0) return result(id, panelResult(name, panelViewAt(shown2.root, packageVersion(), now, lang, shown2.conversationId)));
-    } catch {
+      return result(id, await boardCall(String(name), m?.params?.["arguments"], place, packageVersion()));
+    } catch (e) {
+      return text2(id, `gemworks: ${e instanceof Error ? e.message : String(e)}`, true);
     }
-    return result(id, panelResult(name, emptyPanelView(packageVersion(), now.toTimeString().slice(0, 5), wordsFor(lang))));
   }
   if (name === NOTE_TOOL.name) {
     try {
@@ -2717,11 +2953,11 @@ function positionals(verb, args, flags, valued) {
   return out2;
 }
 var slashed = (p) => p.split(sep).join("/");
-var shown = (p) => slashed(relative(process.cwd(), p) || ".");
+var shown2 = (p) => slashed(relative(process.cwd(), p) || ".");
 function projectOf5(flowPath) {
-  const workflowDir = dirname2(flowPath);
-  if (basename(flowPath).toLowerCase() !== FLOW_FILE && basename(workflowDir) === "workflows" && basename(dirname2(workflowDir)) === GEML_DIR) {
-    const home = dirname2(dirname2(workflowDir));
+  const workflowDir = dirname3(flowPath);
+  if (basename(flowPath).toLowerCase() !== FLOW_FILE && basename(workflowDir) === "workflows" && basename(dirname3(workflowDir)) === GEML_DIR) {
+    const home = dirname3(dirname3(workflowDir));
     return realPath(homeOf(process.cwd())) === realPath(home) ? process.cwd() : home;
   }
   const above = resolve9(workflowDir, "..", "..", "..");
@@ -2826,10 +3062,10 @@ async function runKiroHook(arg, dir) {
     process.stdin.setEncoding("utf8");
     let text3 = "";
     for await (const chunk of process.stdin) text3 += chunk;
-    const run2 = await runKiro(text3, process.env);
-    process.stdout.write(run2.stdout);
-    process.stderr.write(run2.stderr);
-    return run2.code;
+    const run3 = await runKiro(text3, process.env);
+    process.stdout.write(run3.stdout);
+    process.stderr.write(run3.stderr);
+    return run3.code;
   } catch (e) {
     process.stderr.write(`gemworks kiro: ${e instanceof Error ? e.message : String(e)}
 `);
@@ -2863,10 +3099,10 @@ async function runDevinHook(arg) {
     process.stdin.setEncoding("utf8");
     let text3 = "";
     for await (const chunk of process.stdin) text3 += chunk;
-    const run2 = await runDevin(text3, process.env);
-    process.stdout.write(run2.stdout);
-    process.stderr.write(run2.stderr);
-    return run2.code;
+    const run3 = await runDevin(text3, process.env);
+    process.stdout.write(run3.stdout);
+    process.stderr.write(run3.stderr);
+    return run3.code;
   } catch (e) {
     process.stderr.write(`gemworks devin: ${e instanceof Error ? e.message : String(e)}
 `);
@@ -2897,7 +3133,7 @@ async function runAntigravityHook(event) {
   let text3 = "";
   for await (const chunk of process.stdin) text3 += chunk;
   try {
-    process.stdout.write(runAntigravity(event ?? "", text3).stdout);
+    process.stdout.write((await runAntigravity(event ?? "", text3)).stdout);
   } catch (e) {
     process.stderr.write(`gemworks antigravity: ${e instanceof Error ? e.message : String(e)}
 `);
@@ -2906,7 +3142,7 @@ async function runAntigravityHook(event) {
 }
 function corrections(args) {
   const [sub, ...rest] = args;
-  const transcripts = process.env["CLAUDE_CONFIG_DIR"] !== void 0 ? join12(process.env["CLAUDE_CONFIG_DIR"], "projects") : join12(homedir9(), ".claude", "projects");
+  const transcripts = process.env["CLAUDE_CONFIG_DIR"] !== void 0 ? join13(process.env["CLAUDE_CONFIG_DIR"], "projects") : join13(homedir10(), ".claude", "projects");
   if (sub === "guide") {
     console.log(LABEL_GUIDE);
     console.log('\nFor each line of `gemworks corrections pending`, keep its fields and add "kind", "sub" (null unless kind is correct) and "work"; give the lines to `gemworks corrections label`.');
@@ -2926,7 +3162,7 @@ function corrections(args) {
   if (sub === "label") {
     const files = positionals("corrections label", rest, ["--import"], []);
     if (files.length > 1) fail(USAGE, 2);
-    const text3 = files[0] !== void 0 ? readOrFail(files[0]) : readFileSync6(0, "utf8");
+    const text3 = files[0] !== void 0 ? readOrFail(files[0]) : readFileSync7(0, "utf8");
     const lines = text3.split(/\r?\n/).filter((l) => l.trim() !== "");
     const parsed = [];
     for (const [n, l] of lines.entries()) {
@@ -2972,11 +3208,11 @@ function main(argv2) {
       if (file === void 0 || pos.length !== 1) fail(USAGE, 2);
       const path = resolve9(file);
       const root = projectOf5(path);
-      const r = loadStatechart(readOrFail(path), file, { resolveRef: promptResolver(path, root), readDoc: docReader(dirname2(path), root) });
+      const r = loadStatechart(readOrFail(path), file, { resolveRef: promptResolver(path, root), readDoc: docReader(dirname3(path), root) });
       const ds = [...r.diagnostics];
       const dict = dictionaryPathOf(path);
       if (r.statechart !== void 0 && exists(dict)) {
-        const own = dict === join12(dirname2(path), TOOLS_FILE);
+        const own = dict === join13(dirname3(path), TOOLS_FILE);
         const others = own ? [] : installedWorkflows(root).filter((w) => realPath(w.path) !== realPath(path)).flatMap((w) => {
           try {
             return [loadStatechart(readText(w.path), w.path).statechart].filter((c) => c !== void 0);
@@ -3014,7 +3250,7 @@ at: ${last.at}`);
       let sc;
       if (scPath) {
         const path = resolve9(scPath);
-        const r = loadStatechart(readOrFail(path), scPath, { readDoc: docReader(dirname2(path), projectOf5(path)) });
+        const r = loadStatechart(readOrFail(path), scPath, { readDoc: docReader(dirname3(path), projectOf5(path)) });
         if (!r.statechart) {
           printDiagnostics(r.diagnostics);
           return 1;
@@ -3043,8 +3279,8 @@ at: ${last.at}`);
       } catch (e) {
         return fail(String(e), 1);
       }
-      if (!r.ok) return fail(r.code === 1 ? `${shown(r.target)} already exists; not overwriting` : r.reason, r.code);
-      console.log(`wrote ${shown(r.target)}${r.activated ? " (active)" : ""}`);
+      if (!r.ok) return fail(r.code === 1 ? `${shown2(r.target)} already exists; not overwriting` : r.reason, r.code);
+      console.log(`wrote ${shown2(r.target)}${r.activated ? " (active)" : ""}`);
       return 0;
     }
     case "use": {
@@ -3138,12 +3374,12 @@ at: ${last.at}`);
     case "migrate": {
       if (positionals("migrate", rest, [], []).length > 0) fail(USAGE, 2);
       const stamp = (/* @__PURE__ */ new Date()).toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "");
-      const moved = migrateLayout(process.cwd(), join12(homedir9(), ".gemworks", "trash", `${stamp}-layout`));
+      const moved = migrateLayout(process.cwd(), join13(homedir10(), ".gemworks", "trash", `${stamp}-layout`));
       if (moved.length === 0) {
         console.log("nothing to move: no workflow directory here");
         return 0;
       }
-      for (const m of moved) console.log(`${shown(m.from)} \u2192 ${shown(m.to)}${m.kept ? " (git tracks it: left where it is; remove it with git rm)" : ` (moved to ${m.trashed})`}`);
+      for (const m of moved) console.log(`${shown2(m.from)} \u2192 ${shown2(m.to)}${m.kept ? " (git tracks it: left where it is; remove it with git rm)" : ` (moved to ${m.trashed})`}`);
       return 0;
     }
     case "corrections":

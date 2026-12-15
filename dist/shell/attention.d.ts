@@ -122,6 +122,7 @@ export declare function heldSteps(dismissed: readonly string[], facts: Attention
 /** The steps only the person can take now: from the repository, and from what the reply leaves to them. */
 export declare function standingOf(reply: string, facts: AttentionFacts, now: number, t?: T, o?: {
     reloadHere?: boolean;
+    restart?: boolean;
 }): Standing[];
 /** This turn's lead: the reply's asks, then a failure new to the person, then a new step only they can take. */
 export declare function leadOf(o: {

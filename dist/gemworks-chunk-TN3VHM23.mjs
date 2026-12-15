@@ -1,88 +1,31 @@
 import {
-  langOf,
-  wordsFor
-} from "./gemworks-chunk-GXZXTRZD.mjs";
-import {
-  TOOLS_FILE,
-  blockText,
-  canonical,
-  dependsOf,
-  dictionaryPathOf,
-  ensureGitignore,
-  fileUnitOf,
-  guardHolds,
-  homeOf,
-  installedWorkflows,
-  isPaused,
-  itemState,
-  journalProgress,
-  keyMatches,
-  keysOf,
-  loadStatechart,
-  loadWorkspace,
-  mergeTools,
-  mergedWorkflow,
-  migrateLayout,
-  openWorkspace,
-  outgoing,
-  outwardAllowed,
-  projectDocOf,
-  readContextDoc,
-  readIn,
-  readJournal,
-  recordedPath,
-  renderDictionary,
-  renderJournalMarkdown,
-  resolveWorkflow,
-  sideFlows,
-  sourceLabel,
-  varsBySource,
-  withItemState,
-  workflowAt,
-  workflowNameOf,
-  writeWorkflow
-} from "./gemworks-chunk-PIJJWG3W.mjs";
-import {
-  changesDirectory,
-  commandDirs,
-  commandOf,
-  isDirectoryChange,
-  pathWords,
-  personOnlyRefusal,
-  signalHeads,
-  simpleCommands
-} from "./gemworks-chunk-YDF5DTZJ.mjs";
-import {
-  ARTIFACTS_DOC,
-  BACKLOG_DOC,
-  CONTEXT_DOC,
-  EXPORTS_DIR,
-  FLOW_FILE,
-  GEML_DIR,
-  PROJECT_DOC,
-  WORKFLOWS_DIR,
-  beginGitRequest,
-  branchesAhead,
-  branchesFacts,
-  checkoutOf,
-  commitsOf,
-  endGitRequest,
-  exists,
-  ghOncePerBranch,
-  globToRegExp,
-  holdsCommit,
-  journalBaseOf,
-  openPullRequests,
-  pullRequestsByBranch,
-  readText,
-  realPath,
-  repoFacts,
-  uncommittedBump,
-  unkeptOf,
-  withLock,
-  worktreesOf,
-  writeAtomic
-} from "./gemworks-chunk-LI5W7JF2.mjs";
+  ANSWER_TOOL,
+  BRIEF_DIR,
+  BRIEF_TOOL,
+  BROWSER_PROGID_ARGV,
+  GROWTH_PROMPT_ON_BOARD,
+  NO_BRIEF,
+  PROPOSE_TOOL_ON_BOARD,
+  RULES_FILE_HELD,
+  applyToFlow,
+  briefName,
+  briefText,
+  browserCommandArgv,
+  browserExeOf,
+  decisionsOfItem,
+  fileUrl,
+  flowText,
+  isRulesFile,
+  newFlow,
+  newProposals,
+  openersFor,
+  parseProposals,
+  parseRules,
+  progIdOf,
+  proposalsText,
+  ruleRefusal,
+  rulesText
+} from "./gemworks-chunk-ORJZFEVB.mjs";
 import {
   EMPTY_LEDGER,
   FAILING_AFTER,
@@ -109,6 +52,30 @@ import {
   unthemed
 } from "./gemworks-chunk-MGXW2C6H.mjs";
 import {
+  ARTIFACT_TOOL,
+  isImagePath,
+  isMadeForPeople,
+  newTurns,
+  queuedMessages,
+  readTranscript,
+  slugOf,
+  transcriptEvents,
+  waitsOnPerson
+} from "./gemworks-chunk-JIR53QGW.mjs";
+import {
+  TODO_CAP,
+  closestPractices,
+  decodeRequest,
+  flowsIn,
+  newPractices,
+  onlineDocOf,
+  parsePractices,
+  practicesAt,
+  practicesText,
+  processGaps,
+  servedRequest
+} from "./gemworks-chunk-RCS7NEGT.mjs";
+import {
   COACH_FLOWS,
   ENVIRONMENT_WORDS,
   SESSIONS_DIR,
@@ -116,7 +83,6 @@ import {
   WORK_TOOL,
   acceptanceOf,
   appendEvents,
-  backgroundOwed,
   checklistsOf,
   currentTurn,
   decisionsSince,
@@ -134,13 +100,100 @@ import {
   stepOwed,
   summarize,
   turnItem,
-  unanswered,
   withEarlierTurns,
   workContext,
   workEvents,
   workItemsOf,
   workPrompt
-} from "./gemworks-chunk-HZUCEPO2.mjs";
+} from "./gemworks-chunk-BGZTEZ6C.mjs";
+import {
+  langOf,
+  wordsFor
+} from "./gemworks-chunk-POYAISHM.mjs";
+import {
+  blockText,
+  canonical,
+  dependsOf,
+  dictionaryPathOf,
+  ensureGitignore,
+  fileUnitOf,
+  guardHolds,
+  homeOf,
+  installedWorkflows,
+  isPaused,
+  itemState,
+  journalProgress,
+  loadStatechart,
+  loadWorkspace,
+  mergeTools,
+  mergedWorkflow,
+  migrateLayout,
+  openWorkspace,
+  outgoing,
+  outwardAllowed,
+  projectDocOf,
+  readContextDoc,
+  readIn,
+  readJournal,
+  recordedPath,
+  renderDictionary,
+  renderJournalMarkdown,
+  resolveWorkflow,
+  sideFlows,
+  sourceLabel,
+  varsBySource,
+  withItemState,
+  workflowAt,
+  workflowNameOf,
+  writeWorkflow
+} from "./gemworks-chunk-N26PMLAQ.mjs";
+import {
+  beginGitRequest,
+  branchesAhead,
+  branchesFacts,
+  checkoutOf,
+  commitsOf,
+  endGitRequest,
+  exists,
+  ghOncePerBranch,
+  holdsCommit,
+  journalBaseOf,
+  openPullRequests,
+  pullRequestsByBranch,
+  readText,
+  realPath,
+  repoFacts,
+  uncommittedBump,
+  unkeptOf,
+  withLock,
+  worktreesOf,
+  writeAtomic
+} from "./gemworks-chunk-4SEYZ6SR.mjs";
+import {
+  TOOLS_FILE,
+  keysOf
+} from "./gemworks-chunk-7V6DATRB.mjs";
+import {
+  changesDirectory,
+  commandDirs,
+  commandOf,
+  isDirectoryChange,
+  pathWords,
+  personOnlyRefusal,
+  signalHeads,
+  simpleCommands
+} from "./gemworks-chunk-YDF5DTZJ.mjs";
+import {
+  ARTIFACTS_DOC,
+  BACKLOG_DOC,
+  CONTEXT_DOC,
+  EXPORTS_DIR,
+  FLOW_FILE,
+  GEML_DIR,
+  PROJECT_DOC,
+  WORKFLOWS_DIR,
+  globToRegExp
+} from "./gemworks-chunk-RDSPUWPP.mjs";
 
 // src/bridge.ts
 import { createHash as createHash2 } from "node:crypto";
@@ -532,8 +585,8 @@ function bindInDocument(source, id, target2) {
   lines[at] = withCell(old.slice(0, old.length - eol.length), col, esc(target2)) + eol;
   const text = lines.join("");
   const after = load(text);
-  const same2 = after !== void 0 && after.key === key && after.items.length === before.items.length && after.diagnostics.join("\n") === before.diagnostics.join("\n") && after.items.every((item, i) => i === row ? item.id === id && item.title === before.items[i].title && item.target === target2 : JSON.stringify(item) === JSON.stringify(before.items[i]));
-  return same2 ? { ok: true, text } : unwritable(`row ${row + 1}: ${JSON.stringify(target2)} cannot be written into its cell and read back as itself`);
+  const same = after !== void 0 && after.key === key && after.items.length === before.items.length && after.diagnostics.join("\n") === before.diagnostics.join("\n") && after.items.every((item, i) => i === row ? item.id === id && item.title === before.items[i].title && item.target === target2 : JSON.stringify(item) === JSON.stringify(before.items[i]));
+  return same ? { ok: true, text } : unwritable(`row ${row + 1}: ${JSON.stringify(target2)} cannot be written into its cell and read back as itself`);
 }
 
 // src/core/host-tools.ts
@@ -548,73 +601,6 @@ var HOST_TOOLS = Object.freeze({ claude: CLAUDE_CODE_TOOLS, pi: PI_TOOLS, dsh: D
 import { PARSER_VERSION } from "./vendor/geml/geml.js";
 import { guardText } from "./vendor/geml/statechart.js";
 import { readFileSync as readFileSync9 } from "node:fs";
-
-// src/core/bind.ts
-var briefMark = (item, project) => `[gemworks] item #${item} \xB7 project ${project}`;
-
-// src/core/brief.ts
-var SAY_ZH = (key, ...args) => key.replace(/\{(\d+)\}/g, (hole, n) => args[Number(n)] !== void 0 ? String(args[Number(n)]) : hole);
-var BRIEF_DIR = "briefs";
-var briefName = (id) => `${id.replace(/[^A-Za-z0-9._-]+/g, "-")}.geml`;
-function decisionsOfItem(id, sessions) {
-  const out = [];
-  for (const s of sessions) {
-    const moved = new Set(s.turns.filter((t) => (t.moved ?? []).some((m) => m.id === id)).map((t) => t.turn));
-    for (const d of s.decisions) {
-      if (d.item !== void 0 ? d.item !== id : !moved.has(d.turn)) continue;
-      out.push({ text: d.text, by: d.by, at: d.at, ...d.said !== void 0 ? { said: d.said } : {}, ...d.pressed === true ? { pressed: true } : {} });
-    }
-  }
-  out.sort((a, b) => a.at < b.at ? -1 : a.at > b.at ? 1 : 0);
-  return out.filter((d, i) => out.findIndex((x) => x.text === d.text) === i);
-}
-var flat = (s) => s.replace(/\s+/g, " ").trim();
-function briefText(item, flow, decisions, t = SAY_ZH, project) {
-  const out = [
-    `# ${t("\u7B80\u62A5\uFF1A{0}\uFF08#{1}\uFF09", flat(item.title), item.id)}`,
-    "",
-    t("\u5148\u6838\u5BF9\u4E0B\u9762\u7684\u80CC\u666F\u548C\u5DF2\u5B9A\u7684\u4E8B\uFF1A\u548C\u4EE3\u7801\u6216\u5B9E\u9645\u60C5\u51B5\u5BF9\u4E0D\u4E0A\uFF0C\u5C31\u505C\u4E0B\u6765\u95EE\uFF0C\u4E0D\u8981\u7167\u7740\u505A\u3002")
-  ];
-  if (item.goal !== "") out.push("", `## ${t("\u76EE\u6807")}`, "", flat(item.goal));
-  for (const l of checklistsOf(item, flow)) {
-    out.push("", `## ${flat(l.step.title)}`, "");
-    for (const r of l.rows) out.push(`- ${t("{0}\uFF1A{1}", flat(r.title), r.answered !== void 0 ? flat(r.answered.answer) : t("\uFF08\u672A\u7B54\uFF09"))}`);
-  }
-  const theirs = decisions.filter((d) => d.by === "person");
-  const models = decisions.filter((d) => d.by !== "person");
-  if (decisions.length > 0) out.push("", `## ${t("\u5DF2\u5B9A\u7684\u4E8B")}`);
-  if (theirs.length > 0) {
-    out.push("", t("\u7528\u6237\u5B9A\u7684\uFF08\u5F15\u53F7\u91CC\u662F\u539F\u8BDD\uFF09\uFF1A"), "");
-    for (const d of theirs) out.push(`- ${flat(d.text)}${d.said !== void 0 && d.said !== "" ? t("\u300C{0}\u300D", flat(d.said)) : d.pressed === true ? t("\uFF08\u6309\u94AE\uFF09") : ""}`);
-  }
-  if (models.length > 0) {
-    out.push("", t("\u6A21\u578B\u8BB0\u4E0B\u7684\uFF0C\u7528\u6237\u6CA1\u8BF4\u8FC7\uFF0C\u53EA\u4F5C\u53C2\u8003\uFF1A"), "");
-    for (const d of models) out.push(`- ${flat(d.text)}`);
-  }
-  const p = itemProgress(item, flow);
-  const steps = flow.states.filter((s) => !s.final);
-  const here = steps.find((s) => s.id === p.here);
-  const met = steps.filter((s) => item.met.some((m) => m.step === s.id)).map((s) => s.title);
-  out.push("", `## ${t("\u73B0\u5728\u5728\u54EA")}`, "", t("{0} \xB7 {1}\uFF08\u5DF2\u8FC7\uFF1A{2}\uFF09", flat(flow.title), flat(here?.title ?? t("\u5B8C\u6210")), met.length > 0 ? met.map(flat).join(t("\u3001")) : t("\u65E0")));
-  if (item.needs !== "") out.push(t("\u8FD8\u9700\uFF1A{0}", flat(item.needs)));
-  if (item.next !== "") out.push(t("\u4E0B\u4E00\u6B65\uFF1A{0}", flat(item.next)));
-  if (project !== void 0 && project !== "") out.push("", briefMark(item.id, project));
-  return `${out.join("\n")}
-`;
-}
-var BRIEF_TOOL = {
-  name: "brief",
-  description: "The brief of a work item, put together from the record: where it should end, what its steps' checklists were answered, the decisions on it (the person's in their own words, a model's marked as such) and where it stands, under the line that tells the reader to check the background first. Call it before you start or instruct another session, a subagent or a teammate on a work item, and hand that text on whole instead of writing a brief yourself; add what only this conversation knows after it, never in place of it.",
-  inputSchema: {
-    type: "object",
-    properties: {
-      item: { type: "string", description: "The work item, by its id." }
-    },
-    required: ["item"],
-    additionalProperties: false
-  }
-};
-var NO_BRIEF = "No brief: no work item of that id is on record. Report it with the work tool first.";
 
 // src/store/outline.ts
 import { join as join2, relative as relative2, sep as sep2 } from "node:path";
@@ -765,34 +751,6 @@ import { save as saveHistory } from "./vendor/geml/history.js";
 
 // src/core/artifacts.ts
 import { parse as parse3, unitSpans as unitSpans3 } from "./vendor/geml/geml.js";
-
-// src/core/artifact-tool.ts
-var IMAGE = /\.(png|jpe?g|gif|webp|avif|bmp|svg|ico|tiff?|heic)$/i;
-var MADE_FOR_PEOPLE = /\.(md|markdown|mdx|geml|txt|rst|adoc|html?|pdf|docx?|odt|rtf|pptx?|key|odp|xlsx?|ods|csv|tsv|png|jpe?g|gif|webp|avif|bmp|svg|ico|tiff?|heic|mp4|mov|webm|mkv|avi|mp3|wav|m4a|ogg|flac)$/i;
-var isImagePath = (path) => IMAGE.test(path);
-var isMadeForPeople = (path) => MADE_FOR_PEOPLE.test(path);
-function publishedLink(result) {
-  const m = /\b(?:Published|Updated)\b[^\n]*?\bat (https:\/\/claude\.ai\/(?:code\/)?artifact\/[A-Za-z0-9-]+)(?:\s*\(Version (\d+))?/.exec(result);
-  if (m === null) return void 0;
-  return { url: m[1], ...m[2] !== void 0 ? { version: m[2] } : {} };
-}
-var ARTIFACT_TOOL = {
-  name: "artifact",
-  description: "Record something this work item made that gemworks cannot see by itself, so the board lists it under the work item's artifacts: a link (an online document, a published page, a design) or a generated picture or file. Files written with the write tools, commits, and pages published with the Artifact tool are recorded already; do not record those.",
-  inputSchema: {
-    type: "object",
-    properties: {
-      kind: { type: "string", enum: ["link", "image", "file"], description: "link: an address; image or file: a file on this machine." },
-      name: { type: "string", description: "What it is, in a few words (a link's title)." },
-      where: { type: "string", description: "The link's address, or the file's path." },
-      version: { type: "string", description: "The version its publisher gave it, when it gave one." }
-    },
-    required: ["kind", "where"],
-    additionalProperties: false
-  }
-};
-
-// src/core/artifacts.ts
 var ARTIFACTS_TABLE = "artifacts";
 var ARTIFACT_COLUMNS = ["item", "kind", "name", "where", "version", "size", "at", "sha256"];
 var ARTIFACT_KINDS = ["link", "doc", "file", "image"];
@@ -944,9 +902,9 @@ function syncWritten(root, home, item, everything) {
 }
 function syncDocs(home, item, docs) {
   const wanted = docs.map((d) => ({ item, kind: "doc", name: d.path, where: "git", version: d.sha.slice(0, 8), size: null, at: d.at, sha256: "" }));
-  const same2 = (a, b) => a.length === b.length && a.every((r, i) => JSON.stringify(r) === JSON.stringify(b[i]));
+  const same = (a, b) => a.length === b.length && a.every((r, i) => JSON.stringify(r) === JSON.stringify(b[i]));
   const now = readArtifactRows(home);
-  if (same2(now.filter((r) => r.item === item && r.kind === "doc"), wanted)) return now;
+  if (same(now.filter((r) => r.item === item && r.kind === "doc"), wanted)) return now;
   return changeRows(home, (rows) => [...rows.filter((r) => !(r.item === item && r.kind === "doc")), ...wanted]);
 }
 function recordLink(home, item, link) {
@@ -1113,134 +1071,6 @@ function deleteMemory(dir, file, trash) {
 import { existsSync as existsSync2, mkdirSync as mkdirSync3, readFileSync as readFileSync2, writeFileSync as writeFileSync3 } from "node:fs";
 import { dirname as dirname3, join as join5 } from "node:path";
 import { homedir } from "node:os";
-
-// src/core/practices.ts
-var OPEN = "=== data {#practices format=jsonl}";
-var BY = ["model", "memory", "person"];
-function isPractice(v) {
-  if (typeof v !== "object" || v === null || Array.isArray(v)) return false;
-  const p = v;
-  return ["id", "flow", "step", "text", "why", "at"].every((k) => typeof p[k] === "string") && p["text"] !== "" && BY.includes(p["by"]) && (p["ref"] === void 0 || typeof p["ref"] === "string") && (p["from"] === void 0 || typeof p["from"] === "string") && (p["deleted"] === void 0 || typeof p["deleted"] === "boolean") && (p["session"] === void 0 || typeof p["session"] === "string") && (p["turn"] === void 0 || typeof p["turn"] === "number") && (p["replaces"] === void 0 || typeof p["replaces"] === "string") && (p["replacedBy"] === void 0 || typeof p["replacedBy"] === "string");
-}
-function parsePractices(text, layer) {
-  const lines = text.split(/\r?\n/);
-  const open = lines.findIndex((l) => l.trim() === OPEN);
-  const memoryMoved = /^memory\s*=\s*"moved"\s*$/m.test(text);
-  if (open < 0) return { practices: [], memoryMoved };
-  const close = lines.findIndex((l, i) => i > open && l.trim() === "===");
-  const practices = [];
-  for (const line of lines.slice(open + 1, close < 0 ? void 0 : close)) {
-    if (line.trim() === "") continue;
-    try {
-      const v = JSON.parse(line);
-      if (isPractice(v)) practices.push({ ...v, layer });
-    } catch {
-    }
-  }
-  return { practices, memoryMoved };
-}
-function practicesText(file) {
-  const meta = `=== meta
-title = "\u505A\u6CD5"
-${file.memoryMoved ? 'memory = "moved"\n' : ""}===
-
-`;
-  const lines = file.practices.map(({ layer: _layer, ...p }) => `${JSON.stringify(p)}
-`).join("");
-  return `${meta}${OPEN}
-${lines}===
-`;
-}
-function practicesAt(list, flow, step, limit = 3) {
-  const rank = (p) => p.flow === flow && p.step === step ? 0 : p.flow === flow ? 1 : 2;
-  return list.filter((p) => p.deleted !== true && (p.flow === flow || p.flow === "*") && (p.step === step || p.step === "*")).sort((a, b) => rank(a) - rank(b) || (a.at < b.at ? 1 : a.at > b.at ? -1 : 0)).slice(0, limit);
-}
-var same = (a, b) => a.replace(/\s+/g, "") === b.replace(/\s+/g, "");
-function pairs(s) {
-  const chars = [...s.toLowerCase().replace(/[\s\p{P}\p{S}]/gu, "")];
-  const out = /* @__PURE__ */ new Map();
-  for (let i = 0; i < chars.length - 1; i++) {
-    const k = `${chars[i]}${chars[i + 1]}`;
-    out.set(k, (out.get(k) ?? 0) + 1);
-  }
-  return out;
-}
-function likeness(a, b) {
-  const x = pairs(a), y = pairs(b);
-  let both = 0, all = 0;
-  for (const [k, v] of x) {
-    both += Math.min(v, y.get(k) ?? 0);
-    all += v;
-  }
-  for (const v of y.values()) all += v;
-  return all === 0 ? 0 : 2 * both / all;
-}
-function closestPractices(kept, text, n = 5) {
-  return kept.filter((p) => p.replacedBy === void 0).map((p) => ({ p, s: likeness(text, p.text) })).sort((a, b) => b.s - a.s || (a.p.at < b.p.at ? 1 : a.p.at > b.p.at ? -1 : 0)).slice(0, n).map((x) => x.p);
-}
-function unreplaceable(old, id) {
-  if (old === void 0) return `there is no practice ${id} to replace`;
-  if (old.deleted === true) return `${id} is taken out already`;
-  if (old.layer === "team" || old.by === "person") return `${id} is the ${old.layer === "team" ? "team's" : "person's"}, not replaced: give yours as new`;
-  return void 0;
-}
-function newPractices(given, kept, at, by, newId, flows, where) {
-  const added = [];
-  const errors = [];
-  const replaced = [];
-  const unreviewed = [];
-  given.forEach((v, n) => {
-    if (typeof v !== "object" || v === null || Array.isArray(v)) {
-      errors.push(`practice ${n + 1} is not an object`);
-      return;
-    }
-    const x = v;
-    const s = (k) => typeof x[k] === "string" ? x[k].trim() : "";
-    const flow = s("flow") || "*";
-    const step = s("step") || "*";
-    const text = s("text");
-    if (text === "") {
-      errors.push(`practice ${n + 1} has no text`);
-      return;
-    }
-    const f = flows.find((g) => g.name === flow);
-    if (flow !== "*" && f === void 0) {
-      errors.push(`practice ${n + 1}: flow must be * or one of ${flows.map((g) => g.name).join(", ")}`);
-      return;
-    }
-    if (step !== "*" && f !== void 0 && !f.steps.includes(step)) {
-      errors.push(`practice ${n + 1}: ${flow} has no step "${step}" (${f.steps.join(", ")})`);
-      return;
-    }
-    if (step !== "*" && flow === "*") {
-      errors.push(`practice ${n + 1}: a step needs its flow`);
-      return;
-    }
-    const layer = x["layer"] === "personal" ? "personal" : "project";
-    const was = [...kept, ...added].find((p) => p.flow === flow && p.step === step && same(p.text, text));
-    if (was !== void 0) {
-      errors.push(was.deleted === true ? `practice ${n + 1}: the person took it out; not again` : `practice ${n + 1}: already kept`);
-      return;
-    }
-    const replaces = s("replaces").replace(/^\[|\]$/g, "");
-    if (replaces !== "") {
-      const why = unreplaceable(kept.find((p) => p.id === replaces), replaces) ?? (replaced.some((r) => r.id === replaces) ? `${replaces} is replaced by another of these already` : void 0);
-      if (why !== void 0) {
-        errors.push(`practice ${n + 1}: ${why}`);
-        return;
-      }
-    } else if (x["new"] !== true && by === "model" && closestPractices(kept, text, 1).length > 0) {
-      unreviewed.push({ n, text });
-      return;
-    }
-    const id = newId(n);
-    if (replaces !== "") replaced.push({ id: replaces, by: id });
-    added.push({ id, flow, step, text, why: s("why"), at, by, layer, ...s("ref") !== "" ? { ref: s("ref") } : {}, ...s("from") !== "" ? { from: s("from") } : {}, ...where !== void 0 ? { session: where.session, turn: where.turn } : {}, ...replaces !== "" ? { replaces } : {} });
-  });
-  return { added, errors, replaced, unreviewed };
-}
-
-// src/store/practices.ts
 var PRACTICES_FILE = "practices.geml";
 function practicePaths(root, home = homedir()) {
   return {
@@ -1330,7 +1160,7 @@ import { homedir as homedir2 } from "node:os";
 import { join as join6 } from "node:path";
 
 // src/core/lenses.ts
-var OPEN2 = "=== data {#lenses format=jsonl}";
+var OPEN = "=== data {#lenses format=jsonl}";
 function isLens(v) {
   if (typeof v !== "object" || v === null || Array.isArray(v)) return false;
   const l = v;
@@ -1340,7 +1170,7 @@ function isLens(v) {
 }
 function parseLenses(text, layer) {
   const lines = text.split(/\r?\n/);
-  const open = lines.findIndex((l) => l.trim() === OPEN2);
+  const open = lines.findIndex((l) => l.trim() === OPEN);
   if (open < 0) return [];
   const close = lines.findIndex((l, i) => i > open && l.trim() === "===");
   const out = [];
@@ -1575,277 +1405,6 @@ function recordedUnlabelled(ledger, sessions, o = {}) {
 // src/bridge.ts
 import { historyPathFor as historyPathFor2 } from "./vendor/geml/geml.js";
 
-// src/core/turn.ts
-function waitsOnPerson(next, sources2) {
-  const ticked = (x) => x.judge === "machine" && x.reads.length > 0 && x.reads.every((r) => sources2[r] === "human");
-  const on = next.filter((x) => !x.toStart);
-  return !on.some((x) => !x.approval && !ticked(x)) && on.some((x) => x.approval ? x.holds : ticked(x));
-}
-
-// src/core/online-docs.ts
-var LARK = /(^|\.)(larksuite\.com|feishu\.cn|larkoffice\.com)$/i;
-var GOOGLE = /^docs\.google\.com$/i;
-var ONLINE_DOC_SITES = [
-  // A Lark token is some 27 letters and digits: a shorter one is an address cut short in what a tool printed.
-  { host: LARK, path: /^\/(docx|docs|wiki|mindnotes)\/[A-Za-z0-9]{20,}(\/|$)/, word: "\u98DE\u4E66\u6587\u6863" },
-  { host: LARK, path: /^\/sheets\/[A-Za-z0-9]{20,}(\/|$)/, word: "\u98DE\u4E66\u8868\u683C" },
-  { host: LARK, path: /^\/base\/[A-Za-z0-9]{20,}(\/|$)/, word: "\u591A\u7EF4\u8868\u683C" },
-  { host: LARK, path: /^\/slides\/[A-Za-z0-9]{20,}(\/|$)/, word: "\u98DE\u4E66\u5E7B\u706F\u7247" },
-  { host: GOOGLE, path: /^\/document\/d\/[\w-]{10,}/, word: "Google \u6587\u6863" },
-  { host: GOOGLE, path: /^\/spreadsheets\/d\/[\w-]{10,}/, word: "Google \u8868\u683C" },
-  { host: GOOGLE, path: /^\/presentation\/d\/[\w-]{10,}/, word: "Google \u5E7B\u706F\u7247" },
-  { host: /(^|\.)notion\.(so|site)$/i, path: /[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}/i, word: "Notion \u9875\u9762" },
-  { host: /\.atlassian\.net$/i, path: /^\/wiki\/spaces\/[^/]+\/pages\/\d+/, word: "Confluence \u9875\u9762" },
-  { host: /(\.sharepoint\.com|^onedrive\.live\.com|^1drv\.ms)$/i, path: /^\/./, word: "Office \u6587\u6863" },
-  { host: /^docs\.qq\.com$/i, path: /^\/(doc|sheet|slide|form|smartsheet|mind|flowchart|pdf)\/./, word: "\u817E\u8BAF\u6587\u6863" },
-  { host: /(^|\.)yuque\.com$/i, path: /^\/[^/]+\/[^/]+\/./, word: "\u8BED\u96C0\u6587\u6863" },
-  { host: /^alidocs\.dingtalk\.com$/i, path: /^\/i\/nodes\/./, word: "\u9489\u9489\u6587\u6863" },
-  { host: /(^|\.)kdocs\.cn$/i, path: /^\/l\/./, word: "\u91D1\u5C71\u6587\u6863" }
-];
-var googleDoc = (kind, id) => new URL(`/${kind}/d/${id}/edit`, "https://docs.google.com").href;
-function onlineDocOf(address) {
-  let u;
-  try {
-    u = new URL(address.trim());
-  } catch {
-    return void 0;
-  }
-  if (u.protocol !== "https:" && u.protocol !== "http:") return void 0;
-  const site = ONLINE_DOC_SITES.find((s) => s.host.test(u.hostname) && s.path.test(u.pathname));
-  if (site === void 0) return void 0;
-  if (GOOGLE.test(u.hostname)) {
-    const m = /^\/(document|spreadsheets|presentation)\/d\/([\w-]+)/.exec(u.pathname);
-    return { url: googleDoc(m[1], m[2]), word: site.word };
-  }
-  const office = /sharepoint\.com$|onedrive\.live\.com$|^1drv\.ms$/i.test(u.hostname);
-  const key = new URL(u.href);
-  key.protocol = "https:";
-  key.username = "";
-  key.password = "";
-  key.port = "";
-  key.hash = "";
-  key.search = office ? u.search : "";
-  key.pathname = u.pathname.replace(/\/+$/, "");
-  return { url: key.href, word: site.word };
-}
-var WRITES = /* @__PURE__ */ new Set(["create", "update", "import", "insert", "append", "write", "edit", "modify", "replace", "batch", "set", "patch", "copy", "move", "upload", "add", "overwrite", "upsert", "put", "save", "publish", "rename", "duplicate", "fill"]);
-var READS = /* @__PURE__ */ new Set(["get", "list", "search", "query", "fetch", "read", "export", "download", "history", "info", "meta", "view", "help", "revision", "changeset", "preview", "delete", "remove", "trash", "count", "find", "describe", "status", "auth", "login", "schema"]);
-var BESIDE = /* @__PURE__ */ new Set(["message", "messages", "chat", "im", "mail", "email", "comment", "comments", "reply", "send", "calendar", "event", "events", "task", "tasks", "permission", "permissions", "member", "members", "folder", "share"]);
-var wordsOf = (name) => name.split(/[-_.+\s]+|(?<=[a-z0-9])(?=[A-Z])/).map((w) => w.toLowerCase()).filter((w) => w !== "");
-var isWrite = (words) => words.some((w) => WRITES.has(w)) && !words.some((w) => READS.has(w) || BESIDE.has(w));
-var DOC_CLIS = ["lark-cli", "gws", "gog"];
-var CLI_AT = new RegExp(`(?:^|[\\s;&|(\`$])(${DOC_CLIS.map((c) => c.replace(/-/g, "\\-")).join("|")})((?:[ \\t]+[^\\s;&|)'"\`]+)*)`, "g");
-function writesByCommand(command) {
-  for (const m of command.matchAll(CLI_AT)) {
-    const args = (m[2] ?? "").trim().split(/[ \t]+/);
-    if (args.some((a) => /^(--help|-h|--dry-run|--print-schema)$/.test(a))) continue;
-    const lead = args.slice(0, args.findIndex((a) => a.startsWith("-")) === -1 ? args.length : args.findIndex((a) => a.startsWith("-")));
-    if (isWrite(lead.flatMap(wordsOf))) return true;
-  }
-  return false;
-}
-function writesByTool(tool) {
-  const m = /^mcp__(.+?)__(.+)$/.exec(tool);
-  if (m === null || /gemworks/i.test(m[1])) return false;
-  return isWrite(wordsOf(m[2]));
-}
-var RUNS = /* @__PURE__ */ new Set(["Bash", "PowerShell"]);
-function mayWriteOnlineDoc(tool, input) {
-  const command = input["command"];
-  if (RUNS.has(tool)) return typeof command === "string" && writesByCommand(command);
-  return writesByTool(tool);
-}
-var ADDRESS = /https?:\/\/[^\s"'<>()\\`,;]+/g;
-var GOOGLE_IDS = [
-  [/"documentId"\s*:\s*"([\w-]{20,})"/g, "document"],
-  [/"spreadsheetId"\s*:\s*"([\w-]{20,})"/g, "spreadsheets"],
-  [/"presentationId"\s*:\s*"([\w-]{20,})"/g, "presentation"]
-];
-var MOST = 5;
-var addressesIn = (text) => {
-  const found = [...text.matchAll(ADDRESS)].map((m) => onlineDocOf(m[0].replace(/[.:]+$/, ""))).filter((d) => d !== void 0);
-  for (const [re, kind] of GOOGLE_IDS) for (const m of text.matchAll(re)) found.push(onlineDocOf(googleDoc(kind, m[1])));
-  return found.filter((d, i) => found.findIndex((x) => x.url === d.url) === i);
-};
-var NAME_IN = [/"title"\s*:\s*"([^"\n]{1,120})"/, /--title[ =]+(?:"([^"\n]{1,120})"|'([^'\n]{1,120})')/, /--name[ =]+(?:"([^"\n]{1,120})"|'([^'\n]{1,120})')/];
-function nameIn(...texts) {
-  for (const text of texts) {
-    for (const re of NAME_IN) {
-      const m = re.exec(text);
-      const name = (m?.[1] ?? m?.[2])?.trim();
-      if (name !== void 0 && name !== "") return name;
-    }
-  }
-  return void 0;
-}
-function onlineDocWrites(tool, input, result) {
-  if (!mayWriteOnlineDoc(tool, input)) return [];
-  if (/"dry_run"\s*:\s*true/.test(result)) return [];
-  if (/"ok"\s*:\s*false/.test(result) && !/"ok"\s*:\s*true/.test(result)) return [];
-  const given = typeof input["command"] === "string" ? input["command"] : JSON.stringify(input);
-  const answered = addressesIn(result);
-  const docs = (answered.length > 0 ? answered : addressesIn(given)).slice(0, MOST + 1);
-  if (docs.length > MOST) return [];
-  const name = docs.length === 1 ? nameIn(given, result) : void 0;
-  return docs.map((d) => name !== void 0 ? { ...d, name } : d);
-}
-
-// src/core/transcript.ts
-function slugOf(path) {
-  return path.replace(/[^A-Za-z0-9-]/g, "-");
-}
-var str = (v) => typeof v === "string" ? v : void 0;
-var blocksOf = (content) => Array.isArray(content) ? content.filter((b) => typeof b === "object" && b !== null) : [];
-var textOf2 = (content) => typeof content === "string" ? content : blocksOf(content).filter((b) => b.type === "text").map((b) => str(b.text) ?? "").join("\n");
-var resultText = (b) => typeof b.content === "string" ? b.content : blocksOf(b.content).filter((x) => x.type === "text").map((x) => str(x.text) ?? "").join("\n");
-function promptWords(text) {
-  return text.replace(/<system-reminder>[\s\S]*?(?:<\/system-reminder>|$)/g, "").replace(/<artifact-content-authored-by-others\/>/g, "").trim();
-}
-function promptKind(o, words) {
-  if (o.isSidechain === true || o.isMeta === true || o.isCompactSummary === true) return void 0;
-  const origin = o.origin?.kind;
-  if (origin === "task-notification") return void 0;
-  if (words === "" || /^<(local-command|command-name|task-notification)/.test(words)) return void 0;
-  if (/^The summarized conversation/.test(words) || /^<command-message>/.test(words)) return void 0;
-  if (/^<scheduled-task\b/.test(words)) return "scheduled";
-  if (origin === "peer") return "peer";
-  return "person";
-}
-function queuedMessages(text) {
-  const out = [];
-  for (const line of text.split(/\r?\n/)) {
-    if (!line.includes("queued_command")) continue;
-    let o;
-    try {
-      o = JSON.parse(line);
-    } catch {
-      continue;
-    }
-    if (o.type !== "attachment" || o.isSidechain === true || o.attachment?.type !== "queued_command") continue;
-    const uuid = str(o.uuid);
-    const words = str(o.attachment.prompt);
-    const at = str(o.attachment.timestamp) ?? str(o.timestamp);
-    if (uuid !== void 0 && words !== void 0 && at !== void 0) out.push({ uuid, text: words, at });
-  }
-  return out;
-}
-function readTranscript(text) {
-  let id;
-  let started;
-  let last;
-  let cwd;
-  let branch;
-  const turns = [];
-  const pending = /* @__PURE__ */ new Map();
-  for (const line of text.split(/\r?\n/)) {
-    if (line.trim() === "") continue;
-    let o;
-    try {
-      o = JSON.parse(line);
-    } catch {
-      continue;
-    }
-    if (typeof o !== "object" || o === null) continue;
-    const at = str(o.timestamp);
-    if (at !== void 0) {
-      started ??= at;
-      last = at;
-    }
-    id ??= str(o.sessionId);
-    const current = turns[turns.length - 1];
-    if (o.type === "user") {
-      if (o.isSidechain === true) continue;
-      const content = o.message?.content;
-      const results = blocksOf(content).filter((b) => b.type === "tool_result");
-      if (results.length > 0) {
-        for (const r of results) {
-          const call = pending.get(str(r.tool_use_id) ?? "");
-          if (call === void 0) continue;
-          pending.delete(str(r.tool_use_id) ?? "");
-          if (call.tool === "Artifact") {
-            const link = publishedLink(resultText(r));
-            const title = str(call.input["title"]);
-            if (link !== void 0 && !call.turn.links.some((l) => l.url === link.url && l.version === link.version)) call.turn.links.push({ ...link, ...title !== void 0 ? { title } : {} });
-          } else if (r.is_error !== true) {
-            for (const d of onlineDocWrites(call.tool, call.input, resultText(r))) {
-              const was = call.turn.links.find((l) => l.online === true && l.url === d.url);
-              if (was === void 0) call.turn.links.push({ url: d.url, online: true, ...d.name !== void 0 ? { title: d.name } : {} });
-              else if (d.name !== void 0) was.title = d.name;
-            }
-          }
-        }
-        continue;
-      }
-      const words = promptWords(textOf2(content));
-      const kind = promptKind(o, words);
-      if (kind === void 0 || at === void 0) continue;
-      const uuid = str(o.uuid) ?? `${at}#${turns.length}`;
-      const scheduled = kind === "scheduled" ? /<scheduled-task\b[^>]*\bname="([^"]*)"/.exec(words)?.[1] : void 0;
-      const uploads = blocksOf(content).filter((b) => b.type === "image" || b.type === "document").flatMap((b) => {
-        const source = b.source;
-        const data = str(source?.data);
-        return source?.type === "base64" && data !== void 0 && data !== "" ? [{ ...str(source.media_type) !== void 0 ? { mediaType: str(source.media_type) } : {}, data }] : [];
-      });
-      const turn = {
-        uuid,
-        at,
-        text: words,
-        kind,
-        ...scheduled !== void 0 ? { scheduled } : {},
-        ...str(o.gitBranch) !== void 0 ? { branch: str(o.gitBranch) } : {},
-        ...str(o.cwd) !== void 0 ? { cwd: str(o.cwd) } : {},
-        files: [],
-        links: [],
-        uploads
-      };
-      cwd ??= turn.cwd;
-      branch ??= turn.branch;
-      turns.push(turn);
-      continue;
-    }
-    if (o.type === "assistant" && current !== void 0 && o.isSidechain !== true) {
-      const blocks = blocksOf(o.message?.content);
-      const words = blocks.filter((b) => b.type === "text").map((b) => str(b.text) ?? "").join("\n").trim();
-      if (words !== "") {
-        current.answer = words;
-        if (at !== void 0) current.answerAt = at;
-      }
-      for (const b of blocks) {
-        if (b.type !== "tool_use") continue;
-        const tool = str(b.name) ?? "";
-        const input = typeof b.input === "object" && b.input !== null ? b.input : {};
-        if (tool === "Write" || tool === "Edit" || tool === "NotebookEdit") {
-          const path = str(input["file_path"]) ?? str(input["notebook_path"]);
-          if (path !== void 0 && !current.files.includes(path)) current.files.push(path);
-        } else if ((tool === "Artifact" || mayWriteOnlineDoc(tool, input)) && str(b.id) !== void 0) {
-          pending.set(str(b.id), { turn: current, tool, input });
-        }
-      }
-    }
-  }
-  if (turns.length === 0 && id === void 0) return void 0;
-  const first = turns[0]?.at ?? started;
-  if (first === void 0) return void 0;
-  return { id: id ?? "", ...cwd !== void 0 ? { cwd } : {}, ...branch !== void 0 ? { branch } : {}, started: first, last: last ?? first, turns };
-}
-function transcriptEvents(tr, host, o) {
-  const out = [];
-  const scheduled = tr.turns[0]?.kind === "scheduled" ? tr.turns[0].scheduled ?? "" : void 0;
-  if (o.head) out.push({ t: "session", id: tr.id, host, at: tr.started, ...tr.branch !== void 0 ? { branch: tr.branch } : {}, ...tr.cwd !== void 0 ? { checkout: tr.cwd } : {}, backfilled: true, ...scheduled !== void 0 ? { scheduled } : {} });
-  let n = o.from ?? 1;
-  for (const turn of tr.turns) {
-    out.push({ t: "prompt", turn: n, at: turn.at, text: turn.text, uuid: turn.uuid, backfilled: true, ...turn.kind !== "person" ? { kind: turn.kind } : {} });
-    if (turn.answer !== void 0) out.push({ t: "answer", turn: n, at: turn.answerAt ?? turn.at, text: turn.answer });
-    for (const path of turn.files) out.push({ t: "file", turn: n, at: turn.at, path, ...turn.branch !== void 0 ? { branch: turn.branch } : {} });
-    n += 1;
-  }
-  return out;
-}
-function newTurns(tr, events) {
-  const seen = new Set(events.flatMap((e) => e.t === "prompt" && e.uuid !== void 0 ? [e.uuid] : []));
-  return { ...tr, turns: tr.turns.filter((turn) => !seen.has(turn.uuid)) };
-}
-
 // src/store/sessions.ts
 import { existsSync as existsSync5, mkdirSync as mkdirSync4, readdirSync as readdirSync2, readFileSync as readFileSync5, unlinkSync as unlinkSync3, writeFileSync as writeFileSync4 } from "node:fs";
 import { basename as basename4, join as join8, resolve as resolve2 } from "node:path";
@@ -2014,101 +1573,6 @@ import { statSync as statSync5 } from "node:fs";
 import { parse as parse4 } from "./vendor/geml/geml.js";
 import { profileIoFor } from "./vendor/geml/host-fs.js";
 import { todo } from "./vendor/geml/media-verbs.js";
-
-// src/shell/protocol.ts
-var PROTOCOL_VERSION = 1;
-var TODO_CAP = 999;
-function servedRequest(line) {
-  try {
-    const v = JSON.parse(line);
-    if (v === null || typeof v !== "object" || Array.isArray(v) || !Number.isInteger(v["seq"])) return { text: line };
-    const { seq, ...req } = v;
-    return { text: JSON.stringify(req), seq };
-  } catch {
-    return { text: line };
-  }
-}
-var OPS = /* @__PURE__ */ new Set(["status", "refresh", "before", "after", "verb", "learn", "mark", "advance", "pause", "resume", "rollback", "new-item", "bind", "use", "add", "import", "board", "made", "brief", "attention", "export", "artifacts", "artifact", "backfill-list", "backfill-one", "signoff", "turn-ids", "memory", "memory-set", "memory-delete", "practices", "lenses", "practice-add", "practice-set", "practice-share", "corrections", "corrections-add", "corrections-themes", "corrections-dismiss", "corrections-check", "outward"]);
-var EXPORT_KINDS = /* @__PURE__ */ new Set(["journal", "workflow", "text"]);
-var EXPORT_FORMATS = /* @__PURE__ */ new Set(["geml", "md", "json"]);
-var VERBS = /* @__PURE__ */ new Set(["status", "move", "set"]);
-function isLesson(v) {
-  if (typeof v !== "object" || v === null || Array.isArray(v)) return false;
-  const l = v;
-  if (typeof l["key"] !== "string" || l["key"] === "") return false;
-  switch (l["kind"]) {
-    case "allow":
-    case "deny":
-      return typeof l["where"] === "string" && l["where"] !== "";
-    case "use":
-    case "default":
-      return typeof l["use"] === "string" && l["use"] !== "";
-    case "params":
-      return typeof l["params"] === "object" && l["params"] !== null && !Array.isArray(l["params"]);
-    case "forget":
-      return true;
-    default:
-      return false;
-  }
-}
-function decodeRequest(text) {
-  let v;
-  try {
-    v = JSON.parse(text);
-  } catch {
-    return { error: "the request is not JSON" };
-  }
-  if (v === null || typeof v !== "object" || Array.isArray(v)) return { error: "the request is not an object" };
-  if (v["v"] !== PROTOCOL_VERSION) return { error: `protocol version ${String(v["v"])}; this CLI speaks ${PROTOCOL_VERSION}` };
-  if (typeof v["root"] !== "string" || v["root"] === "") return { error: "root is required" };
-  const op = v["op"];
-  if (typeof op !== "string" || !OPS.has(op)) return { error: `unknown op ${String(op)}` };
-  const str3 = (k) => typeof v[k] === "string";
-  const isRecord = (x) => typeof x === "object" && x !== null && !Array.isArray(x);
-  const obj = (k) => isRecord(v[k]);
-  const cwd = () => v["cwd"] === void 0 || str3("cwd") && v["cwd"] !== "";
-  const fields = {
-    before: () => str3("tool") && str3("callId") && obj("input") && cwd() && (v["waived"] === void 0 || Array.isArray(v["waived"]) && v["waived"].every((k) => typeof k === "string")),
-    after: () => str3("tool") && str3("callId") && obj("input") && typeof v["isError"] === "boolean" && typeof v["gitOperation"] === "boolean" && cwd(),
-    verb: () => str3("name") && VERBS.has(v["name"]) && obj("args"),
-    learn: () => Array.isArray(v["lessons"]) && v["lessons"].every(isLesson) && str3("tool") && obj("input") && cwd(),
-    mark: () => str3("variable") && typeof v["checked"] === "boolean",
-    advance: () => str3("to"),
-    rollback: () => Number.isInteger(v["rev"]) && v["rev"] >= 0,
-    "new-item": () => str3("path") && v["path"] !== "" && str3("title") && str3("text"),
-    bind: () => str3("id"),
-    use: () => str3("workflow"),
-    import: () => str3("path") && v["path"] !== "",
-    export: () => EXPORT_KINDS.has(v["kind"]) && EXPORT_FORMATS.has(v["format"]) && (v["name"] === void 0 || str3("name")) && (v["text"] === void 0 || str3("text")) && (v["strip"] === void 0 || typeof v["strip"] === "boolean") && (v["to"] === void 0 || str3("to") && v["to"] !== "") && (v["kind"] !== "text" || str3("text")),
-    artifact: () => (v["kind"] === "link" || v["kind"] === "image" || v["kind"] === "file") && str3("where") && (v["name"] === void 0 || str3("name")) && (v["version"] === void 0 || str3("version")) && (v["page"] === void 0 || str3("page")) && (v["data"] === void 0 || str3("data")) && (v["mediaType"] === void 0 || str3("mediaType")) && (v["online"] === void 0 || v["online"] === true && v["kind"] === "link"),
-    artifacts: () => (v["elsewhere"] === void 0 || Array.isArray(v["elsewhere"]) && v["elsewhere"].every((p) => typeof p === "string")) && (v["notMade"] === void 0 || Array.isArray(v["notMade"]) && v["notMade"].every((p) => typeof p === "string")),
-    attention: () => v["session"] === void 0 || str3("session") && v["session"] !== "",
-    "backfill-list": () => v["transcripts"] === void 0 || str3("transcripts"),
-    "backfill-one": () => str3("file") && v["file"] !== "" && (v["own"] === void 0 || typeof v["own"] === "boolean") && (v["transcripts"] === void 0 || str3("transcripts")),
-    brief: () => str3("id") && v["id"] !== "" && str3("text") && (v["geml"] === void 0 || str3("geml")),
-    signoff: () => Array.isArray(v["ids"]) && v["ids"].every((x) => typeof x === "string") && (v["lang"] === void 0 || v["lang"] === "zh" || v["lang"] === "en" || v["lang"] === "ja"),
-    "turn-ids": () => str3("session") && v["session"] !== "" && (v["transcripts"] === void 0 || str3("transcripts")),
-    memory: () => v["transcripts"] === void 0 || str3("transcripts"),
-    "memory-set": () => str3("file") && v["file"] !== "" && str3("hook") && (v["transcripts"] === void 0 || str3("transcripts")),
-    "memory-delete": () => str3("file") && v["file"] !== "" && (v["transcripts"] === void 0 || str3("transcripts")),
-    "practice-add": () => Array.isArray(v["practices"]) && v["practices"].every((x) => typeof x === "object" && x !== null && !Array.isArray(x)) && (v["memory"] === void 0 || typeof v["memory"] === "boolean"),
-    "practice-share": () => Array.isArray(v["ids"]) && v["ids"].every((x) => typeof x === "string"),
-    "practice-set": () => str3("id") && v["id"] !== "" && (v["deleted"] === void 0 || typeof v["deleted"] === "boolean") && (v["layer"] === void 0 || v["layer"] === "personal" || v["layer"] === "project") && (v["everywhere"] === void 0 || typeof v["everywhere"] === "boolean"),
-    corrections: () => (v["toTheme"] === void 0 || typeof v["toTheme"] === "boolean") && (v["session"] === void 0 || str3("session")),
-    "corrections-add": () => Array.isArray(v["prompts"]) && v["prompts"].every(isRecord),
-    "corrections-themes": () => obj("answer") && Array.isArray(v["answer"]["assign"]) && Array.isArray(v["answer"]["links"]) && str3("linked"),
-    "corrections-dismiss": () => str3("key") && v["key"] !== "" && Number.isInteger(v["n"]),
-    "corrections-check": () => Array.isArray(v["verdicts"]) && v["verdicts"].every((x) => isRecord(x) && typeof x["id"] === "string" && typeof x["practice"] === "string" && typeof x["holds"] === "boolean"),
-    // Keys a dictionary row can hold: a line of their own each.
-    outward: () => ["allow", "forget"].every((k) => v[k] === void 0 || Array.isArray(v[k]) && v[k].every((x) => typeof x === "string" && x.trim() !== "" && !/[\r\n]/.test(x)))
-  };
-  const check = fields[op];
-  if (check !== void 0 && !check()) return { error: `op ${op}: missing or mistyped fields` };
-  if ((op === "before" || op === "after" || op === "learn") && v["cwd"] === void 0) return { ...v, cwd: v["root"] };
-  return v;
-}
-
-// src/media-todo.ts
 var MEDIA_PROFILE = "geml-media/v1";
 var TODO_BUDGET_MS = 1e4;
 function declaresMedia(source) {
@@ -2363,7 +1827,7 @@ import { tmpdir } from "node:os";
 import { basename as basename6, dirname as dirname6, isAbsolute as isAbsolute3, join as join11 } from "node:path";
 
 // src/core/board-page.ts
-var SAY_ZH2 = (key, ...args) => key.replace(/\{(\d+)\}/g, (hole, n) => args[Number(n)] !== void 0 ? String(args[Number(n)]) : hole);
+var SAY_ZH = (key, ...args) => key.replace(/\{(\d+)\}/g, (hole, n) => args[Number(n)] !== void 0 ? String(args[Number(n)]) : hole);
 var SHOWN = { items: 12, artifacts: 5, decisions: 5 };
 function literal(text) {
   return text.replace(/\s*\r?\n\s*/g, " ").replace(/[\\*`~$[\]|{}%!#<>_]/g, (c) => `\\${c}`);
@@ -2380,7 +1844,7 @@ function stepsLine(i, flow) {
   }).join(" \u2192 ");
 }
 var sayOne = (answers, t) => answers.map((a) => t("\u300C{0}\u300D", literal(a))).join(t("\u6216"));
-function waitingOf(flows, items, asks, proposals, t = SAY_ZH2) {
+function waitingOf(flows, items, asks, proposals, t = SAY_ZH) {
   const out = [];
   for (const q of asks) {
     const item = q.item !== void 0 ? items.find((x) => x.id === q.item) : void 0;
@@ -2427,7 +1891,7 @@ function flowPicture2(flow, on, t) {
   ];
 }
 function boardPage(i) {
-  const t = i.t ?? SAY_ZH2;
+  const t = i.t ?? SAY_ZH;
   const open = i.items.filter((x) => x.status === "open" || x.status === "held").slice(0, SHOWN.items);
   const out = [
     "=== meta",
@@ -2483,100 +1947,6 @@ function boardPage(i) {
 `;
 }
 
-// src/shell/panel.ts
-var PANEL_WORDS = ["\u7B49\u4F60", "\u5DE5\u4F5C\u9879", "\u4EA7\u7269", "\u5176\u4ED6\u4F1A\u8BDD\u7684\u51B3\u5B9A", "\u6CA1\u6709\u8981\u4F60\u5B9A\u7684\u4E8B\u3002", "\u6CA1\u6709\u8FDB\u884C\u4E2D\u7684\u5DE5\u4F5C\u9879\u3002", "\u8FD8\u6CA1\u6709\u4EA7\u7269\u3002", "\u8FD8\u6CA1\u6709\u3002", "\u6682\u7F13", "\u8FDB\u884C\u4E2D", "\u8FD8\u8981\u4EC0\u4E48", "\u63A5\u4E0B\u6765", "\u76EE\u6807", "\u6682\u7F13 {0} \u4EF6", "\u5DF2\u5728\u5BF9\u8BDD\u91CC\u66FF\u4F60\u8BF4\uFF1A\u300C{0}\u300D", "\u6CA1\u53D1\u51FA\u53BB\uFF1A{0}", "\u6253\u4E0D\u5F00\uFF1A{0}", "\u8FD9\u4E2A\u5BF9\u8BDD\u53D1\u51FA\u7B2C\u4E00\u6761\u6D88\u606F\u540E\uFF0C\u8FD9\u91CC\u663E\u793A\u5B83\u6240\u5728\u9879\u76EE\u7684\u5DE5\u4F5C\u3002"];
-var SHOWN2 = { items: 12, artifacts: 5, decisions: 5 };
-function panelView(i, version, t) {
-  const on = i.items.filter((x) => x.status === "open" || x.status === "held").slice(0, SHOWN2.items);
-  const items = on.flatMap((item) => {
-    const flow = i.flows.find((f) => f.name === item.flow);
-    if (flow === void 0) return [];
-    const p = itemProgress(item, flow);
-    const steps = flow.states.filter((s) => !s.final).map((s) => ({ title: s.title, cell: p.cells.find((c) => c.id === s.id)?.cell ?? "ahead" }));
-    return [{ id: item.id, title: item.title, flow: flow.title, held: item.status === "held", whose: p.whose, steps, needs: item.needs, next: item.next, goal: item.goal }];
-  });
-  const waiting = waitingOf(i.flows, on, i.asks, i.proposals, t).map((w) => ({
-    about: w.item !== void 0 ? `#${w.item.id} ${w.item.title}` : w.label ?? "",
-    ...w.item !== void 0 ? { item: w.item.id } : {},
-    ask: w.ask,
-    say: [...w.say],
-    send: w.say.map((a) => w.kind === "step" && w.item !== void 0 ? `${w.item.title} \xB7 ${w.step ?? ""}\uFF1A${a}` : w.kind === "proposal" ? `${w.label ?? ""}\uFF1A${a}` : `${w.ask}\uFF1A${a}`)
-  }));
-  const artifacts = on.flatMap((item) => artifactsOfItem(i.artifacts, item.id).map((a) => {
-    const last = a.versions.at(-1);
-    const bare = a.name.replace(/`/g, "");
-    const href = i.linkOf(last);
-    return { item: item.id, name: a.kind === "link" ? bare : bare.split(/[\\/]/).at(-1) ?? bare, version: last.version, at: last.at, ...href !== void 0 ? { href } : {} };
-  })).sort((a, b) => a.at < b.at ? 1 : a.at > b.at ? -1 : 0).slice(0, SHOWN2.artifacts).map((a) => ({ ...a, at: i.clock(a.at) }));
-  const decisions = i.decisions.slice(-SHOWN2.decisions).reverse().map((d) => ({ text: d.text, person: d.by === "person", host: i.hostName(d.host), at: i.clock(d.at) }));
-  return { project: i.project, updated: i.updated, version, waiting, items, artifacts, decisions, words: panelWords(t) };
-}
-function panelWords(t) {
-  const words = {};
-  for (const k of PANEL_WORDS) words[k] = t(k);
-  return words;
-}
-function emptyPanelView(version, updated, t) {
-  return { project: "", updated, version, waiting: [], items: [], artifacts: [], decisions: [], words: panelWords(t) };
-}
-
-// src/shell/open-file.ts
-var OPEN_PATH_VAR = "GEMWORKS_OPEN_PATH";
-var POWERSHELL = ["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command"];
-var WIN_OPEN = `Start-Process -FilePath $env:${OPEN_PATH_VAR} -WindowStyle Normal`;
-var WIN_REVEAL = `Start-Process -FilePath explorer.exe -ArgumentList ('/select,' + [char]34 + $env:${OPEN_PATH_VAR} + [char]34) -WindowStyle Normal`;
-var START_VAR = "GEMWORKS_START";
-var CMD_START = ["cmd.exe", "/d", "/c", "start", `%${START_VAR}%`];
-function winStart(...args) {
-  return { argv: CMD_START, env: { [START_VAR]: ['""', ...args.map((a) => `"${a}"`)].join(" ") } };
-}
-var IN_BROWSER = /* @__PURE__ */ new Set(["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "ico", "avif", "html", "htm", "pdf", "txt", "json", "geml"]);
-function opensInBrowser(path) {
-  const ext = /\.([A-Za-z0-9]+)$/.exec(baseName(path))?.[1];
-  return ext !== void 0 && IN_BROWSER.has(ext.toLowerCase());
-}
-function fileUrl(path) {
-  const p = path.split("\\").join("/");
-  const segments = p.split("/").map((s, i) => i === 0 && /^[A-Za-z]:$/.test(s) ? s : encodeURIComponent(s)).join("/");
-  return p.startsWith("/") ? `file://${segments}` : `file:///${segments}`;
-}
-var BROWSER_PROGID_ARGV = ["reg", "query", "HKCU\\Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\https\\UserChoice", "/v", "ProgId"];
-function progIdOf(out) {
-  return /ProgId\s+REG_SZ\s+(\S+)/.exec(out)?.[1];
-}
-function browserCommandArgv(progId) {
-  return ["reg", "query", `HKCR\\${progId}\\shell\\open\\command`, "/ve"];
-}
-function browserExeOf(out) {
-  const line = /REG_(?:EXPAND_)?SZ\s+(.+)$/m.exec(out)?.[1]?.trim();
-  if (line === void 0 || line === "") return void 0;
-  const exe = line.startsWith('"') ? line.slice(1, line.indexOf('"', 1)) : line.split(/\s+/)[0] ?? "";
-  return /\.exe$/i.test(exe) ? exe : void 0;
-}
-function folderOf(path) {
-  const p = path.split("\\").join("/").replace(/\/+$/, "");
-  const cut = p.lastIndexOf("/");
-  return cut <= 0 ? "/" : p.slice(0, cut);
-}
-function openersFor(platform, path, reveal = false, browser) {
-  const os = platform ?? (/^[A-Za-z]:[\\/]/.test(path) || path.startsWith("\\\\") ? "win32" : void 0);
-  if (os === "win32") {
-    const win = path.split("/").join("\\");
-    const shell = { argv: [...POWERSHELL, reveal ? WIN_REVEAL : WIN_OPEN], env: { [OPEN_PATH_VAR]: win } };
-    if (reveal) return [shell];
-    const inBrowser = browser !== void 0 && opensInBrowser(path) ? [winStart(browser, fileUrl(path))] : [];
-    return [...inBrowser, winStart(win), shell];
-  }
-  const mac = { argv: reveal ? ["open", "-R", path] : ["open", path] };
-  if (os === "darwin") return [mac];
-  const xdg = { argv: ["xdg-open", reveal ? folderOf(path) : path] };
-  return os === void 0 ? [xdg, mac] : [xdg];
-}
-function baseName(path) {
-  const p = path.split("\\").join("/").replace(/\/+$/, "");
-  return p.slice(p.lastIndexOf("/") + 1) || p;
-}
-
 // src/loop.ts
 import { mkdirSync as mkdirSync5, readdirSync as readdirSync4, readFileSync as readFileSync6, writeFileSync as writeFileSync5 } from "node:fs";
 import { dirname as dirname5, join as join10 } from "node:path";
@@ -2605,231 +1975,17 @@ function askedOf(input) {
   const given = Array.isArray(input["options"]) ? input["options"].filter((o) => typeof o === "string").map((o) => o.trim()).filter((o) => o !== "") : [];
   const options = [...new Set(given)];
   if (options.length < 2 || options.length > MOST_OPTIONS) return { error: `options are two to ${MOST_OPTIONS} answers` };
-  const recommended2 = typeof input["recommended"] === "string" ? input["recommended"].trim() : "";
-  if (recommended2 !== "" && !options.includes(recommended2)) return { error: "recommended is one of options" };
-  const ordered = recommended2 === "" ? options : [recommended2, ...options.filter((o) => o !== recommended2)];
+  const recommended = typeof input["recommended"] === "string" ? input["recommended"].trim() : "";
+  if (recommended !== "" && !options.includes(recommended)) return { error: "recommended is one of options" };
+  const ordered = recommended === "" ? options : [recommended, ...options.filter((o) => o !== recommended)];
   const item = typeof input["item"] === "string" ? input["item"].trim().replace(/^#/, "") : "";
-  return { question, options: ordered, ...recommended2 !== "" ? { recommended: recommended2 } : {}, ...item !== "" ? { item } : {} };
+  return { question, options: ordered, ...recommended !== "" ? { recommended } : {}, ...item !== "" ? { item } : {} };
 }
 var ASK_TOOL_ON_BOARD = {
   ...ASK_TOOL,
   description: "Register a question this turn ends with, so the Gemworks board lists it with its answers until the person's next prompt: the question in full, its real answers (two to four, short, in the reply's language), and the one you recommend. Ask it in your reply as well: the person answers in the conversation. Call it once per question, before the turn ends; do not register a question you answered yourself or one that needs no answer."
 };
 var ASK_PROMPT_ON_BOARD = "Gemworks: when a turn ends asking the person to decide something, ask it in your reply and register each question with the gemworks `ask` tool before the turn ends: the question in full, its real answers (two to four, short, in the reply's language) and the one you recommend. The Gemworks board lists a registered question with its answers until the person's next prompt; they answer in the conversation.";
-
-// src/core/growth.ts
-function parseLines(text, block, is) {
-  const lines = text.split(/\r?\n/);
-  const open = lines.findIndex((l) => l.trim() === `=== data {#${block} format=jsonl}`);
-  if (open < 0) return [];
-  const close = lines.findIndex((l, i) => i > open && l.trim() === "===");
-  const out = [];
-  for (const line of lines.slice(open + 1, close < 0 ? void 0 : close)) {
-    if (line.trim() === "") continue;
-    try {
-      const v = JSON.parse(line);
-      if (is(v)) out.push(v);
-    } catch {
-    }
-  }
-  return out;
-}
-var linesText = (title, block, records) => `=== meta
-title = "${title}"
-===
-
-=== data {#${block} format=jsonl}
-${records.map((r) => `${JSON.stringify(r)}
-`).join("")}===
-`;
-var isObj2 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
-var str2 = (v) => typeof v === "string" ? v : "";
-var JUDGES = ["fact", "you", "model"];
-var isStep = (v) => isObj2(v) && ["id", "title", "need", "prevents"].every((k) => typeof v[k] === "string") && JUDGES.includes(v["judge"]);
-var isProposal = (v) => isObj2(v) && ["id", "flow", "why", "at"].every((k) => typeof v[k] === "string") && ["add-step", "remove-step", "new-flow"].includes(v["kind"]) && ["model", "gemworks", "reference"].includes(v["by"]) && ["open", "accepted", "declined"].includes(v["status"]) && (v["step"] === void 0 || isStep(v["step"])) && (v["steps"] === void 0 || Array.isArray(v["steps"]) && v["steps"].every(isStep));
-var parseProposals = (text) => parseLines(text, "proposals", isProposal);
-var proposalsText = (list) => linesText("\u63D0\u8BAE", "proposals", list);
-function stepId(title, taken) {
-  const ascii = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
-  let base = ascii;
-  if (base === "") {
-    let h = 0;
-    for (const ch of title) h = h * 31 + (ch.codePointAt(0) ?? 0) >>> 0;
-    base = `s${h.toString(36).slice(0, 5)}`;
-  }
-  let id = base;
-  for (let n = 2; taken.includes(id); n++) id = `${base}-${n}`;
-  return id;
-}
-function newProposals(given, flows, kept, at, newId) {
-  const added = [];
-  const errors = [];
-  const stepOf = (x, taken) => {
-    const title = str2(x["title"]).trim();
-    if (title === "") return void 0;
-    const judge = JUDGES.includes(x["judge"]) ? x["judge"] : "model";
-    const step = { id: stepId(title, taken), title, need: str2(x["need"]).trim(), judge, prevents: str2(x["prevents"]).trim() };
-    taken.push(step.id);
-    return step;
-  };
-  given.forEach((v, n) => {
-    if (!isObj2(v)) {
-      errors.push(`proposal ${n + 1} is not an object`);
-      return;
-    }
-    const why = str2(v["why"]).trim();
-    if (v["kind"] === "add-step") {
-      const flow = flows.find((f) => f.name === str2(v["flow"]));
-      if (flow === void 0) {
-        errors.push(`proposal ${n + 1}: no flow "${str2(v["flow"])}"`);
-        return;
-      }
-      const after = str2(v["after"]);
-      if (!flow.states.some((s) => s.id === after && !s.final)) {
-        errors.push(`proposal ${n + 1}: ${flow.name} has no step "${after}" to add after`);
-        return;
-      }
-      const step = stepOf(v, flow.states.map((s) => s.id));
-      if (step === void 0) {
-        errors.push(`proposal ${n + 1} names no step title`);
-        return;
-      }
-      if ([...kept, ...added].some((p) => p.kind === "add-step" && p.flow === flow.name && p.step?.title === step.title)) {
-        errors.push(`proposal ${n + 1}: already proposed`);
-        return;
-      }
-      added.push({ id: newId(n), kind: "add-step", flow: flow.name, after, step, why, at, by: "model", status: "open" });
-    } else if (v["kind"] === "new-flow") {
-      const title = str2(v["title"]).trim();
-      const raw = Array.isArray(v["steps"]) ? v["steps"] : [];
-      const taken = ["done"];
-      const steps = raw.flatMap((x) => isObj2(x) ? [stepOf(x, taken)] : []).filter((s) => s !== void 0);
-      if (title === "" || steps.length === 0) {
-        errors.push(`proposal ${n + 1}: a new kind of work needs its title and its steps`);
-        return;
-      }
-      const name = stepId(str2(v["name"]) || title, flows.map((f) => f.name));
-      if ([...kept, ...added].some((p) => p.kind === "new-flow" && p.title === title)) {
-        errors.push(`proposal ${n + 1}: already proposed`);
-        return;
-      }
-      added.push({ id: newId(n), kind: "new-flow", flow: name, title, steps, why, at, by: "model", status: "open" });
-    } else errors.push(`proposal ${n + 1}: kind must be add-step or new-flow`);
-  });
-  return { added, errors };
-}
-var toState = (s) => ({ id: s.id, title: s.title, need: s.need, final: false, judge: s.judge, prevents: s.prevents, answers: null });
-function applyToFlow(flow, p) {
-  if (p.kind === "add-step" && p.after !== void 0 && p.step !== void 0) {
-    const at = flow.states.findIndex((s) => s.id === p.after);
-    const step = toState(p.step);
-    const states = [...flow.states.slice(0, at + 1), step, ...flow.states.slice(at + 1)];
-    const next = flow.states[at + 1]?.id;
-    const edges = flow.edges.flatMap((e) => e.from === p.after && e.to === next && !e.back ? [{ ...e, to: step.id }, { from: step.id, to: next, label: "", back: false }] : [e]);
-    return { ...flow, states, edges };
-  }
-  if (p.kind === "remove-step" && p.remove !== void 0) {
-    const gone = p.remove;
-    const into = flow.edges.filter((e) => e.to === gone && !e.back).map((e) => e.from);
-    const out = flow.edges.filter((e) => e.from === gone && !e.back).map((e) => e.to);
-    const kept = flow.edges.filter((e) => e.from !== gone && e.to !== gone);
-    const joined2 = into.flatMap((a) => out.map((b) => ({ from: a, to: b, label: "", back: false })));
-    const backs = flow.edges.filter((e) => e.back && e.to === gone).map((e) => ({ ...e, to: out[0] ?? e.to })).filter((e) => e.to !== gone);
-    return { ...flow, states: flow.states.filter((s) => s.id !== gone), edges: [...kept, ...joined2, ...backs] };
-  }
-  return flow;
-}
-function newFlow(p) {
-  const steps = (p.steps ?? []).map(toState);
-  const states = [...steps, { id: "done", title: "\u5B8C\u6210", need: "", final: true, judge: "model", prevents: "", answers: null }];
-  const edges = states.slice(1).map((s, i) => ({ from: states[i].id, to: s.id, label: "", back: false }));
-  return { name: p.flow, title: p.title ?? p.flow, states, edges };
-}
-function flowText(flow) {
-  const states = Object.fromEntries(flow.states.map((s) => [s.id, s.final ? { title: s.title, final: true } : { title: s.title, description: s.need, judge: s.judge, ...s.prevents !== "" ? { prevents: s.prevents } : {}, ...s.answers !== null ? { answers: s.answers } : {}, ...s.expires === true ? { expires: true } : {}, ...s.checklist !== void 0 ? { checklist: Object.fromEntries(s.checklist.map((c) => [c.id, c.title])) } : {}, ...s.environment !== void 0 ? { environment: s.environment } : {}, ...s.background === true ? { background: true } : {}, ...s.since !== void 0 ? { since: s.since } : {} }]));
-  const transitions = flow.edges.map((e) => ({ from: e.from, to: e.to, ...e.label !== "" ? { guard: e.label } : {} }));
-  const initial = flow.states.find((s) => !s.final)?.id ?? flow.states[0]?.id ?? "done";
-  const json = JSON.stringify({ initial, states, transitions }, null, 2);
-  return `=== meta
-title   = "${flow.title}"
-profile = "geml-statechart/v1"
-===
-
-=== diagram {#flow format=geml-statechart caption="${flow.title}"}
-${json}
-===
-`;
-}
-var isRule = (v) => isObj2(v) && ["id", "flow", "requires", "key", "text", "why", "at"].every((k) => typeof v[k] === "string") && v["key"] !== "" && (v["held"] === void 0 || typeof v["held"] === "number") && (v["from"] === void 0 || typeof v["from"] === "string");
-var parseRules = (text, layer) => parseLines(text, "rules", isRule).map((r) => ({ ...r, layer }));
-var rulesText = (list) => linesText("\u89C4\u5B9A", "rules", list.map(({ layer: _layer, ...r }) => r));
-function isRulesFile(path) {
-  return /(^|[\\/])\.(geml|gemworks)[\\/]rules\.geml$/.test(path);
-}
-var RULES_FILE_HELD = "\u89C4\u5B9A\u53EA\u6709\u5B9A\u5B83\u7684\u4EBA\u80FD\u6539\uFF1Arules.geml \u8BF7\u4F60\u81EA\u5DF1\u6539\u3002";
-function ruleRefusal(rules, item, flows, keys) {
-  if (item === void 0 || item.status !== "open") return void 0;
-  const flow = flows.find((f) => f.name === item.flow);
-  if (flow === void 0) return void 0;
-  for (const r of rules) {
-    if (r.flow !== item.flow && r.flow !== "*") continue;
-    if (!keys.some((k) => keyMatches(r.key, k))) continue;
-    if (item.met.some((m) => m.step === r.requires)) continue;
-    const step = flow.states.find((s) => s.id === r.requires)?.title ?? r.requires;
-    return { rule: r, reason: `\u89C4\u5B9A\uFF1A${r.text}\uFF08\u300C${item.title}\u300D\u7684\u300C${step}\u300D\u8FD8\u6CA1\u6EE1\u8DB3\uFF09` };
-  }
-  return void 0;
-}
-var PROPOSE_TOOL = {
-  name: "propose",
-  description: "Propose a change to how the project's work goes, for the person to accept or decline on the flow tab: a step to add to a flow, when the same thing keeps being done at the same place in that kind of work and it prevents a pitfall; or a new kind of work, when several work items in a row fit none of the flows. Nothing changes until the person accepts.",
-  inputSchema: {
-    type: "object",
-    properties: {
-      proposals: {
-        type: "array",
-        items: {
-          type: "object",
-          properties: {
-            kind: { type: "string", enum: ["add-step", "new-flow"] },
-            flow: { type: "string", description: "add-step: the flow, by its name." },
-            after: { type: "string", description: "add-step: the step it comes after, by id." },
-            title: { type: "string", description: "add-step: the new step's title; new-flow: the kind of work's title." },
-            need: { type: "string", description: "add-step: what it needs to be left, a few words." },
-            judge: { type: "string", enum: ["fact", "you", "model"], description: "add-step: who judges that requirement." },
-            prevents: { type: "string", description: "add-step: the pitfall it prevents." },
-            name: { type: "string", description: "new-flow: a short ascii name for it." },
-            steps: { type: "array", items: { type: "object", properties: { title: { type: "string" }, need: { type: "string" }, judge: { type: "string", enum: ["fact", "you", "model"] }, prevents: { type: "string" } }, required: ["title"], additionalProperties: false }, description: "new-flow: its steps in order, as the work items that fit none actually went." },
-            why: { type: "string", description: "What you saw: the work items or the incidents behind it." }
-          },
-          required: ["kind", "why"],
-          additionalProperties: false
-        }
-      }
-    },
-    required: ["proposals"],
-    additionalProperties: false
-  }
-};
-var PROPOSE_TOOL_ON_BOARD = {
-  ...PROPOSE_TOOL,
-  description: PROPOSE_TOOL.description.replace("for the person to accept or decline on the flow tab", "for the person to accept or decline in the conversation (the Gemworks board lists it)")
-};
-var ANSWER_TOOL = {
-  name: "answer",
-  description: "Carry out the person's answer to a proposal the Gemworks board lists (a step to add or take out, a new kind of work): yes adds it to the project's flows, no declines it so it is not proposed again. Only with the person's own words, this turn, in said; never on your own judgement.",
-  inputSchema: {
-    type: "object",
-    properties: {
-      proposal: { type: "string", description: "The proposal, by its id as the board lists it." },
-      yes: { type: "boolean", description: "true to accept it, false to decline it." },
-      said: { type: "string", description: "The person's own words, this turn, that answer it, e.g. \u300C\u52A0\u4E0A\u5199\u89C4\u8303\u300D." }
-    },
-    required: ["proposal", "yes", "said"],
-    additionalProperties: false
-  }
-};
-var GROWTH_PROMPT_ON_BOARD = "Gemworks: the flows grow from what happens here. When the same thing keeps being done at the same place in a kind of work, or several work items in a row fit none of the flows, propose it with the gemworks `propose` tool. The person answers a proposal in the conversation: when they say to add it or not, carry it out with the gemworks `answer` tool, their words in `said`.";
 
 // src/core/practice-tool.ts
 var PRACTICE_TOOL = {
@@ -2911,80 +2067,6 @@ function practiceContext(items, flows, practices, session, counts = {}) {
   if (at.length === 0) return [];
   const step = flow.states.find((s) => s.id === here)?.title ?? here;
   return [`[gemworks] at ${flow.name} ${here} ${step} for \xAB${i.title}\xBB, the practices: ${at.map((p, n) => `(${n + 1}) ${practiceWords(p, counts[p.id])}`).join(" ")}`];
-}
-
-// src/core/audit.ts
-function metGap(m, judge) {
-  if (judge === "fact") {
-    if (m.evidence === void 0 || m.evidence === "") return "no-evidence";
-    if (m.seen === void 0) return "unseen";
-    return m.seen.exit !== 0 ? "failed" : void 0;
-  }
-  if (judge === "you" && m.pressed !== true && m.heard === false) return "unheard";
-  return void 0;
-}
-function processGaps(item, flow) {
-  const p = itemProgress(item, flow);
-  const out = [];
-  const acceptance = acceptanceOf(item, flow);
-  for (const s of flow.states.filter((x) => !x.final)) {
-    const m = item.met.find((x) => x.step === s.id);
-    const cell = p.cells.find((c) => c.id === s.id)?.cell;
-    const closed = item.status === "done" || p.whose === "done";
-    const kind = m !== void 0 ? s.background === true ? void 0 : metGap(m, s.judge) : s.background === true ? closed && item.unreviewed !== true && backgroundOwed(item, flow, s) ? "pending" : void 0 : !stepOwed(item, flow, s) ? void 0 : cell === "skipped" ? "skipped" : closed ? "unfinished" : void 0;
-    if (kind !== void 0) out.push({ step: s.id, kind });
-    const open = m !== void 0 ? unanswered(item, s) : [];
-    if (open.length > 0) out.push({ step: s.id, kind: "unanswered", items: open.map((c) => c.title) });
-    if (m !== void 0 && acceptance.step?.id === s.id) {
-      const of = (state) => acceptance.rows.filter((r) => r.state === state).map((r) => r.line);
-      if (of("none").length > 0) out.push({ step: s.id, kind: "unproven", items: of("none") });
-      if (of("weak").length > 0) out.push({ step: s.id, kind: "weak", items: of("weak") });
-      if (acceptance.rows.length === 0 && acceptance.expected) out.push({ step: s.id, kind: "unreported" });
-    }
-  }
-  return out;
-}
-
-// src/shell/band.ts
-var WIDE = [
-  [4352, 4447],
-  [11904, 12350],
-  [12353, 13311],
-  [13312, 19903],
-  [19968, 40959],
-  [40960, 42191],
-  [44032, 55203],
-  [63744, 64255],
-  [65072, 65103],
-  [65280, 65376],
-  [65504, 65510],
-  [127744, 128591],
-  [129280, 129535],
-  [131072, 262141]
-];
-function cellWidth(text) {
-  let width = 0;
-  for (const ch of text) {
-    const c = ch.codePointAt(0);
-    if (c === 8205 || c >= 768 && c <= 879 || c >= 65024 && c <= 65039) continue;
-    width += WIDE.some(([a, b]) => c >= a && c <= b) ? 2 : 1;
-  }
-  return width;
-}
-
-// src/shell/coach.ts
-function flowsIn(flows, t) {
-  const say = (s) => s === "" ? "" : t(s);
-  return flows.map((f) => ({
-    ...f,
-    title: say(f.title),
-    states: f.states.map((s) => ({ ...s, title: say(s.title), need: say(s.need), prevents: say(s.prevents), answers: s.answers === null ? null : [say(s.answers[0]), say(s.answers[1])], ...s.checklist !== void 0 ? { checklist: s.checklist.map((c) => ({ id: c.id, title: say(c.title) })) } : {} })),
-    // A way back's words (你要改) are the person's too: the flow tab shows them before the step they go back to.
-    edges: f.edges.map((e) => ({ ...e, label: say(e.label) })),
-    // What the project changed from the shipped flow, in the same words as its steps.
-    ...f.diff !== void 0 ? { diff: { added: f.diff.added.map(say), removed: f.diff.removed.map(say) } } : {},
-    ...f.missing !== void 0 ? { missing: f.missing.map((m) => ({ ...m, title: say(m.title), need: say(m.need), prevents: say(m.prevents) })) } : {}
-  }));
 }
 
 // src/loop.ts
@@ -3242,7 +2324,7 @@ function linkOf(row, home) {
   if (row.where.startsWith("artifacts/")) return fileUrl(join11(home, GEML_DIR, row.where));
   return isAbsolute3(row.where) ? fileUrl(row.where) : void 0;
 }
-function boardInput(root, now, lang, updated, own = "") {
+function boardInput(root, now, lang, updated) {
   const home = journalBaseOf(root);
   const flows = coachFlowsAt(root);
   const t = wordsFor(lang);
@@ -3267,7 +2349,7 @@ function boardInput(root, now, lang, updated, own = "") {
     proposals: proposalsAt(root),
     practices,
     artifacts,
-    decisions: decisionsFor(root, own, null, now.toISOString()),
+    decisions: decisionsFor(root, "", null, now.toISOString()),
     linkOf: (row) => linkOf(row, home),
     clock,
     hostName: hostLabel,
@@ -3276,9 +2358,6 @@ function boardInput(root, now, lang, updated, own = "") {
 }
 function boardText(root, now = /* @__PURE__ */ new Date(), lang = boardLang()) {
   return boardPage(boardInput(root, now, lang, day));
-}
-function panelViewAt(root, version, now = /* @__PURE__ */ new Date(), lang = boardLang(), own = "") {
-  return panelView(boardInput(root, now, lang, (d) => clock(d.toISOString()), own), version, wordsFor(lang));
 }
 function writeBoard(root, now = /* @__PURE__ */ new Date(), lang = boardLang()) {
   try {
@@ -3399,7 +2478,7 @@ function gapWords(g, m, t) {
   }
 }
 function signoffPage(i) {
-  const t = i.t ?? SAY_ZH2;
+  const t = i.t ?? SAY_ZH;
   const { item, flow } = i;
   const p = itemProgress(item, flow);
   const steps = flow.states.filter((s) => !s.final);
@@ -3767,7 +2846,7 @@ function listItems(ws, root, workflowFile, prs) {
   const home = ws.journalBase;
   const defaultFile = "error" in wf ? void 0 : recordedPath(root, home, wf.path);
   const fileOf = (recorded) => recorded === "" ? void 0 : workflowAt(root, home, recorded);
-  const same2 = (recorded, file) => {
+  const same = (recorded, file) => {
     const at = fileOf(recorded);
     return file !== void 0 && at !== void 0 && resolve4(at) === resolve4(file);
   };
@@ -3781,10 +2860,10 @@ function listItems(ws, root, workflowFile, prs) {
     const last = journal.snapshots.at(-1);
     if (!last) continue;
     const under = journal.meta.workflow;
-    const workflow = under !== "" && under !== defaultFile && !same2(under, "error" in wf ? void 0 : wf.path) ? workflowNameOf(root, fileOf(under) ?? under) : void 0;
+    const workflow = under !== "" && under !== defaultFile && !same(under, "error" in wf ? void 0 : wf.path) ? workflowNameOf(root, fileOf(under) ?? under) : void 0;
     const id = relative4(dir, full).split("\\").join("/").replace(/\.geml$/, "");
     const recorded = (under === "" ? defaultFile : under) ?? "";
-    const own = same2(recorded, ws.workflowPath) ? workflowFile : recorded;
+    const own = same(recorded, ws.workflowPath) ? workflowFile : recorded;
     const ownFile = own === workflowFile ? void 0 : fileOf(own);
     const glob = own === workflowFile ? ws.sc.unit.kind === "file" ? ws.sc.unit.glob : "" : ownFile !== void 0 ? fileUnitOf(ownFile) ?? "" : "";
     const file = ws.fileOfItem(id, glob);
@@ -4592,10 +3671,7 @@ export {
   decisionsFor,
   hostLabel,
   commits,
-  decodeRequest,
   runVerb,
-  emptyPanelView,
-  cellWidth,
   LOOP_TOOLS,
   isLoopTool,
   coachFlowsAt,
@@ -4604,7 +3680,6 @@ export {
   loopPrompt,
   loopContext,
   boardLang,
-  panelViewAt,
   writeBoard,
   boardHasWork,
   openBoardOnce,

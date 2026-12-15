@@ -113,7 +113,9 @@ export async function runHooked(host, tools, sid, root, ev, o = {}) {
             }
             catch { /* the tools' own descriptions say it */ }
             if (ev.source === undefined || ev.source === "startup")
-                record(() => { if (boardHasWork(root))
+                record(() => { if (o.pane === true)
+                    writeBoard(root);
+                else if (boardHasWork(root))
                     openBoardOnce(root, sid); });
             let text;
             const res = await ask({ op: "status" });

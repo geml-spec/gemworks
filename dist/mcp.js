@@ -14,21 +14,21 @@
 // work items and practices, and any result the decisions it has not read yet.
 // A client of MCP 2026-07-28 (Antigravity) opens with `server/discover` and tags
 // each request with its version: it is answered so, its results marked complete.
-// For Antigravity the server also offers its side panel (hosts/antigravity/panel.ts):
-// a `ui://` page and the two tools it is opened and fed by.
+// For Antigravity the server also offers the shared board as an MCP App (hosts/mcp-app.ts): a `ui://` page, the tool
+// that opens it in the side pane, and the two its page asks.
 import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { createInterface } from "node:readline";
+import { fileURLToPath } from "node:url";
 import { HOST_TOOLS, NO_TOOLS } from "./core/host-tools.js";
 import { FLOW_TOOLS } from "./core/verb-specs.js";
 import { decisionsContext, NOTE_TOOL, noteReply, SESSIONS_PROMPT } from "./core/session-log.js";
 import { callLoopTool, coachFlowsAt, isLoopTool, LOOP_TOOLS, loopContext, loopPrompt } from "./loop.js";
-import { boardHasWork, boardLang, openBoardOnce, panelViewAt } from "./store/board.js";
-import { emptyPanelView } from "./shell/panel.js";
-import { langOf, wordsFor } from "./shell/text.js";
+import { boardHasWork, openBoardOnce } from "./store/board.js";
 import { decisionsFor, hostLabel, latestSessionOf, recordNote } from "./store/sessions.js";
 import { activeOf, ANTIGRAVITY_HOST, conversationOf } from "./hosts/antigravity/adapter.js";
-import { CONVERSATION_META, PANEL_DATA_TOOL, PANEL_RESOURCE, PANEL_TOOL, PANEL_TOOLS, panelResult, readPanel } from "./hosts/antigravity/panel.js";
+import { ANTIGRAVITY_OPEN_META, CONVERSATION_META } from "./hosts/antigravity/panel.js";
+import { BOARD_RESOURCE, boardCall, boardTools, isBoardTool, readBoardResource } from "./hosts/mcp-app.js";
 import { activeOf as cursorActiveOf, CURSOR_HOST } from "./hosts/cursor/adapter.js";
 import { QWEN_HOST } from "./hosts/qwen/adapter.js";
 import { OPENCODE_HOST } from "./hosts/opencode/adapter.js";
@@ -39,6 +39,10 @@ import { mcpRootOf as hookedMcpRootOf } from "./hosts/hooked.js";
 import { ghOncePerBranch } from "./host-git.js";
 import { runVerb } from "./verbs.js";
 import { openWorkspace } from "./workspace.js";
+/** The package's folder: the bundle's parent (dist/gemworks.mjs), where its skills are. */
+function packageRoot() {
+    return fileURLToPath(new URL("..", import.meta.url)).replace(/[\\/]$/, "");
+}
 /** The package's version, read when a client first asks: the bundle starts without a package.json beside it (the bundle test copies it alone). */
 let version;
 function packageVersion() {
@@ -128,13 +132,13 @@ async function reply(msg, o) {
     if (method === "ping")
         return result(id, {});
     if (method === "tools/list")
-        return result(id, { tools: [...FLOW_TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })), { name: NOTE_TOOL.name, description: NOTE_TOOL.description, inputSchema: NOTE_TOOL.inputSchema }, ...LOOP_TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })), ...(panel ? PANEL_TOOLS : [])] });
+        return result(id, { tools: [...FLOW_TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })), { name: NOTE_TOOL.name, description: NOTE_TOOL.description, inputSchema: NOTE_TOOL.inputSchema }, ...LOOP_TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })), ...(panel ? boardTools(ANTIGRAVITY_OPEN_META) : [])] });
     if (panel && method === "resources/list")
-        return result(id, { resources: [PANEL_RESOURCE] });
+        return result(id, { resources: [BOARD_RESOURCE] });
     if (panel && method === "resources/templates/list")
         return result(id, { resourceTemplates: [] });
     if (panel && method === "resources/read") {
-        const page = readPanel(m?.params?.["uri"]);
+        const page = readBoardResource(m?.params?.["uri"]);
         return page !== undefined ? result(id, page) : failure(id, -32002, `resource not found: ${String(m?.params?.["uri"])}`);
     }
     if (method !== "tools/call")
@@ -173,21 +177,17 @@ async function reply(msg, o) {
     catch {
         return "";
     } };
-    if (panel && (name === PANEL_TOOL || name === PANEL_DATA_TOOL)) {
-        // The panel's rows in the language its page reads in, else the one the environment names.
-        const given = m?.params?.["arguments"];
-        const locale = given !== null && typeof given === "object" && typeof given["locale"] === "string" ? given["locale"] : undefined;
-        const lang = locale !== undefined ? langOf(process.env["GEMWORKS_LANG"], locale) : boardLang();
-        const now = new Date();
-        // The conversation the panel sits beside, and no other: one no hook has named yet has no project to show (an
-        // answer pressed there would answer another project's question), so the panel says it waits for the first message.
-        const shown = typeof cid === "string" ? conversationOf(cid) : active;
+    if (panel && isBoardTool(name)) {
+        // The board beside the conversation the call names, and no other: one no hook has named yet has no project to show (a
+        // press there would act on another project), so the board says it waits for the first message.
+        const shown = typeof cid === "string" ? conversationOf(cid) : undefined;
+        const place = shown !== undefined ? { host: o.host, session: shown.conversationId, root: shown.root, pluginRoot: packageRoot(), version: packageVersion() } : undefined;
         try {
-            if (shown !== undefined)
-                return result(id, panelResult(name, panelViewAt(shown.root, packageVersion(), now, lang, shown.conversationId)));
+            return result(id, await boardCall(String(name), m?.params?.["arguments"], place, packageVersion()));
         }
-        catch { /* drawn empty: read again at the next ask */ }
-        return result(id, panelResult(name, emptyPanelView(packageVersion(), now.toTimeString().slice(0, 5), wordsFor(lang))));
+        catch (e) {
+            return text(id, `gemworks: ${e instanceof Error ? e.message : String(e)}`, true);
+        }
     }
     if (name === NOTE_TOOL.name) {
         try {
