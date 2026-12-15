@@ -23,7 +23,7 @@ import {
   usesSince,
   withLogged,
   withRowIds
-} from "./gemworks-chunk-EN5O5KBH.mjs";
+} from "./gemworks-chunk-NKCKMIBG.mjs";
 import {
   BROWSER_PROGID_ARGV,
   applyToFlow,
@@ -47,7 +47,7 @@ import {
   ruleAsk,
   rulesText,
   skippedSteps
-} from "./gemworks-chunk-ORJZFEVB.mjs";
+} from "./gemworks-chunk-JACLHJJS.mjs";
 import {
   checkRequest,
   flowRequest,
@@ -76,7 +76,7 @@ import {
   triageEvents,
   truncate,
   turnWords
-} from "./gemworks-chunk-RCS7NEGT.mjs";
+} from "./gemworks-chunk-DXRO6CAG.mjs";
 import {
   COACH_FLOWS,
   SESSIONS_GITIGNORE,
@@ -99,7 +99,7 @@ import {
   ZH,
   langOf,
   wordsFor
-} from "./gemworks-chunk-POYAISHM.mjs";
+} from "./gemworks-chunk-SBAX4MHV.mjs";
 
 // src/hosts/claude-code/command.ts
 function usageText(t = ZH) {
@@ -2682,10 +2682,14 @@ async function dialogRows($, t, dialog, columns, surface) {
     rows.push(label("trace", t("\u8BCA\u65AD")), check("trace.enabled", s.trace.enabled, t("\u8BB0\u5F55\u770B\u677F\u7684\u70B9\u51FB\u548C\u753B\u9762"), t("\u5199\u8FDB\u5BF9\u8BDD\u548C .geml/trace.log\uFF0C\u6392\u67E5\u770B\u677F\u95EE\u9898\u65F6\u6253\u5F00\uFF1B\u6253\u5F00\u540E\u5BF9\u8BDD\u91CC\u4F1A\u591A\u51FA\u5F88\u591A\u884C\u3002")));
   } else if (dialog === "upgrade") {
     rows.push({ kind: "panel", key: "version", lines: [{ text: t("\u5F53\u524D {0}", version), tone: "normal", bold: true }] });
-    const market = marketplaceOf($.plugin.root);
-    const command = `claude plugin update gemworks${market !== void 0 ? `@${market}` : ""}`;
-    if (terminal) rows.push({ kind: "buttons", items: [{ key: "copy-update", label: `${t("\u66F4\u65B0")}: ${command}`, primary: true, action: { op: "copy", text: command } }] });
-    else rows.push(text(t("\u66F4\u65B0\u547D\u4EE4\uFF08\u5728\u7EC8\u7AEF\u91CC\u8FD0\u884C\uFF09"), "dim"), { kind: "prose", key: "update-command", text: command });
+    const commands = $.plugin.update;
+    const keyed = (base, i) => i === 0 ? base : `${base}-${i}`;
+    if (terminal && commands.length > 0) {
+      rows.push({ kind: "buttons", items: commands.map((command, i) => ({ key: keyed("copy-update", i), label: `${t("\u66F4\u65B0")}: ${command}`, primary: i === 0, action: { op: "copy", text: command } })) });
+    } else if (commands.length > 0) {
+      rows.push(text(commands.length === 1 ? t("\u66F4\u65B0\u547D\u4EE4\uFF08\u5728\u7EC8\u7AEF\u91CC\u8FD0\u884C\uFF09") : t("\u66F4\u65B0\u547D\u4EE4\uFF08\u5728\u7EC8\u7AEF\u91CC\u4F9D\u6B21\u8FD0\u884C\uFF09"), "dim"));
+      commands.forEach((command, i) => rows.push({ kind: "prose", key: keyed("update-command", i), text: command }));
+    }
     let notes = [];
     try {
       notes = releaseNotesOf(String(await $.fs.read(`${$.plugin.root}/CHANGELOG.md`)), version);
@@ -2696,8 +2700,9 @@ async function dialogRows($, t, dialog, columns, surface) {
       for (const line of notes) rows.push(text(`\xB7 ${line}`));
     }
     rows.push({ kind: "linkrow", key: "link-changelog", items: [{ href: LINKS.changelog, label: t("\u5B8C\u6574 CHANGELOG") }] }, { kind: "rule", key: "rule-upgrade" });
+    const market = marketplaceOf($.plugin.root);
     if (market !== void 0) rows.push(text(t("\u88C5\u5728 marketplace {0}", market), "dim"));
-    rows.push(text(t("\u66F4\u65B0\u540E\u4E0B\u4E00\u4E2A\u4F1A\u8BDD\u751F\u6548\uFF1B\u672C\u4F1A\u8BDD\u4E0D\u53D7\u5F71\u54CD"), "dim"));
+    rows.push(text($.can.fill ? t("\u66F4\u65B0\u540E\u4E0B\u4E00\u4E2A\u4F1A\u8BDD\u751F\u6548\uFF1B\u672C\u4F1A\u8BDD\u4E0D\u53D7\u5F71\u54CD") : t("\u66F4\u65B0\u540E\u8981\u91CD\u542F\uFF0C\u65B0\u7248\u672C\u624D\u4F1A\u52A0\u8F7D"), "dim"));
   } else if (dialog === "about") {
     rows.push({ kind: "image", key: "lockup", svg: LOCKUP_SVG, alt: "Gemworks", width: 180 });
     rows.push(text(t("\u628A\u5199\u4E0B\u4E00\u6761\u63D0\u793A\u8BCD\u524D\u8981\u770B\u7684\u4FE1\u606F\u653E\u5728\u4E00\u5904\uFF1A\u5DE5\u4F5C\u8FDB\u5EA6\u3001\u5F85\u51B3\u5B9A\u4E8B\u9879\u3001\u4EA7\u7269\u3002\u6D41\u7A0B\u7528 GEML \u7F16\u5199\uFF0C\u53EF\u66FF\u6362\u3001\u8C03\u6574\u3001\u5BFC\u5165\u3002")));

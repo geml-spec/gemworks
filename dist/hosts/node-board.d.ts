@@ -4,6 +4,13 @@ import type { BandNow, BoardView } from "../shell/board-app.js";
 import type { BoardHost, HostCan } from "../shell/board-host.js";
 /** What a web view can do where its host is an MCP Apps host: no prompt box to fill, no clipboard, no model, no scroll, no screenshot. */
 export declare const WEB_CAN: HostCan;
+/**
+ * How a plugin installed as a clone of the plugin branch is updated, in a terminal: the branch's newest commit fetched alone,
+ * and the folder set to it (the clone holds nothing of the person's own). None for a folder that is no clone of that branch,
+ * such as one a marketplace installed and its host updates, a development checkout on another branch, or a path that would
+ * not survive being quoted.
+ */
+export declare function gitUpdate(root: string): string[];
 /** The surface the board's rows are built for: one that draws pictures, as the desktop does. */
 export declare const WEB_SURFACE = "web";
 /** Words a press handed on: said in the conversation as the person's (`say`), or given to the model with their next message (`draft`). */

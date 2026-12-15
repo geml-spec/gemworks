@@ -425,6 +425,7 @@ export declare const LINKS: {
  */
 export declare const LATE: unique symbol;
 /** One request to the CLI. Undefined when the bridge is unavailable; the band then says why. */
+/** The marketplace Claude Code installed the plugin from, as the folder it runs from names it; none on another host. */
 export declare function marketplaceOf(root: string): string | undefined;
 export interface Header {
     version: string;

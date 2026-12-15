@@ -1040,6 +1040,8 @@ export const WORDS: Readonly<Record<string, Entry>> = {
   "在这：{0} 件": { en: "Here: {0}", ja: "ここ：{0} 件" },
   "{0}，回到{1}": { en: "{0}: back to {1}", ja: "{0}なら{1}へ戻る" },
   "更新命令（在终端里运行）": { en: "Update command (run it in a terminal)", ja: "更新コマンド（ターミナルで実行）" },
+  "更新命令（在终端里依次运行）": { en: "Update commands (run them in a terminal, in turn)", ja: "更新コマンド（ターミナルで順に実行）" },
+  "更新后要重启，新版本才会加载": { en: "After updating, restart to load the new version", ja: "更新後に再起動すると新しいバージョンが読み込まれます" },
   "显示文字": { en: "Show text", ja: "テキストを表示" },
   "显示": { en: "Show", ja: "表示" },
   "选中后复制": { en: "Select it to copy", ja: "選択してコピー" },
