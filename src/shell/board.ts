@@ -13,7 +13,7 @@ import type { BoardData, BoardItem, MadeAll, MadeEntry, Artifacts, ShellStatus, 
 import { MADE_VIEW, madeTabRows, type ItemWords, type MadeView } from "./made.js";
 import { promptLine, promptTail, type PromptRecord } from "./sessions.js";
 import { promptShown } from "../core/transcript.js";
-import type { SessionSummary } from "../core/session-log.js";
+import { hostName, type SessionSummary } from "../core/session-log.js";
 import { CRITIQUE_DAILY, pendingTriage, spendByDay } from "../core/critique.js";
 import { manualRows, workRows, type TriageView, type CoachFlow, type CoachFocus, type Doing, type GoneOn, type ManualOptions, type WorkGroup, type WorkItem } from "./coach.js";
 import type { Cell, Judge } from "../core/progress.js";
@@ -1326,17 +1326,7 @@ function turnRows(p: PromptRecord, until: string | undefined, commits: readonly 
   return rows;
 }
 
-/** A host's name for people. */
-export function hostName(host: string): string {
-  switch (host) {
-    case "claude-code": return "Claude";
-    case "codex": return "Codex";
-    case "gemini": return "Gemini";
-    case "dsh": return "DeepSeek";
-    case "pi": return "pi";
-    default: return host;
-  }
-}
+export { hostName };
 
 /** A session as the session tab names it: this one, or the tool and where it works. */
 export function sessionLabel(s: SessionSummary, own: string, t: T = ZH): string {

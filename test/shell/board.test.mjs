@@ -811,7 +811,7 @@ test("会话 across the project with no clock: times as times; decisions made at
   const others = othersRows({ sessions, own: "me", open: "g" }, t, 100);
   assert.deepEqual(others.filter((r) => r.kind === "entry").map((r) => r.title), ["Gemini · feat/g", "Claude · feat/b", "Claude · feat/c", "Claude · feat/old"], "the latest first; heard at once, as they were");
   assert.deepEqual(others.filter((r) => r.kind === "turn").map((r) => [r.text, r.did]), [["问一句", ""]]);
-  assert.deepEqual(["claude-code", "codex", "gemini", "dsh", "pi", "cursor"].map(hostName), ["Claude", "Codex", "Gemini", "DeepSeek", "pi", "cursor"], "a host it does not know by its own name");
+  assert.deepEqual(["claude-code", "codex", "gemini", "dsh", "pi", "antigravity", "cursor", "zed"].map(hostName), ["Claude", "Codex", "Gemini", "DeepSeek", "pi", "Antigravity", "Cursor", "zed"], "a host it does not know by its own name");
   assert.equal(sessionLabel(one("p", { host: "pi" }), "me"), "pi", "nowhere said: the host alone");
 });
 

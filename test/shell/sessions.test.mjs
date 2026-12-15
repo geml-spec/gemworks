@@ -55,7 +55,7 @@ test("a session's export, the one format: GEML with a prompt and an answer block
 
 test("the same export as Markdown, for the share dialog's copy: turn by turn, the prompt as typed (the host's reminders out), its answer and decisions", () => {
   const md = logExport(S, t, "md");
-  assert.match(md, /^# 会话 s-2\n/);
+  assert.match(md, /^# 会话 s-2 · Codex\n/, "the host it ran on, by its name");
   assert.match(md, /^## 第 1 轮 · \d\d:\d\d\n\n\*\*提问\*\*\n\nruntime 的 PR 能合吗\n===\n第二行\n\n\*\*回答\*\*\n\n能，先跑 CI。/m);
   assert.doesNotMatch(md, /system-reminder/);
   assert.match(md, /^\*\*决定\*\*\n\n- 合并前先跑三平台 CI$/m);

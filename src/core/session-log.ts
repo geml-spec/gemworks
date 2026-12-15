@@ -181,6 +181,17 @@ const isMetStep = (v: unknown): v is MetStep => {
 
 const safe = (s: string) => s.replace(/[^A-Za-z0-9._-]+/g, "-");
 
+/** The hosts' names for people, by the host a log records; one table for every host and every page. */
+const HOST_NAMES: Readonly<Record<string, string>> = {
+  "claude-code": "Claude", codex: "Codex", antigravity: "Antigravity", cursor: "Cursor", qwen: "Qwen", opencode: "OpenCode",
+  devin: "Devin", trae: "TRAE", kiro: "Kiro", gemini: "Gemini", dsh: "DeepSeek", pi: "pi",
+};
+
+/** A host's name for people: the session tab, the decisions beside a prompt, the board page, an export; a host it does not know, as recorded. */
+export function hostName(host: string): string {
+  return Object.prototype.hasOwnProperty.call(HOST_NAMES, host) ? (HOST_NAMES[host] as string) : host;
+}
+
 /** A log's file name: the host and the session's id, neither able to leave the directory. */
 export function logName(host: string, id: string): string {
   return `${safe(host)}-${safe(id)}.geml`;
