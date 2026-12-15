@@ -2,25 +2,25 @@
 
 **A self-evolving visual companion that makes your coding agent actually learn from you.**
 
-No need to install another IDE—just plug it straight into the Claude Code, Codex, Cursor, or MCP
-client you're using. This lightweight plugin keeps progress, cross-session decisions, and versioned
+No need to install another IDE—just plug it straight into the Claude Code, Antigravity, Codex, Cursor,
+or MCP client you're using. This lightweight plugin keeps progress, cross-session decisions, and versioned
 artifacts at a glance. As you work, it surfaces corrections only at the step they matter—without
 turning `CLAUDE.md` or `AGENTS.md` into a junk drawer—grows your workflow on its own, and lets you
 lock any habit into a hard guardrail with one click. And most importantly, it all runs locally—I
 know, local-first is what makes you feel truly in control.
 
-English | [中文](README.zh.md)
+English | [中文](https://github.com/geml-spec/gemworks/blob/main/README.zh.md)
 
 ## What you see once it's installed
 
 <table>
   <tr>
-    <td><img src="docs/images/en/overview.png" width="620" alt="The band above the prompt and the board on the right"></td>
-    <td><img src="docs/images/en/items.png" width="320" alt="The board's Work items tab"></td>
-    <td><img src="docs/images/en/flow.png" width="320" alt="The board's Flow tab"></td>
-    <td><img src="docs/images/en/artifacts.png" width="320" alt="The board's Artifacts tab"></td>
-    <td><img src="docs/images/en/sessions.png" width="320" alt="The board's Session tab"></td>
-    <td><img src="docs/images/en/tools.png" width="320" alt="The board's Tools tab"></td>
+    <td><img src="https://raw.githubusercontent.com/geml-spec/gemworks/main/docs/images/en/overview.png" width="620" alt="The band above the prompt and the board on the right"></td>
+    <td><img src="https://raw.githubusercontent.com/geml-spec/gemworks/main/docs/images/en/items.png" width="320" alt="The board's Work items tab"></td>
+    <td><img src="https://raw.githubusercontent.com/geml-spec/gemworks/main/docs/images/en/flow.png" width="320" alt="The board's Flow tab"></td>
+    <td><img src="https://raw.githubusercontent.com/geml-spec/gemworks/main/docs/images/en/artifacts.png" width="320" alt="The board's Artifacts tab"></td>
+    <td><img src="https://raw.githubusercontent.com/geml-spec/gemworks/main/docs/images/en/sessions.png" width="320" alt="The board's Session tab"></td>
+    <td><img src="https://raw.githubusercontent.com/geml-spec/gemworks/main/docs/images/en/tools.png" width="320" alt="The board's Tools tab"></td>
   </tr>
   <tr>
     <td align="center"><sub>The band above the prompt, the board on the right</sub><br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</td>
@@ -36,7 +36,7 @@ English | [中文](README.zh.md)
   for you to decide, and what the model will do next. When a decision is yours, the options are buttons;
   you can also just type your answer.
 
-  <img src="docs/images/en/band.png" width="560" alt="The band above the prompt">
+  <img src="https://raw.githubusercontent.com/geml-spec/gemworks/main/docs/images/en/band.png" width="560" alt="The band above the prompt">
 
 - **A board** with five tabs:
   - **Session**: every session in this project, what was asked in each turn and what was done.
@@ -82,6 +82,15 @@ would invalidate the prompt cache, type `/reload-plugins --force` yourself.
 On its first start it reads this project's earlier sessions in the background, and the band shows
 "Getting to know this project's earlier sessions (3/120) — kept only on this machine, in .geml/".
 Once it's done, the board shows your earlier sessions and artifacts.
+
+In Antigravity (its app, CLI and IDE share one install), run this once in a terminal:
+
+```sh
+agy plugin install https://github.com/geml-spec/gemworks/tree/plugin
+```
+
+Once it's installed, the board opens beside a conversation at its first message; the main window's "…" menu
+under Plugins → gemworks opens it too.
 
 ## How flows grow
 
@@ -204,10 +213,10 @@ You don't need Claude Code to use it. What each host gets differs:
 | | Workbench | Progress, artifacts, practices | Progress and practices in every turn | A small model learns from corrections |
 |---|---|---|---|---|
 | Claude Code | One line above the prompt + the board | Yes | Yes | Yes |
+| Antigravity | The board beside the conversation, the same as Claude Code's | Yes | Yes | No; the model records practices itself |
 | Pi | One line above the editor; `/gemworks` opens the board | Yes | Yes | Yes (your current model) |
 | DeepSeek Harness | The web side panel | Yes | Yes | Not yet; the model records practices itself |
 | Codex | A GEML board page | Yes | Yes | No; the model records practices itself |
-| Antigravity | A GEML board page | Yes | Yes | No; the model records practices itself |
 | Cursor | A GEML board page | Yes | Yes, with the turn's first tool result | No; the model records practices itself |
 | Qwen Code | A GEML board page | Yes | Yes | No; the model records practices itself |
 | OpenCode | A GEML board page | Yes | Yes | No; the model records practices itself |
@@ -216,7 +225,8 @@ You don't need Claude Code to use it. What each host gets differs:
 | Kiro | A GEML board page | Yes | Yes | No; the model records practices itself |
 | Other MCP hosts | A GEML board page | Yes | Only when the model calls its tools | No; the model records practices itself |
 
-"Make it a rule", proposals to take a step out, and importing a reference are only on Claude Code for now.
+"Make it a rule", proposals to take a step out, and importing a reference are on Claude Code and Antigravity, which
+share one board; the other hosts don't have them yet.
 
 **A GEML board page**: every turn rewrites `.geml/board.geml` in your project, with what waits for you,
 the work items, the artifacts, the flows, and what other sessions decided. Open it in a VS Code–style editor
@@ -224,7 +234,7 @@ the work items, the artifacts, the flows, and what other sessions decided. Open 
 file changes, or in Chrome's GEML Viewer, which you refresh by hand. The page has no buttons: answer what
 waits for you in the chat.
 
-How to install on each host: [docs/hosts.md](docs/hosts.md).
+How to install on each host: [docs/hosts.md](https://github.com/geml-spec/gemworks/blob/main/docs/hosts.md).
 
 ## When no step may be skipped: strict flows
 
@@ -251,13 +261,13 @@ is written in `.geml/tools.geml`. The bundled one is already filled in for Claud
 `Write` count as editing files, `Bash(npm test)` as running tests. To change it, open the board's Tools tab
 and edit it there. A tool that isn't listed is never refused.
 
-To change the stages or their order, or to write your own: [docs/advanced.md](docs/advanced.md);
-the other three are described in [docs/workflows.md](docs/workflows.md).
+To change the stages or their order, or to write your own: [docs/advanced.md](https://github.com/geml-spec/gemworks/blob/main/docs/advanced.md);
+the other three are described in [docs/workflows.md](https://github.com/geml-spec/gemworks/blob/main/docs/workflows.md).
 
 ## Command line · development · license
 
-- **Command line**: `gemworks` (short: `gwx`) shows the state, moves stages and exports the record from a terminal; see [docs/cli.md](docs/cli.md).
-- **Development**: the project layout and how to build and test it; see [docs/development.md](docs/development.md).
-  What each part does, where it is built and why: [docs/design.zh.md](docs/design.zh.md) (in Chinese).
+- **Command line**: `gemworks` (short: `gwx`) shows the state, moves stages and exports the record from a terminal; see [docs/cli.md](https://github.com/geml-spec/gemworks/blob/main/docs/cli.md).
+- **Development**: the project layout and how to build and test it; see [docs/development.md](https://github.com/geml-spec/gemworks/blob/main/docs/development.md).
+  What each part does, where it is built and why: [docs/design.zh.md](https://github.com/geml-spec/gemworks/blob/main/docs/design.zh.md) (in Chinese).
 - **License**: AGPL-3.0-only. Using it asks nothing of you; if you change the code and distribute it,
   or let others use your changed version over a network, publish your changed source under the AGPL.
