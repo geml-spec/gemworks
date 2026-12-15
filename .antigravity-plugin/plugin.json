@@ -3,7 +3,7 @@
   "name": "gemworks",
   "displayName": "Gemworks",
   "description": "A workbench beside your agent chat: it keeps your artifacts in order, sums up what you've learned, remembers your decisions, and lets your workflow grow.",
-  "version": "0.4.57",
+  "version": "0.4.58",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
     "Show me the Gemworks board",
@@ -14,7 +14,7 @@
     "name": "geml-spec",
     "url": "https://github.com/geml-spec"
   },
-  "homepage": "https://github.com/geml-spec/gemworks",
+  "homepage": "https://github.com/geml-spec/gemworks/tree/plugin",
   "repository": "https://github.com/geml-spec/gemworks",
   "license": "AGPL-3.0-only",
   "keywords": [
