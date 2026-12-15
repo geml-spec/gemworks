@@ -74,6 +74,23 @@ var isMetStep = (v) => {
   return typeof m["step"] === "string" && typeof m["at"] === "string" && typeof m["turn"] === "number" && text("said") && (m["pressed"] === void 0 || typeof m["pressed"] === "boolean") && (m["heard"] === void 0 || typeof m["heard"] === "boolean") && text("evidence") && (m["seen"] === void 0 || isSeenRun(m["seen"]));
 };
 var safe = (s) => s.replace(/[^A-Za-z0-9._-]+/g, "-");
+var HOST_NAMES = {
+  "claude-code": "Claude",
+  codex: "Codex",
+  antigravity: "Antigravity",
+  cursor: "Cursor",
+  qwen: "Qwen",
+  opencode: "OpenCode",
+  devin: "Devin",
+  trae: "TRAE",
+  kiro: "Kiro",
+  gemini: "Gemini",
+  dsh: "DeepSeek",
+  pi: "pi"
+};
+function hostName(host) {
+  return Object.prototype.hasOwnProperty.call(HOST_NAMES, host) ? HOST_NAMES[host] : host;
+}
 function logName(host, id) {
   return `${safe(host)}-${safe(id)}.geml`;
 }
@@ -769,6 +786,7 @@ export {
   SESSIONS_DIR,
   SESSIONS_GITIGNORE,
   ENVIRONMENT_WORDS,
+  hostName,
   logName,
   legacyLogName,
   isLogName,

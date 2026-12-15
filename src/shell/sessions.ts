@@ -2,7 +2,7 @@
 // the stage it was sent in, with what followed it; and their export. Pure and
 // Node-free: the hooks module records a prompt at `prompt.submit` and counts
 // what each turn did.
-import { SAME_PROMPT_MS, type SessionSummary, type SessionTurn } from "../core/session-log.js";
+import { hostName, SAME_PROMPT_MS, type SessionSummary, type SessionTurn } from "../core/session-log.js";
 import { promptShown } from "../core/transcript.js";
 import type { T } from "./text.js";
 import { cellWidth, truncate } from "./band.js";
@@ -135,7 +135,7 @@ export function logExport(s: SessionSummary, t: T, format: "geml" | "md" = "geml
   const title = t("会话 {0}", s.id);
   const turns = [...s.turns].sort((a, b) => a.turn - b.turn);
   if (format === "md") {
-    const lines = [`# ${title}`, ""];
+    const lines = [`# ${title} · ${hostName(s.host)}`, ""];
     for (const turn of turns) {
       lines.push(`## ${t("第 {0} 轮 · {1}", turn.turn, hhmm(turn.at))}`, "", `**${t("提问")}**`, "", promptShown(turn.prompt).replace(/\r\n?/g, "\n"), "");
       if (turn.answer !== undefined) lines.push(`**${t("回答")}**`, "", turn.answer.replace(/\r\n?/g, "\n"), "");

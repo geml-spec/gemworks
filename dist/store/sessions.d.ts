@@ -48,7 +48,7 @@ export declare function branchesElsewhere(open: readonly OpenSession[], own: str
     branch: string;
     where: string;
 }[];
-/** A host's name for the line beside a prompt. */
-export declare function hostLabel(host: string): string;
+/** A host's name for the line beside a prompt: the one table, core/session-log.ts. */
+export { hostName as hostLabel } from "../core/session-log.js";
 /** Whether a shell command makes a commit. */
 export declare function commits(command: string): boolean;

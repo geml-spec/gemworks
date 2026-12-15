@@ -7,7 +7,7 @@ import { type InboxItem } from "./inbox.js";
 import type { BoardData, MadeAll, Artifacts, ShellStatus, TimelineEntry } from "./protocol.js";
 import { type MadeView } from "./made.js";
 import { type PromptRecord } from "./sessions.js";
-import type { SessionSummary } from "../core/session-log.js";
+import { hostName, type SessionSummary } from "../core/session-log.js";
 import { type TriageView, type CoachFlow, type CoachFocus, type Doing, type GoneOn, type ManualOptions, type WorkGroup, type WorkItem } from "./coach.js";
 import type { Cell, Judge } from "../core/progress.js";
 import type { Practice } from "../core/practices.js";
@@ -796,8 +796,7 @@ export declare function sessionRows(prompts: readonly PromptRecord[], commits: r
     tidying?: boolean;
     edits?: boolean;
 }): BoardRow[];
-/** A host's name for people. */
-export declare function hostName(host: string): string;
+export { hostName };
 /** A session as the session tab names it: this one, or the tool and where it works. */
 export declare function sessionLabel(s: SessionSummary, own: string, t?: T): string;
 /** What the sessions tab shows across the project: every session's record (session-log.ts), this one's id, the other one unfolded (its id), and whether every other session is listed. */
@@ -828,4 +827,3 @@ export declare function memoryRows(m: PaneInput["memory"], t: T | undefined, col
  * first few the rest fold behind a count. Nothing when this session is alone.
  */
 export declare function othersRows(p: ProjectSessions | undefined, t: T | undefined, columns: number, now?: string, exports?: ExportsOf): BoardRow[];
-export {};
