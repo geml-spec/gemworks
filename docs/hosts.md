@@ -262,7 +262,7 @@ agy plugin install https://github.com/geml-spec/gemworks/tree/plugin
 ```
 
 The plugin package carries the built program, and its hooks and MCP server run from the plugin's folder, so no
-npm package needs installing.
+npm package needs installing. They run `node`, so Node 22 or later must be on your PATH.
 
 Or, without the plugin, install globally:
 

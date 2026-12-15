@@ -4,18 +4,18 @@
 
 不需要再装另一个 IDE，直接接入你正在用的 Claude Code、Antigravity、Codex、Cursor 或任意 MCP 客户端。这个轻量插件让进度、跨会话拍板和版本化产物一目了然；干活过程中，它只在踩坑的那一步精准提醒（不再把 `CLAUDE.md` 或 `AGENTS.md` 塞成杂物堆），让工作流自己长出来，关键习惯还能一键锁成硬性卡关。更重要的是，一切都在本地运行——我懂，只有本地优先，才让你觉得一切真正尽在掌控。
 
-[English](README.md) | 中文
+[English](https://github.com/geml-spec/gemworks/blob/main/README.md) | 中文
 
 ## 装上后你会看到
 
 <table>
   <tr>
-    <td><img src="docs/images/zh/overview.png" width="620" alt="输入框上方的状态带和右边的看板"></td>
-    <td><img src="docs/images/zh/items.png" width="320" alt="看板的工作项页"></td>
-    <td><img src="docs/images/zh/flow.png" width="320" alt="看板的流程页"></td>
-    <td><img src="docs/images/zh/artifacts.png" width="320" alt="看板的产物页"></td>
-    <td><img src="docs/images/zh/sessions.png" width="320" alt="看板的会话页"></td>
-    <td><img src="docs/images/zh/tools.png" width="320" alt="看板的工具页"></td>
+    <td><img src="https://raw.githubusercontent.com/geml-spec/gemworks/main/docs/images/zh/overview.png" width="620" alt="输入框上方的状态带和右边的看板"></td>
+    <td><img src="https://raw.githubusercontent.com/geml-spec/gemworks/main/docs/images/zh/items.png" width="320" alt="看板的工作项页"></td>
+    <td><img src="https://raw.githubusercontent.com/geml-spec/gemworks/main/docs/images/zh/flow.png" width="320" alt="看板的流程页"></td>
+    <td><img src="https://raw.githubusercontent.com/geml-spec/gemworks/main/docs/images/zh/artifacts.png" width="320" alt="看板的产物页"></td>
+    <td><img src="https://raw.githubusercontent.com/geml-spec/gemworks/main/docs/images/zh/sessions.png" width="320" alt="看板的会话页"></td>
+    <td><img src="https://raw.githubusercontent.com/geml-spec/gemworks/main/docs/images/zh/tools.png" width="320" alt="看板的工具页"></td>
   </tr>
   <tr>
     <td align="center"><sub>状态带在输入框上方，看板在右边</sub><br>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</td>
@@ -30,7 +30,7 @@
 - **输入框上方多一行**：你在做哪件事、走到哪一步、待你决定什么、接下来模型去做什么。
   轮到你拍板时，选项就是按钮；不点，直接打字回答也行。
 
-  <img src="docs/images/zh/band.png" width="560" alt="输入框上方的状态带">
+  <img src="https://raw.githubusercontent.com/geml-spec/gemworks/main/docs/images/zh/band.png" width="560" alt="输入框上方的状态带">
 
 - **一个看板**，五个页签：
   - **会话**：这个项目所有的会话，每轮问了什么、做了什么。
@@ -271,7 +271,7 @@ Claude Code 插件由两部分组成：一个 hooks 模块（`hooks/register.tsx
 也可以用 Chrome 的 GEML Viewer 看，不过要手动刷新。这页上没有按钮，
 要你定的事直接在对话里回答。
 
-各宿主的安装方法见 [docs/hosts.zh.md](docs/hosts.zh.md)。
+各宿主的安装方法见 [docs/hosts.zh.md](https://github.com/geml-spec/gemworks/blob/main/docs/hosts.zh.md)。
 
 ## 要一步都不能跳：固化流程
 
@@ -297,13 +297,13 @@ Claude Code 插件由两部分组成：一个 hooks 模块（`hooks/register.tsx
 `Bash(npm test)` 算跑测试。要改的话，打开看板的「工具」页签就地改。
 没写进去的工具，从来不拦。
 
-想改段落、改顺序，或者自己写一条，看 [docs/advanced.zh.md](docs/advanced.zh.md)；
-另外三条的详细说明在 [docs/workflows.zh.md](docs/workflows.zh.md)。
+想改段落、改顺序，或者自己写一条，看 [docs/advanced.zh.md](https://github.com/geml-spec/gemworks/blob/main/docs/advanced.zh.md)；
+另外三条的详细说明在 [docs/workflows.zh.md](https://github.com/geml-spec/gemworks/blob/main/docs/workflows.zh.md)。
 
 ## 命令行 · 开发 · 许可证
 
-- **命令行**：`gemworks`（简写 `gwx`）在终端里看状态、推进阶段、导出记录，见 [docs/cli.zh.md](docs/cli.zh.md)。
-- **开发**：项目布局、怎么构建和测试，见 [docs/development.zh.md](docs/development.zh.md)；
-  现在有哪些功能、各在哪实现、为什么这样做，见 [docs/design.zh.md](docs/design.zh.md)。
+- **命令行**：`gemworks`（简写 `gwx`）在终端里看状态、推进阶段、导出记录，见 [docs/cli.zh.md](https://github.com/geml-spec/gemworks/blob/main/docs/cli.zh.md)。
+- **开发**：项目布局、怎么构建和测试，见 [docs/development.zh.md](https://github.com/geml-spec/gemworks/blob/main/docs/development.zh.md)；
+  现在有哪些功能、各在哪实现、为什么这样做，见 [docs/design.zh.md](https://github.com/geml-spec/gemworks/blob/main/docs/design.zh.md)。
 - **许可证**：AGPL-3.0-only。只是使用，不用做任何事；改了代码再分发，
   或者让别人通过网络使用你改过的版本，就要按 AGPL 公开改过的源码。

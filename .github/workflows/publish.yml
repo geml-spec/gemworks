@@ -12,7 +12,8 @@ name: Publish
 #   `@geml/gemworks` package. npm packs a scoped name as `geml-<name>-<version>.tgz`.
 # - to two branches, one per plugin listing, because their rules conflict. Each listing reads a plugin from a GitHub
 #   branch and people get only that folder, so neither can follow main, where dist/ is built and gitignored.
-#   - `plugin`: the files of that same `@geml/gemworks` package, uncut, for Antigravity. `agy plugin install
+#   - `plugin`: the files of that same `@geml/gemworks` package for Antigravity, less the skills only Claude Code can
+#     run (Antigravity lists every skill on the plugin's Marketplace page). `agy plugin install
 #     https://github.com/geml-spec/gemworks/tree/plugin` reads .antigravity-plugin/, hooks.json and mcp_config.json at
 #     the branch root, and that address is the one the Antigravity marketplace application names.
 #   - `claude-plugin`: the package cut to the Claude Code plugin, with the sources its bundle was built from
@@ -86,7 +87,7 @@ jobs:
           retention-days: 7
 
       # What the two plugin branches hold (the top of this file says why there are two): the @geml/gemworks tarball as
-      # packed for Antigravity's `plugin`, and cut to the Claude Code plugin with the sources its bundle was built from
+      # packed, less the Claude Code-only skills, for Antigravity's `plugin`, and cut to the Claude Code plugin with the sources its bundle was built from
       # for Anthropic's `claude-plugin` (scripts/plugin-branch.mjs says why each part goes or comes).
       - name: Plugin branch trees
         env:
@@ -95,6 +96,7 @@ jobs:
           tarball="$RUNNER_TEMP/pack/geml-gemworks-$VERSION.tgz"
           mkdir -p "$RUNNER_TEMP/trees" "$RUNNER_TEMP/antigravity" "$RUNNER_TEMP/claude"
           tar -xzf "$tarball" -C "$RUNNER_TEMP/antigravity" --strip-components=1
+          node scripts/plugin-branch.mjs --antigravity "$RUNNER_TEMP/antigravity"
           tar -czf "$RUNNER_TEMP/trees/plugin.tgz" -C "$RUNNER_TEMP/antigravity" .
           tar -xzf "$tarball" -C "$RUNNER_TEMP/claude" --strip-components=1
           node scripts/plugin-branch.mjs "$RUNNER_TEMP/claude" .
