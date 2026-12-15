@@ -2,8 +2,8 @@
 
 **A self-evolving visual companion that makes your coding agent actually learn from you.**
 
-No need to install another IDE—just plug it straight into the Claude Code, Codex, Cursor, or MCP
-client you're using. This lightweight plugin keeps progress, cross-session decisions, and versioned
+No need to install another IDE—just plug it straight into the Claude Code, Antigravity, Codex, Cursor,
+or MCP client you're using. This lightweight plugin keeps progress, cross-session decisions, and versioned
 artifacts at a glance. As you work, it surfaces corrections only at the step they matter—without
 turning `CLAUDE.md` or `AGENTS.md` into a junk drawer—grows your workflow on its own, and lets you
 lock any habit into a hard guardrail with one click. And most importantly, it all runs locally—I
@@ -82,6 +82,15 @@ would invalidate the prompt cache, type `/reload-plugins --force` yourself.
 On its first start it reads this project's earlier sessions in the background, and the band shows
 "Getting to know this project's earlier sessions (3/120) — kept only on this machine, in .geml/".
 Once it's done, the board shows your earlier sessions and artifacts.
+
+In Antigravity (its app, CLI and IDE share one install), run this once in a terminal:
+
+```sh
+agy plugin install https://github.com/geml-spec/gemworks/tree/plugin
+```
+
+Once it's installed, the board opens beside a conversation at its first message; the main window's "…" menu
+under Plugins → gemworks opens it too.
 
 ## How flows grow
 
@@ -204,10 +213,10 @@ You don't need Claude Code to use it. What each host gets differs:
 | | Workbench | Progress, artifacts, practices | Progress and practices in every turn | A small model learns from corrections |
 |---|---|---|---|---|
 | Claude Code | One line above the prompt + the board | Yes | Yes | Yes |
+| Antigravity | The board beside the conversation, the same as Claude Code's | Yes | Yes | No; the model records practices itself |
 | Pi | One line above the editor; `/gemworks` opens the board | Yes | Yes | Yes (your current model) |
 | DeepSeek Harness | The web side panel | Yes | Yes | Not yet; the model records practices itself |
 | Codex | A GEML board page | Yes | Yes | No; the model records practices itself |
-| Antigravity | The board in a side panel beside the conversation | Yes | Yes | No; the model records practices itself |
 | Cursor | A GEML board page | Yes | Yes, with the turn's first tool result | No; the model records practices itself |
 | Qwen Code | A GEML board page | Yes | Yes | No; the model records practices itself |
 | OpenCode | A GEML board page | Yes | Yes | No; the model records practices itself |
@@ -216,7 +225,8 @@ You don't need Claude Code to use it. What each host gets differs:
 | Kiro | A GEML board page | Yes | Yes | No; the model records practices itself |
 | Other MCP hosts | A GEML board page | Yes | Only when the model calls its tools | No; the model records practices itself |
 
-"Make it a rule" is on Claude Code and Antigravity; proposals to take a step out and importing a reference are only on Claude Code for now.
+"Make it a rule", proposals to take a step out, and importing a reference are on Claude Code and Antigravity, which
+share one board; the other hosts don't have them yet.
 
 **A GEML board page**: every turn rewrites `.geml/board.geml` in your project, with what waits for you,
 the work items, the artifacts, the flows, and what other sessions decided. Open it in a VS Code–style editor
