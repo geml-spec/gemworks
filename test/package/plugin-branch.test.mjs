@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { OTHER_HOSTS, PACKAGE_FIELDS, plainPackage, pluginBranch } from "../../scripts/plugin-branch.mjs";
+import { CLAUDE_CODE_ONLY_SKILLS, OTHER_HOSTS, PACKAGE_FIELDS, antigravityBranch, plainPackage, pluginBranch } from "../../scripts/plugin-branch.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 
@@ -62,8 +62,17 @@ test("the claude-plugin branch is the packed plugin without the other hosts' fil
   assert.deepEqual(big, []);
 });
 
-test("the plugin branch is what `agy plugin install` reads: the package uncut, with every file its manifest, hooks and MCP config name", () => {
+test("the plugin branch is what `agy plugin install` reads: the package less the Claude Code-only skills, with every file its manifest, hooks, MCP config and README name", () => {
   const dir = unpacked("plugin");
+  const whole = filesOf(dir);
+  antigravityBranch(dir);
+  // Antigravity lists every folder under skills/ on the plugin's Marketplace page: the ones only Claude Code can run go,
+  // and nothing else does.
+  const only = CLAUDE_CODE_ONLY_SKILLS.map((rel) => rel.split("\\").join("/"));
+  assert.deepEqual(only, ["skills/split-session"]);
+  assert.deepEqual(filesOf(dir), whole.filter((f) => !only.some((s) => f.startsWith(`${s}/`))));
+  assert.ok(existsSync(join(dir, "skills", "gemworks-mcp", "SKILL.md")), "the MCP hosts' skill stays");
+  assert.ok(existsSync(join(dir, ".antigravity-plugin", "README.md")), "the Marketplace page's README is on the branch");
   const manifest = JSON.parse(readFileSync(join(dir, ".antigravity-plugin", "plugin.json"), "utf8"));
   assert.equal(manifest.name, "gemworks");
   assert.equal(manifest.version, JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version);
@@ -77,11 +86,12 @@ test("the plugin branch is what `agy plugin install` reads: the package uncut, w
   for (const rel of [...hooks, ...servers]) assert.ok(existsSync(join(dir, rel)), `${rel} is on the branch`);
 });
 
-test("the Publish workflow commits the uncut package to plugin and the cut to claude-plugin, and the docs install Antigravity's from plugin", () => {
+test("the Publish workflow commits the package less the Claude Code-only skills to plugin and the cut to claude-plugin, and the docs install Antigravity's from plugin", () => {
   const workflow = readFileSync(join(root, ".github", "workflows", "publish.yml"), "utf8");
   assert.match(workflow, /tar -czf "\$RUNNER_TEMP\/trees\/plugin\.tgz" -C "\$RUNNER_TEMP\/antigravity" \./, "plugin gets the tarball as packed");
   assert.match(workflow, /node scripts\/plugin-branch\.mjs "\$RUNNER_TEMP\/claude" \./, "claude-plugin gets the cut");
-  assert.doesNotMatch(workflow, /plugin-branch\.mjs "\$RUNNER_TEMP\/antigravity"/, "Antigravity's tree is never cut");
+  assert.doesNotMatch(workflow, /plugin-branch\.mjs "\$RUNNER_TEMP\/antigravity"/, "Antigravity's tree never gets the Claude Code cut");
+  assert.match(workflow, /node scripts\/plugin-branch\.mjs --antigravity "\$RUNNER_TEMP\/antigravity"\r?\n\s+tar -czf "\$RUNNER_TEMP\/trees\/plugin\.tgz"/, "it loses only the Claude Code-only skills, before it is packed");
   assert.match(workflow, /commit_tree plugin "\$RUNNER_TEMP\/trees\/plugin\.tgz"/);
   assert.match(workflow, /commit_tree claude-plugin "\$RUNNER_TEMP\/trees\/claude-plugin\.tgz"/);
   for (const doc of ["hosts.md", "hosts.zh.md"]) {

@@ -1,7 +1,9 @@
 // Turn an unpacked @geml/gemworks package into what the `claude-plugin` branch holds: the Claude Code plugin alone,
 // for Anthropic's plugin directory, which reads the plugin from that branch and scans every file in it. The `plugin`
-// branch keeps the package uncut for Antigravity, which needs at its root the very files this cut removes; one branch
-// cannot serve both listings.
+// branch keeps the package for Antigravity, which needs at its root the very files this cut removes; one branch
+// cannot serve both listings. Antigravity's tree loses only the skills that work on Claude Code's transcripts alone
+// (`--antigravity`): Antigravity loads every folder under skills/ and lists it on the plugin's Marketplace page, while
+// its board, like every web host's, cannot edit a conversation (WEB_CAN.edit), so nothing there runs them.
 //
 // The npm package carries every host's entry; the directory refuses, from an organization that is not Verified, what
 // Claude Code does not read: Antigravity's root hooks.json and mcp_config.json, the other hosts' manifests and skills
@@ -12,6 +14,7 @@
 // The bridge still reads package.json for its version and dist/ is ES modules, so package.json stays, cut to the
 // fields the directory allows.
 // Usage: node scripts/plugin-branch.mjs <unpacked package folder> [checkout, default: this one]
+//        node scripts/plugin-branch.mjs --antigravity <unpacked package folder>
 import { cpSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,6 +24,17 @@ export const OTHER_HOSTS = [
   ".codex-plugin", ".codexignore", "codex", ".antigravity-plugin", "hooks.json", "mcp_config.json",
   "client.js", "cordis.patch.yml", "host-skills",
 ];
+
+/** Skills that act on Claude Code's own transcripts: no other host can run them. */
+export const CLAUDE_CODE_ONLY_SKILLS = [join("skills", "split-session")];
+
+/** The package as Antigravity's `plugin` branch holds it: whole, but for the skills only Claude Code can run. */
+export function antigravityBranch(dir) {
+  for (const rel of CLAUDE_CODE_ONLY_SKILLS) {
+    if (!existsSync(join(dir, rel))) throw new Error(`plugin-branch: ${rel} is not in ${dir}`);
+    rmSync(join(dir, rel), { recursive: true });
+  }
+}
 
 /** The package.json fields the directory accepts from an organization that is not Verified. */
 export const PACKAGE_FIELDS = [
@@ -57,7 +71,10 @@ export function pluginBranch(dir, checkout) {
   }
 }
 
-if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url) && process.argv[2] === "--antigravity") {
+  if (process.argv[3] === undefined) { console.error("usage: node scripts/plugin-branch.mjs --antigravity <unpacked package folder>"); process.exit(2); }
+  antigravityBranch(resolve(process.argv[3]));
+} else if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [dir, checkout = fileURLToPath(new URL("..", import.meta.url))] = process.argv.slice(2);
   if (dir === undefined) { console.error("usage: node scripts/plugin-branch.mjs <unpacked package folder> [checkout]"); process.exit(2); }
   pluginBranch(resolve(dir), resolve(checkout));
