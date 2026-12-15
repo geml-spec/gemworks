@@ -12,7 +12,7 @@ import {
 } from "./gemworks-chunk-LMRMRRP7.mjs";
 import {
   ZH
-} from "./gemworks-chunk-SBAX4MHV.mjs";
+} from "./gemworks-chunk-P23BDG7K.mjs";
 
 // src/core/bind.ts
 var briefMark = (item, project) => `[gemworks] item #${item} \xB7 project ${project}`;
@@ -62,7 +62,7 @@ function findingsOf(sessions, item) {
   for (const s of sessions) for (const e of s.findings ?? []) if (e.item === item && (newest === void 0 || e.at > newest.at)) newest = e;
   return newest;
 }
-var CRITIQUE_DAILY = 66e4;
+var CRITIQUE_DAILY = 1e6;
 function spendByDay(sessions, dayOf, days = 7) {
   const by = /* @__PURE__ */ new Map();
   for (const e of sessions.flatMap((s) => s.spends ?? [])) {

@@ -2325,7 +2325,7 @@ export async function dialogRows($, t, dialog, columns, surface) {
         if ($.can.model)
             rows.push(label('learn', t('学习')), check('learn.enabled', s.learn.enabled, t('从你的纠正里提议做法和流程步骤'), t('每条提示词交给小模型归类，攒成纠正账本、提议流程步骤；关掉后不再读你的提示词。')));
         if ($.can.critique)
-            rows.push(label('critique', t('后台评论')), check('critique.enabled', s.critique.enabled, t('工作项完成后，在后台请多个视角找问题'), t('每个项目每天最多花 66 万 token；关闭后，到达评论这一步的工作项记为未评论。')));
+            rows.push(label('critique', t('后台评论')), check('critique.enabled', s.critique.enabled, t('工作项完成后，在后台请多个视角找问题'), t('每个项目每天最多花 100 万 token；关闭后，到达评论这一步的工作项记为未评论。')));
         if (terminal) {
             rows.push(label('notify', t('桌面提醒')), check('notify.inbox', s.notify.inbox, t('待你决定的问题')), check('notify.confirm', s.notify.confirm, t('工作项到了要你确认的一步')), check('notify.refusal', s.notify.refusal, t('被规定拦下'), t('同一原因 3 分钟内只提一次')));
             if (shell?.status !== null && shell?.status !== undefined)

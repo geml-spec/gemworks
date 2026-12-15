@@ -23,7 +23,7 @@ import {
   usesSince,
   withLogged,
   withRowIds
-} from "./gemworks-chunk-SIDUUIET.mjs";
+} from "./gemworks-chunk-ZCS7MA2H.mjs";
 import {
   BROWSER_PROGID_ARGV,
   applyToFlow,
@@ -47,7 +47,7 @@ import {
   ruleAsk,
   rulesText,
   skippedSteps
-} from "./gemworks-chunk-YIFAJIEW.mjs";
+} from "./gemworks-chunk-HCHN5DNI.mjs";
 import {
   checkRequest,
   flowRequest,
@@ -76,7 +76,7 @@ import {
   triageEvents,
   truncate,
   turnWords
-} from "./gemworks-chunk-UYNPA3EJ.mjs";
+} from "./gemworks-chunk-DBPPXNCX.mjs";
 import {
   COACH_FLOWS,
   SESSIONS_GITIGNORE,
@@ -99,7 +99,7 @@ import {
   ZH,
   langOf,
   wordsFor
-} from "./gemworks-chunk-SBAX4MHV.mjs";
+} from "./gemworks-chunk-P23BDG7K.mjs";
 
 // src/hosts/claude-code/command.ts
 function usageText(t = ZH) {
@@ -2669,7 +2669,7 @@ async function dialogRows($, t, dialog, columns, surface) {
     }, text(t("\u72B6\u6001\u5E26\u3001\u770B\u677F\u3001\u63D0\u9192\u7684\u6587\u5B57\u8DDF\u7740\u6362\uFF1B\u6D41\u7A0B\u81EA\u5DF1\u7684\u6807\u9898\u548C\u8BF4\u660E\u4FDD\u6301\u4F5C\u8005\u5199\u7684\u8BED\u8A00\u3002"), "dim"));
     if ($.can.model) rows.push(label("judge", t("\u72B6\u6001\u5E26")), check("judge.enabled", s.judge.enabled, t("\u53EF\u76F4\u63A5\u8F93\u5165\u56DE\u7B54\u72B6\u6001\u5E26\u4E0A\u7684\u95EE\u9898"), t("\u7528\u5C0F\u6A21\u578B\u628A\u4F60\u8F93\u5165\u7684\u6587\u5B57\u5339\u914D\u5230\u5F85\u4F60\u51B3\u5B9A\u7684\u95EE\u9898\uFF1B\u6709\u628A\u63E1\u76F4\u63A5\u9009\uFF0C\u5426\u5219\u5148\u95EE\u3002")));
     if ($.can.model) rows.push(label("learn", t("\u5B66\u4E60")), check("learn.enabled", s.learn.enabled, t("\u4ECE\u4F60\u7684\u7EA0\u6B63\u91CC\u63D0\u8BAE\u505A\u6CD5\u548C\u6D41\u7A0B\u6B65\u9AA4"), t("\u6BCF\u6761\u63D0\u793A\u8BCD\u4EA4\u7ED9\u5C0F\u6A21\u578B\u5F52\u7C7B\uFF0C\u6512\u6210\u7EA0\u6B63\u8D26\u672C\u3001\u63D0\u8BAE\u6D41\u7A0B\u6B65\u9AA4\uFF1B\u5173\u6389\u540E\u4E0D\u518D\u8BFB\u4F60\u7684\u63D0\u793A\u8BCD\u3002")));
-    if ($.can.critique) rows.push(label("critique", t("\u540E\u53F0\u8BC4\u8BBA")), check("critique.enabled", s.critique.enabled, t("\u5DE5\u4F5C\u9879\u5B8C\u6210\u540E\uFF0C\u5728\u540E\u53F0\u8BF7\u591A\u4E2A\u89C6\u89D2\u627E\u95EE\u9898"), t("\u6BCF\u4E2A\u9879\u76EE\u6BCF\u5929\u6700\u591A\u82B1 66 \u4E07 token\uFF1B\u5173\u95ED\u540E\uFF0C\u5230\u8FBE\u8BC4\u8BBA\u8FD9\u4E00\u6B65\u7684\u5DE5\u4F5C\u9879\u8BB0\u4E3A\u672A\u8BC4\u8BBA\u3002")));
+    if ($.can.critique) rows.push(label("critique", t("\u540E\u53F0\u8BC4\u8BBA")), check("critique.enabled", s.critique.enabled, t("\u5DE5\u4F5C\u9879\u5B8C\u6210\u540E\uFF0C\u5728\u540E\u53F0\u8BF7\u591A\u4E2A\u89C6\u89D2\u627E\u95EE\u9898"), t("\u6BCF\u4E2A\u9879\u76EE\u6BCF\u5929\u6700\u591A\u82B1 100 \u4E07 token\uFF1B\u5173\u95ED\u540E\uFF0C\u5230\u8FBE\u8BC4\u8BBA\u8FD9\u4E00\u6B65\u7684\u5DE5\u4F5C\u9879\u8BB0\u4E3A\u672A\u8BC4\u8BBA\u3002")));
     if (terminal) {
       rows.push(
         label("notify", t("\u684C\u9762\u63D0\u9192")),
