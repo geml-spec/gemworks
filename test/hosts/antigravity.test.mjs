@@ -162,6 +162,10 @@ test("the Antigravity plugin in this folder: its manifest has what the Marketpla
   const schemaKeys = ["$schema", "name", "displayName", "description", "version", "disabled", "logo", "suggestedPrompts", "skills", "author", "homepage", "repository", "license", "keywords", "extensions"];
   assert.deepEqual(Object.keys(m).filter((k) => !schemaKeys.includes(k)), [], "only the schema's keys");
   assert.match(m.author.url, /^https:\/\//, "author.url is https");
+  // The Marketplace's catalog keeps a plugin's homepage and repository, with no field for a branch: the homepage names
+  // the branch the plugin is built on, whichever branch's manifest is read.
+  assert.equal(m.homepage, "https://github.com/geml-spec/gemworks/tree/plugin");
+  assert.equal(m.repository, "https://github.com/geml-spec/gemworks");
   // The Marketplace shows a README before install. The package has no docs/, so every picture and link is absolute.
   const readme = readFileSync(at(".antigravity-plugin/README.md"), "utf8");
   const targets = [...readme.matchAll(/(?:src|href)="([^"]+)"|\]\(([^)]+)\)/g)].map((x) => x[1] ?? x[2]);
