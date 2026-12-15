@@ -20,7 +20,8 @@ import {
   uncommittedBump,
   unkeptOf,
   worktreesOf
-} from "./gemworks-chunk-LI5W7JF2.mjs";
+} from "./gemworks-chunk-4SEYZ6SR.mjs";
+import "./gemworks-chunk-RDSPUWPP.mjs";
 export {
   beginGitRequest,
   branchesAhead,

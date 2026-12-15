@@ -351,7 +351,7 @@ async function runAntigravityHook(event) {
     for await (const chunk of process.stdin)
         text += chunk;
     try {
-        process.stdout.write(runAntigravity(event ?? "", text).stdout);
+        process.stdout.write((await runAntigravity(event ?? "", text)).stdout);
     }
     catch (e) {
         process.stderr.write(`gemworks antigravity: ${e instanceof Error ? e.message : String(e)}\n`);

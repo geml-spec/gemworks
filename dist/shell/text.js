@@ -425,6 +425,9 @@ export const WORDS = {
     "查看日志": { en: "View log", ja: "ログを見る" },
     "修复": { en: "Fix", ja: "修正" },
     "重载插件": { en: "Reload plugins", ja: "プラグインを再読込" },
+    "重启后生效": { en: "Takes effect after a restart", ja: "再起動後に反映" },
+    "待重启：{0}（运行 {1}）": { en: "Restart for {0} (running {1})", ja: "再起動待ち：{0}（実行中 {1}）" },
+    "插件已更新，重启后生效": { en: "The plugin was updated; it takes effect after a restart", ja: "プラグインが更新されました。再起動後に反映されます" },
     "插件已更新，重载后生效": { en: "Plugin updated; reload to apply", ja: "プラグイン更新済み、再読み込みで反映" },
     "合并 #{0}": { en: "merge #{0}", ja: "#{0} をマージ" },
     "可合并：#{0}（检查全部通过）": { en: "Ready to merge: #{0} (all checks passed)", ja: "マージ可：#{0}（チェックすべて通過）" },
@@ -1074,6 +1077,9 @@ export const WORDS = {
     // Antigravity's side panel (panel.ts).
     "等你": { en: "Waiting for you", ja: "あなた待ち" },
     "已在对话里替你说：「{0}」": { en: "Said in the conversation for you: “{0}”", ja: "会話で代わりに伝えました：「{0}」" },
+    "上一个操作还在等你回答": { en: "The last press is still waiting for your answer", ja: "前の操作があなたの回答を待っています" },
+    "gemworks：这个面板是服务重启前打开的，关掉再打开就好。": { en: "gemworks: this panel was opened before the server restarted; close it and open it again.", ja: "gemworks：このパネルはサーバーの再起動前に開かれたものです。閉じて開き直してください。" },
+    "已交给模型，你发下一条消息时它会看到": { en: "Given to the model: it reads it with your next message", ja: "モデルに渡しました。次のメッセージと一緒に読みます" },
     "没发出去：{0}": { en: "Not sent: {0}", ja: "送れませんでした：{0}" },
     "这个对话发出第一条消息后，这里显示它所在项目的工作。": { en: "Once this conversation sends its first message, its project's work shows here.", ja: "この会話で最初のメッセージを送ると、ここにそのプロジェクトの作業が表示されます。" },
 };

@@ -61,10 +61,12 @@ export type HookedAnswer = {
     kind: "continue";
     reason: string;
 } | undefined;
+/** `pane`: the host shows the board in a pane of its own, so the page is written at the start, not opened in a browser. */
 export interface HookedOptions {
     home?: string;
     platform?: string;
     now?: string;
+    pane?: boolean;
 }
 /** Where an adapter keeps its sessions' state. */
 export declare const hostStateDir: (host: string, home?: string) => string;

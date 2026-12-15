@@ -189,7 +189,7 @@ export function paneRows(o) {
     const own = o.shell !== null && o.shell.status === null && o.shell.problem?.quiet === true;
     const wait = o.board === null && head.length === 0 && !own ? [text(t("正在读取看板…"), columns, "dim")] : [];
     if (o.tab === "sessions") {
-        const own = sessionRows(o.prompts, o.board?.artifacts?.commits ?? [], t, columns, o.now, { item: o.sessionItem, runs: o.sessionRuns, ...(o.moved !== undefined ? { moved: o.moved } : {}), ...(o.scrolls !== undefined ? { scrolls: o.scrolls } : {}), ...(o.unfolded !== undefined ? { expanded: o.unfolded } : {}), ...(o.sessionLimit !== undefined ? { limit: o.sessionLimit } : {}), ...(o.picked !== undefined ? { picked: o.picked } : {}), tidying: o.tidying === true });
+        const own = sessionRows(o.prompts, o.board?.artifacts?.commits ?? [], t, columns, o.now, { item: o.sessionItem, runs: o.sessionRuns, ...(o.moved !== undefined ? { moved: o.moved } : {}), ...(o.scrolls !== undefined ? { scrolls: o.scrolls } : {}), ...(o.unfolded !== undefined ? { expanded: o.unfolded } : {}), ...(o.sessionLimit !== undefined ? { limit: o.sessionLimit } : {}), ...(o.picked !== undefined ? { picked: o.picked } : {}), tidying: o.tidying === true, edits: o.edits !== false });
         // Every session's heading carries its export, which asks where to; the file written shows under it.
         const exports = {
             button: (s) => ({ key: `export-${s}`, label: t("导出"), action: { op: "export", session: s } }),
@@ -209,7 +209,7 @@ export function paneRows(o) {
                     { key: "tidy-off", label: t("完成").trim(), action: { op: "tidy", on: false } },
                 ] }
             : { kind: "section", key: "own", text: t("本会话"), ...whereOwn(o.env ?? [], o.prompts.length > 0, t, columns), actions: [
-                    ...(o.prompts.length > 0 ? [{ key: "tidy-on", label: t("整理"), action: { op: "tidy", on: true } }] : []),
+                    ...(o.prompts.length > 0 && o.edits !== false ? [{ key: "tidy-on", label: t("整理"), action: { op: "tidy", on: true } }] : []),
                     { key: "import-session", label: t("导入"), action: { op: "import-file" } },
                 ], fold: exports.button("own") };
         return [
@@ -986,7 +986,7 @@ export function journalRows(o) {
 /** How many turns in a row in another flow fold into one line. */
 const RUN_FOLDS = 3;
 export function sessionRows(prompts, commits, t = ZH, columns, now, by = { runs: [] }) {
-    const unfold = { scrolls: by.scrolls !== false, expanded: by.expanded ?? null, picked: by.picked ?? [], tidying: by.tidying === true, ...(by.moved !== undefined ? { moved: by.moved } : {}) };
+    const unfold = { scrolls: by.scrolls !== false, expanded: by.expanded ?? null, picked: by.picked ?? [], tidying: by.tidying === true, edits: by.edits !== false, ...(by.moved !== undefined ? { moved: by.moved } : {}) };
     if (prompts.length === 0)
         return [text(t("还没有 prompt"), columns, "dim")];
     const rows = [];
@@ -1064,10 +1064,11 @@ function turnRows(p, until, commits, t, columns, unfold = { scrolls: true, expan
     const rows = [{ kind: "turn", key: `prompt-${p.id}`, at: hhmm(p.at), text: promptLine(p.text, Math.max(12, columns - 8)), did: tidying && live ? t("进行中，不能选") : truncate(did, Math.max(12, columns - 14)), open, fold: true, icons, action, ...(tidying ? { check: live ? null : on, checkLabel: on ? t("取消选择") : t("选择") } : {}) }];
     if (open) {
         // Unfolded: the card of what can be done to the turn, the whole prompt, then the whole answer — read from the record once the press lands.
-        rows.push({ kind: "menu", key: `turn-menu-${p.id}`, items: [
-                { key: `split-${p.id}`, label: t("拆成新会话"), action: { op: "split", id: p.id } },
-                { key: `remove-${p.id}`, label: t("删除这一轮"), action: { op: "remove", id: p.id }, tone: "danger" },
-            ] });
+        if (unfold.edits !== false)
+            rows.push({ kind: "menu", key: `turn-menu-${p.id}`, items: [
+                    { key: `split-${p.id}`, label: t("拆成新会话"), action: { op: "split", id: p.id } },
+                    { key: `remove-${p.id}`, label: t("删除这一轮"), action: { op: "remove", id: p.id }, tone: "danger" },
+                ] });
         rows.push({ kind: "prose", key: `full-${p.id}`, text: promptShown(p.text) }, { kind: "prose", key: `answer-${p.id}`, text: unfold.expanded?.answer === null ? t("正在读取…") : unfold.expanded?.answer === "" ? t("没有记下回答") : unfold.expanded?.answer ?? "", markdown: true });
     }
     return rows;

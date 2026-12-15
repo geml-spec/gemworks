@@ -516,6 +516,8 @@ export interface PaneInput {
     picked?: readonly string[];
     /** The sessions tab: whether turns are being picked to split or delete (整理). */
     tidying?: boolean;
+    /** Whether the host's conversations can be split and their turns taken out (整理, 拆成新会话, 删除这一轮); yes unless it says no. */
+    edits?: boolean;
     /** The sessions tab: the project's Claude Code memory, the group unfolded, the memory whose card is open, the one whose hook is being edited, and whether the group lists all. */
     memory?: {
         list: MemoryList | null;
@@ -792,6 +794,7 @@ export declare function sessionRows(prompts: readonly PromptRecord[], commits: r
     limit?: number;
     picked?: readonly string[];
     tidying?: boolean;
+    edits?: boolean;
 }): BoardRow[];
 /** A host's name for people. */
 export declare function hostName(host: string): string;

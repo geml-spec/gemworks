@@ -328,6 +328,8 @@ export interface PaneInput {
   picked?: readonly string[];
   /** The sessions tab: whether turns are being picked to split or delete (整理). */
   tidying?: boolean;
+  /** Whether the host's conversations can be split and their turns taken out (整理, 拆成新会话, 删除这一轮); yes unless it says no. */
+  edits?: boolean;
   /** The sessions tab: the project's Claude Code memory, the group unfolded, the memory whose card is open, the one whose hook is being edited, and whether the group lists all. */
   memory?: { list: MemoryList | null; group: string | null; menu: string | null; edit: string | null; shown: number };
   sessionRuns: readonly string[];
@@ -424,7 +426,7 @@ export function paneRows(o: PaneInput): BoardRow[] {
   const own = o.shell !== null && o.shell.status === null && o.shell.problem?.quiet === true;
   const wait = o.board === null && head.length === 0 && !own ? [text(t("正在读取看板…"), columns, "dim")] : [];
   if (o.tab === "sessions") {
-    const own = sessionRows(o.prompts, o.board?.artifacts?.commits ?? [], t, columns, o.now, { item: o.sessionItem, runs: o.sessionRuns, ...(o.moved !== undefined ? { moved: o.moved } : {}), ...(o.scrolls !== undefined ? { scrolls: o.scrolls } : {}), ...(o.unfolded !== undefined ? { expanded: o.unfolded } : {}), ...(o.sessionLimit !== undefined ? { limit: o.sessionLimit } : {}), ...(o.picked !== undefined ? { picked: o.picked } : {}), tidying: o.tidying === true });
+    const own = sessionRows(o.prompts, o.board?.artifacts?.commits ?? [], t, columns, o.now, { item: o.sessionItem, runs: o.sessionRuns, ...(o.moved !== undefined ? { moved: o.moved } : {}), ...(o.scrolls !== undefined ? { scrolls: o.scrolls } : {}), ...(o.unfolded !== undefined ? { expanded: o.unfolded } : {}), ...(o.sessionLimit !== undefined ? { limit: o.sessionLimit } : {}), ...(o.picked !== undefined ? { picked: o.picked } : {}), tidying: o.tidying === true, edits: o.edits !== false });
     // Every session's heading carries its export, which asks where to; the file written shows under it.
     const exports: ExportsOf = {
       button: (s) => ({ key: `export-${s}`, label: t("导出"), action: { op: "export", session: s } }),
@@ -444,7 +446,7 @@ export function paneRows(o: PaneInput): BoardRow[] {
         { key: "tidy-off", label: t("完成").trim(), action: { op: "tidy", on: false } },
       ] }
       : { kind: "section", key: "own", text: t("本会话"), ...whereOwn(o.env ?? [], o.prompts.length > 0, t, columns), actions: [
-        ...(o.prompts.length > 0 ? [{ key: "tidy-on", label: t("整理"), action: { op: "tidy", on: true } }] as Pressable[] : []),
+        ...(o.prompts.length > 0 && o.edits !== false ? [{ key: "tidy-on", label: t("整理"), action: { op: "tidy", on: true } }] as Pressable[] : []),
         { key: "import-session", label: t("导入"), action: { op: "import-file" } },
       ], fold: exports.button("own") };
     return [
@@ -1244,8 +1246,8 @@ const RUN_FOLDS = 3;
 /** What a prompt's turn moved, as the record holds it (coach.ts turnWords): its words, and the one work item it moved, if one. */
 export interface TurnMoved { words: string[]; item?: { id: string; title: string } }
 
-export function sessionRows(prompts: readonly PromptRecord[], commits: readonly { sha: string; at: string }[], t: T = ZH, columns: number, now?: string, by: { item?: string | null; runs: readonly string[]; moved?: (p: PromptRecord) => TurnMoved; scrolls?: boolean; expanded?: { id: string; answer: string | null } | null; limit?: number; picked?: readonly string[]; tidying?: boolean } = { runs: [] }): BoardRow[] {
-  const unfold = { scrolls: by.scrolls !== false, expanded: by.expanded ?? null, picked: by.picked ?? [], tidying: by.tidying === true, ...(by.moved !== undefined ? { moved: by.moved } : {}) };
+export function sessionRows(prompts: readonly PromptRecord[], commits: readonly { sha: string; at: string }[], t: T = ZH, columns: number, now?: string, by: { item?: string | null; runs: readonly string[]; moved?: (p: PromptRecord) => TurnMoved; scrolls?: boolean; expanded?: { id: string; answer: string | null } | null; limit?: number; picked?: readonly string[]; tidying?: boolean; edits?: boolean } = { runs: [] }): BoardRow[] {
+  const unfold = { scrolls: by.scrolls !== false, expanded: by.expanded ?? null, picked: by.picked ?? [], tidying: by.tidying === true, edits: by.edits !== false, ...(by.moved !== undefined ? { moved: by.moved } : {}) };
   if (prompts.length === 0) return [text(t("还没有 prompt"), columns, "dim")];
   const rows: BoardRow[] = [];
   const itemOf = (p: PromptRecord): string | undefined => by.moved?.(p).item?.id;
@@ -1296,7 +1298,7 @@ export function sessionRows(prompts: readonly PromptRecord[], commits: readonly 
  * the whole prompt, then the whole answer. A folded row carries no other
  * press: the desktop takes no press at all once the tab draws too many nodes.
  */
-function turnRows(p: PromptRecord, until: string | undefined, commits: readonly { sha: string; at: string }[], t: T, columns: number, unfold: { scrolls: boolean; expanded: { id: string; answer: string | null } | null; picked?: readonly string[]; tidying?: boolean; moved?: (p: PromptRecord) => TurnMoved } = { scrolls: true, expanded: null }): BoardRow[] {
+function turnRows(p: PromptRecord, until: string | undefined, commits: readonly { sha: string; at: string }[], t: T, columns: number, unfold: { scrolls: boolean; expanded: { id: string; answer: string | null } | null; picked?: readonly string[]; tidying?: boolean; edits?: boolean; moved?: (p: PromptRecord) => TurnMoved } = { scrolls: true, expanded: null }): BoardRow[] {
   const tidying = unfold.tidying === true;
   const open = !tidying && unfold.expanded?.id === p.id;
   const made = commits.filter((c) => Date.parse(c.at) >= Date.parse(p.at) && (until === undefined || Date.parse(c.at) < Date.parse(until))).map((c) => c.sha.slice(0, 8)).reverse();
@@ -1315,7 +1317,7 @@ function turnRows(p: PromptRecord, until: string | undefined, commits: readonly 
   const rows: BoardRow[] = [{ kind: "turn", key: `prompt-${p.id}`, at: hhmm(p.at), text: promptLine(p.text, Math.max(12, columns - 8)), did: tidying && live ? t("进行中，不能选") : truncate(did, Math.max(12, columns - 14)), open, fold: true, icons, action, ...(tidying ? { check: live ? null : on, checkLabel: on ? t("取消选择") : t("选择") } : {}) }];
   if (open) {
     // Unfolded: the card of what can be done to the turn, the whole prompt, then the whole answer — read from the record once the press lands.
-    rows.push({ kind: "menu", key: `turn-menu-${p.id}`, items: [
+    if (unfold.edits !== false) rows.push({ kind: "menu", key: `turn-menu-${p.id}`, items: [
       { key: `split-${p.id}`, label: t("拆成新会话"), action: { op: "split", id: p.id } },
       { key: `remove-${p.id}`, label: t("删除这一轮"), action: { op: "remove", id: p.id }, tone: "danger" },
     ] });

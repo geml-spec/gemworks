@@ -1,4 +1,3 @@
-import { type PanelView } from "../shell/panel.js";
 import { type Lang } from "../shell/text.js";
 export declare const BOARD_FILE = "board.geml";
 /**
@@ -10,11 +9,6 @@ export declare function boardLang(env?: Readonly<Record<string, string | undefin
 export declare const boardPath: (root: string) => string;
 /** The page as the project's record stands now: what `writeBoard` writes. */
 export declare function boardText(root: string, now?: Date, lang?: Lang): string;
-/**
- * The board's rows for a host's panel (Antigravity's side pane), as the project's record stands now; `own` the
- * session the panel sits beside, whose decisions are not another session's (the page has none, and shows them all).
- */
-export declare function panelViewAt(root: string, version: string, now?: Date, lang?: Lang, own?: string): PanelView;
 /** The board written again when what it says changed; its path, or undefined when it could not be. */
 export declare function writeBoard(root: string, now?: Date, lang?: Lang): string | undefined;
 /** Whether the board has work on it: a work item on the way. A session starting on a project with none opens no empty page. */

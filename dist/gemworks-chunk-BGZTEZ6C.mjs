@@ -360,6 +360,9 @@ function isStatusLine(text) {
   const s = text.trim();
   return /^(gemworks\s+)?v?\d+\.\d+\.\d+\b/i.test(s) || /^(pushed|synced|committed|merged|released|deployed|rebuilt|fast-forwarded|reinstalled)\b/i.test(s) || /\b(is|are|was|were|been|now)\s+(pushed|synced|committed|merged|released|deployed|rebuilt|on origin|verified running)\b/i.test(s) || /已(推送|同步|提交|合并|发布|部署)(到|至|了|，|。|；|$)/.test(s) || /\b\d+\s*(tests?|pass(ed)?)\b.*\b(pass(ed)?|fail(ed)?)\b|\b(suite|tests?)\b[^.]*\b\d+\s*pass\b/i.test(s) || /\b(from|since|with)\s+(gemworks\s+)?v?\d+\.\d+\.\d+\b|\bv?\d+\.\d+\.\d+'s\b|\b(has run|have run|loads?|runs?|ran)\s+(gemworks\s+)?v?\d+\.\d+\.\d+\b/i.test(s) || /^(plan\b|计划[:：])/i.test(s);
 }
+function isDeferral(label) {
+  return /^(暂不|先不|稍后|以后|回头|不急|改天|later|not now|skip|defer)/i.test(label.trim());
+}
 function decisionsContext(decisions, label) {
   const theirs = decisions.filter((d) => d.by === "person");
   const models = decisions.filter((d) => d.by !== "person");
@@ -762,6 +765,7 @@ function turnItem(items, session) {
 }
 
 export {
+  progressOf,
   SESSIONS_DIR,
   SESSIONS_GITIGNORE,
   ENVIRONMENT_WORDS,
@@ -778,10 +782,12 @@ export {
   noteEvents,
   readNote,
   noteReply,
+  SAME_PROMPT_MS,
   withEarlierTurns,
   decisionsSince,
   NOTE_TOOL,
   SESSIONS_PROMPT,
+  isDeferral,
   decisionsContext,
   COACH_FLOWS,
   backgroundOwed,

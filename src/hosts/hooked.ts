@@ -71,7 +71,8 @@ export type HookedAnswer =
   | { kind: "continue"; reason: string }
   | undefined;
 
-export interface HookedOptions { home?: string; platform?: string; now?: string }
+/** `pane`: the host shows the board in a pane of its own, so the page is written at the start, not opened in a browser. */
+export interface HookedOptions { home?: string; platform?: string; now?: string; pane?: boolean }
 
 /**
  * What one session has been told and done: the stage text it last read, when it last read the other sessions'
@@ -147,7 +148,7 @@ export async function runHooked(host: string, tools: HostTools, sid: string, roo
       record(() => { appendSession(root, host, sid, () => [], now); });
       let told: string[] = [];
       try { told = [SESSIONS_PROMPT.replace("gemworks `note` tool", "`note` tool of the gemworks MCP server"), ...loopPrompt(coachFlowsAt(root))]; } catch { /* the tools' own descriptions say it */ }
-      if (ev.source === undefined || ev.source === "startup") record(() => { if (boardHasWork(root)) openBoardOnce(root, sid); });
+      if (ev.source === undefined || ev.source === "startup") record(() => { if (o.pane === true) writeBoard(root); else if (boardHasWork(root)) openBoardOnce(root, sid); });
       let text: string | undefined;
       const res = await ask({ op: "status" });
       if (res.ok && res.shell.status !== null) {
