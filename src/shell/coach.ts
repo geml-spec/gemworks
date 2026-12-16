@@ -24,9 +24,9 @@ import { cellWidth } from "./band.js";
 import { madePress } from "./made.js";
 import type { MadeAllEntry } from "./protocol.js";
 import type { Proposal, Rule } from "./growth.js";
-import { waysBack } from "../core/work.js";
-import { COACH_FLOWS, readCoachFlow, metOf, itemProgress, acceptanceOf, checklistsOf, unanswered, workItemsOf, WORK_TOOL, WORK_REMINDER, workPrompt, workContext, workEvents, pressEvent, holdEvent, closeEvent, turnItem, type CoachState, type CoachEdge, type CoachFlow, type ItemEvent, type WorkItem, type CoachFocus } from "../core/work.js";
-export { COACH_FLOWS, readCoachFlow, metOf, itemProgress, workItemsOf, WORK_TOOL, WORK_REMINDER, workPrompt, workContext, workEvents, pressEvent, holdEvent, closeEvent, turnItem };
+import { ownItems, partsOf, waysBack } from "../core/work.js";
+import { COACH_FLOWS, readCoachFlow, metOf, itemProgress, acceptanceOf, checklistsOf, unanswered, workItemsOf, WORK_TOOL, WORK_REMINDER, workPrompt, workContext, workEvents, pressEvent, holdEvent, closeEvent, takeOutEvents, turnItem, type CoachState, type CoachEdge, type CoachFlow, type ItemEvent, type WorkItem, type CoachFocus } from "../core/work.js";
+export { COACH_FLOWS, readCoachFlow, metOf, itemProgress, workItemsOf, WORK_TOOL, WORK_REMINDER, workPrompt, workContext, workEvents, pressEvent, holdEvent, closeEvent, takeOutEvents, turnItem };
 export type { CoachState, CoachEdge, CoachFlow, ItemEvent, WorkItem, CoachFocus };
 
 /**
@@ -94,6 +94,9 @@ export interface WorkRowsOptions {
   triage?: readonly PendingTriage[];
   /** How the person's triage stands on the board: what is unfolded, what is chosen. */
   triageView?: TriageView;
+  /** The items whose parts are listed under their row, and the parts left for later the person chose (拿出来做, 放弃勾中的). */
+  partsOpen?: readonly string[];
+  partsChosen?: readonly string[];
 }
 
 /**
@@ -221,10 +224,12 @@ export function workRows(items: readonly WorkItem[], flows: readonly CoachFlow[]
   flows = flowsIn(flows, t);
   const asks = o.asks ?? [];
   const triaged = new Set((o.triage ?? []).map((x) => x.item.id));
-  const shown = items.filter((i) => i.status === "open" || i.status === "held" || (i.status === "done" && triaged.has(i.id)));
+  // A part is listed under its item; a closed item stays, among the work put aside, while it has parts left for later.
+  const later = (i: WorkItem): boolean => partsOf(items, i.id).some((x) => x.status === "held");
+  const shown = ownItems(items).filter((i) => i.status === "open" || i.status === "held" || (i.status === "done" && (triaged.has(i.id) || later(i))));
   const loose = asks.filter((q) => q.item === undefined || !shown.some((i) => i.id === q.item));
   const rows: BoardRow[] = loose.length > 0 ? [{ kind: "section", key: "asks", text: t("待你决定"), count: loose.length }, ...loose.map((q) => askCard(q, asks.indexOf(q), t))] : [];
-  const placed = shown.map((i) => place(i, flows, o));
+  const placed = shown.map((i) => place(i, flows, o, items));
   const heading: Record<WorkGroup, string> = { you: t("待你处理"), me: t("我来"), wait: t("等结果"), held: t("已暂缓") };
   for (const group of ["you", "me", "wait", "held"] as const) {
     const all = placed.filter((x) => x.group === group);
@@ -241,16 +246,53 @@ export function workRows(items: readonly WorkItem[], flows: readonly CoachFlow[]
   return rows;
 }
 
-/** Where a work item stands: its flow, its progress on it, and whose turn it is (the group it is listed under). */
-interface Placed { i: WorkItem; flow: CoachFlow | undefined; p: Progress | undefined; group: WorkGroup }
+/** Where a work item stands: its flow, its progress on it, whose turn it is (the group it is listed under), and its parts. */
+interface Placed { i: WorkItem; flow: CoachFlow | undefined; p: Progress | undefined; group: WorkGroup; parts: WorkItem[] }
 
-function place(i: WorkItem, flows: readonly CoachFlow[], o: WorkRowsOptions): Placed {
+function place(i: WorkItem, flows: readonly CoachFlow[], o: WorkRowsOptions, all: readonly WorkItem[] = []): Placed {
   const flow = flows.find((f) => f.name === i.flow);
   const p = flow !== undefined ? itemProgress(i, flow, o.running?.get(i.id)) : undefined;
   // Findings of its critique waiting on the person: theirs to triage, closed or not.
   const waits = (o.triage ?? []).some((x) => x.item.id === i.id);
-  const group: WorkGroup = i.status === "held" ? "held" : waits ? "you" : p === undefined || p.whose === "done" ? "me" : p.whose;
-  return { i, flow, p, group };
+  const parts = partsOf(all, i.id);
+  // Closed with parts left for later: it stands with them among the work put aside.
+  const aside = i.status === "held" || (i.status === "done" && !waits && parts.some((x) => x.status === "held"));
+  const group: WorkGroup = aside ? "held" : waits ? "you" : p === undefined || p.whose === "done" ? "me" : p.whose;
+  return { i, flow, p, group, parts };
+}
+
+/** The order an item's parts are listed in, and their words — counted, and before a part's title: to fix, left for later, fixed. */
+const PART_ORDER = ["open", "held", "done"] as const;
+const PART_COUNT: Record<(typeof PART_ORDER)[number], string> = { open: "要改 {0}", held: "以后再说 {0}", done: "已改 {0}" };
+const PART_LINE: Record<"open" | "done", string> = { open: "○ 要改 · {0}", done: "✓ 已改 · {0}" };
+
+/**
+ * An item's parts under its row: a line with how many of each (评论 n 条 when its critique raised them, 功能点 n when
+ * they were taken out together into it) and the press that lists them; listed, each with its word — the ones left for
+ * later each a box to choose, and the chosen 拿出来做 into a new item of their own, or 放弃.
+ */
+function partRows(i: WorkItem, parts: readonly WorkItem[], flow: CoachFlow | undefined, t: T, o: WorkRowsOptions): BoardRow[] {
+  const critique = flow?.states.find((s) => s.background === true && !s.final);
+  const raised = critique !== undefined && i.met.some((m) => m.step === critique.id);
+  const counts = PART_ORDER.map((s) => ({ s, n: parts.filter((x) => x.status === s).length })).filter((c) => c.n > 0).map((c) => t(PART_COUNT[c.s], c.n)).join(" · ");
+  const lead = raised ? t("评论 {0} 条：{1}", parts.length, counts) : t("功能点 {0}：{1}", parts.length, counts);
+  const unfolded = (o.partsOpen ?? []).includes(i.id);
+  const rows: BoardRow[] = [{ kind: "presses", key: `parts-${i.id}`, lead, items: [{ key: `parts-fold-${i.id}`, label: unfolded ? t("收起 ▴") : t("展开 ▾"), action: { op: "parts-open", id: i.id, open: !unfolded } }] }];
+  if (!unfolded) return rows;
+  const chosen = (o.partsChosen ?? []).filter((id) => parts.some((x) => x.id === id && x.status === "held"));
+  for (const s of PART_ORDER) {
+    for (const x of parts.filter((y) => y.status === s)) {
+      if (s === "held") rows.push({ kind: "check", key: `part-${x.id}`, label: x.title, note: t("以后再说"), on: chosen.includes(x.id), action: { op: "part-choose", id: x.id, on: !chosen.includes(x.id) } });
+      else rows.push({ kind: "text", text: t(PART_LINE[s], x.title), tone: s === "done" ? "dim" : "normal" });
+    }
+  }
+  if (chosen.length > 0) {
+    rows.push({ kind: "buttons", items: [
+      { key: `parts-take-${i.id}`, label: t("拿出来做（{0} 条）", chosen.length), primary: true, action: { op: "parts-take", parent: i.id, parts: chosen } },
+      { key: `parts-drop-${i.id}`, label: t("放弃勾中的"), action: { op: "parts-drop", parts: chosen } },
+    ] });
+  }
+  return rows;
 }
 
 /**
@@ -258,7 +300,7 @@ function place(i: WorkItem, flows: readonly CoachFlow[], o: WorkRowsOptions): Pl
  * comes next, the presses that are the person's, the questions about it; unfolded, how it came here. `tag`: the flow
  * named on the row (none on the flow tab, under the flow's own heading).
  */
-function itemRows({ i, flow, p, group }: Placed, flows: readonly CoachFlow[], asks: readonly Asked[], t: T, o: WorkRowsOptions, tag = true): BoardRow[] {
+function itemRows({ i, flow, p, group, parts }: Placed, flows: readonly CoachFlow[], asks: readonly Asked[], t: T, o: WorkRowsOptions, tag = true): BoardRow[] {
   const rows: BoardRow[] = [];
   {
     {
@@ -266,9 +308,10 @@ function itemRows({ i, flow, p, group }: Placed, flows: readonly CoachFlow[], as
       const elsewhere = o.own !== undefined && i.session !== o.own;
       const actions: Pressable[] = [];
       let detail = i.needs !== "" ? t("还需：{0}", i.needs) : here !== undefined && here.need !== "" ? t("还需：{0}", here.need) : "";
-      // The step it stands at asks things one by one: which are still unanswered comes before any other word on it.
-      const open = here !== undefined && i.status !== "done" ? unanswered(i, here) : [];
-      if (open.length > 0 && here !== undefined) detail = t("还需：{0}还有 {1} 项没答（{2}）", here.title, open.length, open.map((c) => c.title).join(t("、")));
+      // The step it stands at asks things one by one: how many are still unanswered comes before any other word on it
+      // (which, unfolded). Put aside, it says nothing of them: they are for when it is taken up again.
+      const open = here !== undefined && i.status !== "done" && group !== "held" ? unanswered(i, here) : [];
+      if (open.length > 0 && here !== undefined) detail = t("{0} {1} 项没答", here.title, open.length);
       // At the step its acceptance is proved at: how many lines have no evidence, or only a weak environment's.
       const acc = flow !== undefined ? acceptanceOf(i, flow) : undefined;
       if (open.length === 0 && acc !== undefined && here !== undefined && acc.step?.id === here.id && i.status !== "done") {
@@ -277,10 +320,15 @@ function itemRows({ i, flow, p, group }: Placed, flows: readonly CoachFlow[], as
         if (parts.length > 0) detail = t("还需：验收 {0} 条里 {1}", acc.rows.length, parts.join(t("，")));
       }
       const triage = (o.triage ?? []).find((x) => x.item.id === i.id);
-      // Closed with findings waiting: what it needed is behind it; the line under it says what waits.
-      if (triage !== undefined && i.status === "done") detail = "";
+      // Closed, with findings waiting or parts left for later: what it needed is behind it; the lines under it say what waits.
+      if (i.status === "done") detail = "";
       if (group === "held") {
-        actions.push({ key: `work-unhold-${i.id}`, label: t("取消暂缓"), action: { op: "work-hold", id: i.id, held: false } });
+        // Closed, standing here for the parts it left for later: nothing to take up again but those.
+        if (i.status === "held") actions.push({ key: `work-unhold-${i.id}`, label: t("取消暂缓"), action: { op: "work-hold", id: i.id, held: false } });
+      } else if (group === "you" && here !== undefined && i.status !== "done" && open.length > 0) {
+        // The step still asks things: the model drafts the answers for the person to go over, before it is theirs to judge.
+        const draft = t("起草 #{0} 的{1}：{2}", i.id, here.title, open.map((c) => c.title).join(t("、")));
+        actions.push({ key: `work-draft-${i.id}`, label: t("起草{0}", here.title), primary: true, action: { op: "work-go-on", id: i.id, next: draft, at: i.at } });
       } else if (group === "you" && here !== undefined && i.status !== "done") {
         const [yes, no] = here.answers ?? [t("好了"), t("没好")];
         actions.push({ key: `work-yes-${i.id}`, label: yes, primary: true, action: { op: "work-meet", id: i.id, step: here.id, yes: true, label: yes } }, ...noButtons(`work-no-${i.id}`, i.id, flow, here.id, no));
@@ -288,12 +336,17 @@ function itemRows({ i, flow, p, group }: Placed, flows: readonly CoachFlow[], as
         // Another session's item, that session silent for a day: it will not move by itself, which the row says.
         const quiet = elsewhere && o.now !== undefined && (o.sessions ?? []).some((s) => s.id === i.session && Date.parse(o.now as string) - Date.parse(s.last) > QUIET_MS);
         const where = quiet ? t("在其他会话中（已结束）") : t("在其他会话中");
-        if (i.next !== "") {
+        // Parts still to fix come first: the item goes back to its acceptance once they are (改完再回到验收).
+        const fixing = i.status === "open" ? parts.filter((x) => x.status === "open").length : 0;
+        const critique = flow !== undefined ? flow.states.findIndex((s) => s.background === true && !s.final) : -1;
+        const then = critique >= 0 ? flow?.states.slice(critique + 1).find((s) => s.background !== true) : undefined;
+        const step = fixing > 0 ? { ...i, next: t("改完 #{0} 的 {1} 条要改的，再回到{2}", i.id, fixing, then?.title ?? "") } : i;
+        if (step.next !== "") {
           // Pressed already, or the turn running is on it: what became of it, not the button again.
-          const pressed = goneOnNote(i, o.gone, t) ?? doingNote(i, o.doing, t);
-          detail = pressed ?? t("下一步：{0}", i.next);
+          const pressed = goneOnNote(step, o.gone, t) ?? doingNote(step, o.doing, t);
+          detail = pressed ?? (fixing > 0 ? t("下一步：改完 {0} 条要改的，再回到{1}", fixing, then?.title ?? "") : t("下一步：{0}", step.next));
           if (elsewhere) detail = `${detail} · ${where}`;
-          else if (pressed === undefined) actions.push({ key: `work-go-on-${i.id}`, label: t("开始执行"), primary: true, action: { op: "work-go-on", id: i.id, next: i.next, at: i.at } });
+          else if (pressed === undefined) actions.push({ key: `work-go-on-${i.id}`, label: t("开始执行"), primary: true, action: { op: "work-go-on", id: i.id, next: step.next, at: i.at } });
         } else if (elsewhere) detail = detail !== "" ? `${detail} · ${where}` : where;
         // Another session's item is taken over here, and 好，做吧 offered on it then; any is closed by the person's word.
         if (elsewhere) actions.push({ key: `work-take-${i.id}`, label: t("转到本会话"), primary: true, action: { op: "work-take", id: i.id } });
@@ -310,7 +363,7 @@ function itemRows({ i, flow, p, group }: Placed, flows: readonly CoachFlow[], as
         kind: "work", key: `work-${i.id}`, flow: i.flow, tag: tag ? flow?.title ?? i.flow : "", title: i.title, cells, detail, actions, go,
         open: { key: `work-open-${i.id}`, label: i.title, action: { op: "work-unfold", id: unfolded ? null : i.id } },
         ...(made !== undefined ? { made } : {}),
-      }, ...asks.filter((q) => q.item === i.id).map((q) => askCard(q, asks.indexOf(q), t)), ...(triage !== undefined ? triageRows(triage, t, o.triageView) : []));
+      }, ...asks.filter((q) => q.item === i.id).map((q) => askCard(q, asks.indexOf(q), t)), ...(triage !== undefined ? triageRows(triage, t, o.triageView) : []), ...(parts.length > 0 ? partRows(i, parts, flow, t, o) : []));
       // A question another session asked about it: said here, answered there (a press here could not reach that session).
       const theirs = askedElsewhere(o.sessions ?? [], o.own).filter((q) => q.item === i.id && !asks.some((a) => a.question === q.question));
       for (const q of theirs) rows.push({ kind: "text", text: t("会话 {0} 在问：{1}", shortSession(q.session), oneLine(q.question, ASK_SHOWN)), tone: "dim" });
@@ -573,7 +626,7 @@ export function manualRows(items: readonly WorkItem[], flows: readonly CoachFlow
   const live = practices.filter((p) => p.deleted !== true);
   // The one a rewrite took the place of, still kept (taken out, naming the rewrite).
   const replacedOf = (p: Practice): Practice | undefined => (p.replaces !== undefined ? practices.find((x) => x.id === p.replaces && x.replacedBy === p.id) : undefined);
-  const open = items.filter((i) => i.status === "open");
+  const open = ownItems(items).filter((i) => i.status === "open");
   const latest = (f: CoachFlow): string => open.filter((i) => i.flow === f.name).reduce((m, i) => (i.at > m ? i.at : m), "");
   const focused = o.focus !== null ? open.find((i) => i.id === o.focus?.id) : undefined;
   const busy = flows.filter((f) => latest(f) !== "").sort((a, b) => (o.focus?.flow === a.name ? -1 : o.focus?.flow === b.name ? 1 : latest(a) < latest(b) ? 1 : -1));
@@ -630,9 +683,9 @@ export function manualRows(items: readonly WorkItem[], flows: readonly CoachFlow
     }
     // The work on its way through this flow, each where it stands and with the person's presses, as the work items tab
     // lists it; the work put aside, counted.
-    const going = open.filter((i) => i.flow === f.name).sort((a, b) => (a.at < b.at ? 1 : -1)).map((i) => place(i, [f], o.work ?? {}));
+    const going = open.filter((i) => i.flow === f.name).sort((a, b) => (a.at < b.at ? 1 : -1)).map((i) => place(i, [f], o.work ?? {}, items));
     for (const x of going) rows.push(...itemRows(x, [f], [], t, o.work ?? {}, false));
-    const aside = items.filter((i) => i.flow === f.name && i.status === "held").length;
+    const aside = ownItems(items).filter((i) => i.flow === f.name && i.status === "held").length;
     if (aside > 0) rows.push({ kind: "text", text: t("暂缓 {0} 件", aside), tone: "dim" });
     // The flow's own practices, for every step: a block of their own before the steps, as a step's are under it.
     if (mine.some((p) => p.step === "*")) {
@@ -742,7 +795,7 @@ export function coachBand(items: readonly WorkItem[], flows: readonly CoachFlow[
     const flow = flows.find((f) => f.name === i.flow);
     return { i, flow, p: flow !== undefined ? itemProgress(i, flow) : undefined };
   };
-  const open = items.filter((x) => x.status === "open").map(at);
+  const open = ownItems(items).filter((x) => x.status === "open").map(at);
   const mine = open.filter((x) => x.i.session === session);
   const touched = since !== undefined ? mine.filter((x) => x.i.at >= since) : [];
   const yours = (list: typeof open) => list.filter((x) => x.p?.whose === "you");

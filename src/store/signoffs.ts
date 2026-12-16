@@ -70,14 +70,17 @@ export function writeSignoffs(root: string, ids: readonly string[], lang: Lang =
   const t = wordsFor(lang);
   const shown = flowsIn(flows, t);
   const self = `${t("验收单")}.geml`;
-  for (const id of new Set(ids)) {
+  // A part has no sheet of its own: it is listed on its item's, which is written in its place.
+  const own = ids.map((id) => { const p = items.find((x) => x.id === id)?.parent; return p !== undefined && items.some((x) => x.id === p) ? p : id; });
+  for (const id of new Set(own)) {
     try {
       const item = items.find((x) => x.id === id);
       const flow = item !== undefined ? shown.find((f) => f.name === item.flow) : undefined;
       if (item === undefined || flow === undefined) continue;
       const trail = trailOf(logs, id);
       const critique = critiqueIn(logs, id);
-      const text = signoffPage({ item, flow, opened: trail.opened ?? item.at, commits: trail.commits, artifacts: rows, clock, day, t, self, ...(critique !== undefined ? critique : {}) });
+      const parts = new Map(items.filter((x) => critique?.picks !== undefined && [...critique.picks.values()].some((p) => p.child === x.id)).map((x) => [x.id, { status: x.status, ...(x.parent !== undefined ? { parent: x.parent } : {}) }] as const));
+      const text = signoffPage({ item, flow, opened: trail.opened ?? item.at, commits: trail.commits, artifacts: rows, clock, day, t, self, ...(critique !== undefined ? critique : {}), ...(parts.size > 0 ? { parts } : {}) });
       const path = signoffPath(root, id);
       let was = "";
       try { was = readFileSync(path, "utf8"); } catch { /* the first */ }

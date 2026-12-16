@@ -44,3 +44,12 @@ test("a fact step is the model's while nothing checks it, and a wait while a che
   assert.equal(progressOf(feature, met).whose, "me");
   assert.equal(progressOf(feature, met, new Set(["verify"])).whose, "wait");
 });
+
+test("held at a step (parts still to fix): nothing from there on counts as met but a background step, it stands there, and the unmet steps before it are skipped as behind one met", () => {
+  const steps = [{ id: "settle", judge: "you", final: false }, ...feature.slice(0, 3), { id: "critique", judge: "fact", final: false, background: true }, ...feature.slice(3)];
+  const old = progressOf(steps, new Set(["build", "verify", "critique"]), new Set(), new Set(), "build");
+  assert.deepEqual(cells(old), ["settle:skipped", "mockup:skipped", "build:here", "verify:ahead", "critique:met", "confirm:ahead", "done:ahead"]);
+  assert.equal(old.whose, "me");
+  assert.deepEqual(cells(progressOf(steps, new Set(["build", "verify", "critique"]))), cells(progressOf(steps, new Set(["build", "verify", "critique"]), new Set(), new Set(), undefined)), "held nowhere: as before");
+  assert.equal(progressOf(steps, new Set(["settle", "mockup", "critique"]), new Set(), new Set(), "build").here, "build", "sent back already: the same place");
+});

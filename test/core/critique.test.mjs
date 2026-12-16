@@ -66,6 +66,7 @@ test("the critique is due once the step before it is met and its findings are no
   assert.equal(critiqueDue(item({ status: "dropped" }), DOCS, false), false);
   assert.equal(critiqueDue(item({ met: [...item().met, met("critique")] }), DOCS, false), false, "met already");
   assert.equal(critiqueDue(item({ flow: "bugfix" }), flowOf("bugfix"), false), false, "a flow with no critique step");
+  assert.equal(critiqueDue(item({ parent: "d0", finding: "f1" }), DOCS, false), false, "a part of another item: its item is checked again, not the part on its own");
 });
 
 test("the brief: one read-only background subagent per lens, what each sees, the item's intent, and the tool to hand back with", () => {
@@ -128,7 +129,7 @@ test("recommended: what must or should change is taken, a matter of taste left f
   assert.deepEqual(["must", "should", "taste"].map((severity) => recommended({ severity })), ["take", "take", "later"]);
 });
 
-test("the person's word: a taken finding is a work item on the item's flow, a later one put aside, a declined one none; all triaged, the critique is met", () => {
+test("the person's word: a taken finding is a part of the item, a later one a part put aside, a declined one none; all triaged, the critique is met and, one taken, the item goes back to its work", () => {
   const done = item({ status: "done", state: "done", met: [...item().met, met("confirm")] });
   const some = triageEvents(done, DOCS, CRITIQUE, [{ finding: "f1", verdict: "take" }, { finding: "f9", verdict: "take" }], new Map(), AT, 5, ids);
   assert.deepEqual(some.map((e) => e.t), ["triage", "item"], "f9 is no finding of it; f2 and f3 still wait, so the step is not met");
@@ -138,9 +139,14 @@ test("the person's word: a taken finding is a work item on the item's flow, a la
   const rest = triageEvents(done, DOCS, CRITIQUE, [{ finding: "f1", verdict: "decline" }, { finding: "f2", verdict: "decline" }, { finding: "f3", verdict: "later" }], before, AT, 6, ids);
   assert.deepEqual(rest[0].picks, [{ finding: "f2", verdict: "decline" }, { finding: "f3", verdict: "later", child: "c0" }], "f1 had the person's word already: it stands");
   assert.equal(rest[1].status, "held", "later: put aside");
+  // f1 was taken: the item is taken up again at the step 验收 goes back to (改完再回到验收), its critique not run again.
   const metNow = rest[2];
-  assert.deepEqual([metNow.t, metNow.id, metNow.status, metNow.state], ["item", "d1", "done", "done"]);
-  assert.ok(metNow.met.some((m) => m.step === "critique"));
+  assert.deepEqual([metNow.t, metNow.id, metNow.status, metNow.state], ["item", "d1", "open", "write"]);
+  assert.deepEqual(metNow.met.map((m) => m.step), ["kind", "critique"]);
+  // None taken: closed it was, closed it stays.
+  const kept = triageEvents(done, DOCS, CRITIQUE, ["f1", "f2", "f3"].map((finding) => ({ finding, verdict: finding === "f3" ? "later" : "decline" })), new Map(), AT, 6, ids).at(-1);
+  assert.deepEqual([kept.status, kept.state], ["done", "done"]);
+  assert.ok(kept.met.some((m) => m.step === "critique"));
   assert.deepEqual(triageEvents(done, DOCS, CRITIQUE, [], new Map(), AT, 6, ids), []);
 });
 

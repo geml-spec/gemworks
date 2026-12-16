@@ -203,6 +203,9 @@ export const triageFoldedSlot = slot('triageFolded', [] as string[])
 export const triageGroupsFoldedSlot = slot('triageGroupsFolded', [] as string[])
 export const triageChoicesSlot = slot('triageChoices', null as GemworksJson)
 export const triageDetailsSlot = slot('triageDetails', [] as string[])
+/** The items whose parts are listed under their row, and the parts left for later the person chose (coach.ts partRows). */
+export const partsOpenSlot = slot('partsOpen', [] as string[])
+export const partsChosenSlot = slot('partsChosen', [] as string[])
 /** The 好，做吧 the person pressed, on their way until their own turn ends (coach.ts GoneOn). */
 export const goneOnSlot = slot('goneOn', [] as GemworksJson)
 export const doingSlot = slot('doing', null as GemworksJson)

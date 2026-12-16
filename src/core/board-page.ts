@@ -14,7 +14,7 @@ import { artifactsOfItem } from "./artifacts.js";
 import type { Proposal } from "./growth.js";
 import type { Judge } from "./progress.js";
 import type { SharedDecision } from "./session-log.js";
-import { itemProgress, type CoachFlow, type CoachState, type WorkItem } from "./work.js";
+import { itemProgress, ownItems, type CoachFlow, type CoachState, type WorkItem } from "./work.js";
 
 /** A question the last turn of a session ended with. */
 export interface BoardAsk { question: string; options: readonly string[]; item?: string }
@@ -150,7 +150,7 @@ function flowPicture(flow: CoachFlow, on: readonly WorkItem[], t: Say): string[]
 /** The page. */
 export function boardPage(i: BoardPageInput): string {
   const t = i.t ?? SAY_ZH;
-  const open = i.items.filter((x) => x.status === "open" || x.status === "held").slice(0, SHOWN.items);
+  const open = ownItems(i.items).filter((x) => x.status === "open" || x.status === "held").slice(0, SHOWN.items);
   const out: string[] = [
     "=== meta",
     `title = "${label(t("Gemworks 看板 · {0}", i.project))}"`,

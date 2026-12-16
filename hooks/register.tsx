@@ -91,7 +91,7 @@ import { BOARD_READ_MS, LATE, LEDGER_MODEL, OWN_HOST, PANE_TITLE, PROMPTS_KEPT, 
 import type { Attention, Header } from '../dist/shell/board-app.js'
 import type { InitState } from '../dist/shell/board-state.js'
 import type { BoardHost } from '../dist/shell/board-host.js'
-import { answeredSlot, artifactMenuSlot, askedSlot, attentionSlot, boardProblemSlot, boardSlot, boundSlot, browserSlot, clientsSlot, coachFlowsSlot, coachFocusSlot, committedSlot, composeCutSlot, composedSlot, correctionsSlot, critiqueAgentsSlot, critiqueHeldSlot, critiqueRunsSlot, critiqueToldSlot, decisionsSeenSlot, decisionsShownSlot, deliveredSlot, dialogSlot, dismissedSlot, docsOpenSlot, doingSlot, doneOpenSlot, droppedOpenSlot, engineGapSlot, engineSlot, evidenceSlot, expandedSlot, expandedTurnSlot, exportedForSlot, exportedSlot, factsAtReplySlot, factsSlot, filterSlot, flowStateSlot, flowSwitchSlot, goneOnSlot, heldOpenSlot, hostSlot, initSlot, judgedSlot, lastFileSlot, leftAsksSlot, lensesSlot, localeSlot, madeAllSlot, madeElsewhereSlot, madeHereSlot, madeOnlineSlot, madeViewSlot, manualAnywhereSlot, manualExpandedSlot, manualMenuSlot, memoryAskedSlot, memoryEditSlot, memoryGroupSlot, memoryMenuSlot, memoryShownSlot, memorySlot, nodeSlot, notMadeSlot, notifiedSlot, notifiedWaitingSlot, openSessionSlot, originSlot, outwardSlot, passesSlot, pendingRuleSlot, pickedSlot, practicesSlot, preferPassedSlot, pressedSlot, problemSlot, projectSessionsSlot, promptsSlot, proposalsSlot, queuedSlot, reloadSlot, rootSlot, rulesSlot, runsSlot, seenInboxSlot, sessionFlowSlot, sessionLineSlot, sessionRunsSlot, sessionsAllSlot, sessionsDirSlot, settingsSlot, setupSlot, shareSlot, sharedTextSlot, shellSlot, startedAtSlot, tabSlot, tidyingSlot, todoSlot, toldSlot, toolMenuSlot, toolNamingSlot, toolQuerySlot, toolsOpenSlot, triageChoicesSlot, triageDetailsSlot, triageFoldedSlot, triageGroupsFoldedSlot, turnsShownSlot, usageBookSlot, usagePendingSlot, versionSlot, workOpenSlot, workUnfoldedSlot, workflowsSlot } from '../dist/shell/board-state.js'
+import { answeredSlot, artifactMenuSlot, askedSlot, attentionSlot, boardProblemSlot, boardSlot, boundSlot, browserSlot, clientsSlot, coachFlowsSlot, coachFocusSlot, committedSlot, composeCutSlot, composedSlot, correctionsSlot, critiqueAgentsSlot, critiqueHeldSlot, critiqueRunsSlot, critiqueToldSlot, decisionsSeenSlot, decisionsShownSlot, deliveredSlot, dialogSlot, dismissedSlot, docsOpenSlot, doingSlot, doneOpenSlot, droppedOpenSlot, engineGapSlot, engineSlot, evidenceSlot, expandedSlot, expandedTurnSlot, exportedForSlot, exportedSlot, factsAtReplySlot, factsSlot, filterSlot, flowStateSlot, flowSwitchSlot, goneOnSlot, heldOpenSlot, hostSlot, initSlot, judgedSlot, lastFileSlot, leftAsksSlot, lensesSlot, localeSlot, madeAllSlot, madeElsewhereSlot, madeHereSlot, madeOnlineSlot, madeViewSlot, manualAnywhereSlot, manualExpandedSlot, manualMenuSlot, memoryAskedSlot, memoryEditSlot, memoryGroupSlot, memoryMenuSlot, memoryShownSlot, memorySlot, nodeSlot, notMadeSlot, notifiedSlot, notifiedWaitingSlot, openSessionSlot, originSlot, outwardSlot, passesSlot, pendingRuleSlot, pickedSlot, practicesSlot, preferPassedSlot, pressedSlot, problemSlot, projectSessionsSlot, promptsSlot, proposalsSlot, queuedSlot, reloadSlot, rootSlot, rulesSlot, runsSlot, seenInboxSlot, sessionFlowSlot, sessionLineSlot, sessionRunsSlot, sessionsAllSlot, sessionsDirSlot, settingsSlot, setupSlot, shareSlot, sharedTextSlot, shellSlot, startedAtSlot, tabSlot, tidyingSlot, todoSlot, toldSlot, toolMenuSlot, toolNamingSlot, toolQuerySlot, toolsOpenSlot, triageChoicesSlot, triageDetailsSlot, partsOpenSlot, partsChosenSlot, triageFoldedSlot, triageGroupsFoldedSlot, turnsShownSlot, usageBookSlot, usagePendingSlot, versionSlot, workOpenSlot, workUnfoldedSlot, workflowsSlot } from '../dist/shell/board-state.js'
 import type { Slot } from '../dist/shell/board-state.js'
 
 // Gemworks's Claude Code shell. This module runs with no Node and no DOM: from
@@ -234,6 +234,8 @@ const triageFoldedAtom = atom({ plugin: 'gemworks', key: 'triageFolded' } as con
 const triageGroupsFoldedAtom = atom({ plugin: 'gemworks', key: 'triageGroupsFolded' } as const, triageGroupsFoldedSlot.initial)
 const triageChoicesAtom = atom({ plugin: 'gemworks', key: 'triageChoices' } as const, triageChoicesSlot.initial)
 const triageDetailsAtom = atom({ plugin: 'gemworks', key: 'triageDetails' } as const, triageDetailsSlot.initial)
+const partsOpenAtom = atom({ plugin: 'gemworks', key: 'partsOpen' } as const, partsOpenSlot.initial)
+const partsChosenAtom = atom({ plugin: 'gemworks', key: 'partsChosen' } as const, partsChosenSlot.initial)
 const goneOnAtom = atom({ plugin: 'gemworks', key: 'goneOn' } as const, goneOnSlot.initial)
 const doingAtom = atom({ plugin: 'gemworks', key: 'doing' } as const, doingSlot.initial)
 const proposalsAtom = atom({ plugin: 'gemworks', key: 'proposals' } as const, proposalsSlot.initial)
@@ -354,6 +356,8 @@ async function readSlot<T>($: EngineInterface, slot: Slot<T>): Promise<T> {
     case 'triageGroupsFolded': return (await read($, triageGroupsFoldedAtom)) as T
     case 'triageChoices': return (await read($, triageChoicesAtom)) as T
     case 'triageDetails': return (await read($, triageDetailsAtom)) as T
+    case 'partsOpen': return (await read($, partsOpenAtom)) as T
+    case 'partsChosen': return (await read($, partsChosenAtom)) as T
     case 'goneOn': return (await read($, goneOnAtom)) as T
     case 'doing': return (await read($, doingAtom)) as T
     case 'proposals': return (await read($, proposalsAtom)) as T
@@ -477,6 +481,8 @@ async function updateSlot<T>($: EngineInterface, slot: Slot<T>, change: (value: 
     case 'triageGroupsFolded': return (await update($, triageGroupsFoldedAtom, change as never)) as T
     case 'triageChoices': return (await update($, triageChoicesAtom, change as never)) as T
     case 'triageDetails': return (await update($, triageDetailsAtom, change as never)) as T
+    case 'partsOpen': return (await update($, partsOpenAtom, change as never)) as T
+    case 'partsChosen': return (await update($, partsChosenAtom, change as never)) as T
     case 'goneOn': return (await update($, goneOnAtom, change as never)) as T
     case 'doing': return (await update($, doingAtom, change as never)) as T
     case 'proposals': return (await update($, proposalsAtom, change as never)) as T

@@ -112,6 +112,13 @@ export type BoardAction =
   | { op: "triage-detail"; item: string; finding: string; open: boolean }
   /** A work item put aside by the person, or taken up again. */
   | { op: "work-hold"; id: string; held: boolean }
+  /** An item's parts (core/work.ts partsOf) listed under its row, or folded; a part left for later chosen or not. */
+  | { op: "parts-open"; id: string; open: boolean }
+  | { op: "part-choose"; id: string; on: boolean }
+  /** 拿出来做: the chosen parts left for later made the parts of a new work item on the item's flow, at its first step. */
+  | { op: "parts-take"; parent: string; parts: string[] }
+  /** 放弃勾中的: the chosen parts given up. */
+  | { op: "parts-drop"; parts: string[] }
   /** 转到本会话: another session's work item taken over by this one, which then offers its 好，做吧. */
   | { op: "work-take"; id: string }
   /** 生成简报: the item's brief written under the project's .geml/briefs/ and named in the prompt box, to send on or hand to another session. */

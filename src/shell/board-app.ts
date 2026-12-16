@@ -28,11 +28,11 @@ import { NO_FACTS, NO_MEMORY, bandLine, heldSteps, leadOf, newsOf, nowRows, open
 import type { AttentionFacts, AttentionMemory, Queued } from "./attention.js";
 import { SVG_XMLNS } from "./band.js";
 import type { BoardHost } from "./board-host.js";
-import { TURNS_SHOWN, answeredSlot, artifactMenuSlot, attentionSlot, boardSlot, boardProblemSlot, browserSlot, clientsSlot, coachFlowsSlot, coachFocusSlot, correctionsSlot, decisionsShownSlot, dialogSlot, dismissedSlot, docsOpenSlot, doingSlot, doneOpenSlot, droppedOpenSlot, evidenceSlot, expandedSlot, expandedTurnSlot, exportedSlot, exportedForSlot, factsAtReplySlot, factsSlot, filterSlot, flowStateSlot, flowSwitchSlot, goneOnSlot, heldOpenSlot, hostSlot, judgedSlot, lastFileSlot, leftAsksSlot, localeSlot, madeAllSlot, madeViewSlot, manualAnywhereSlot, manualExpandedSlot, manualMenuSlot, memorySlot, memoryEditSlot, memoryGroupSlot, memoryMenuSlot, memoryShownSlot, openSessionSlot, originSlot, outwardSlot, passesSlot, pendingRuleSlot, pickedSlot, practicesSlot, pressedSlot, problemSlot, projectSessionsSlot, promptsSlot, proposalsSlot, queuedSlot, read, reloadSlot, rootSlot, rulesSlot, seenInboxSlot, sessionFlowSlot, sessionLineSlot, sessionRunsSlot, sessionsAllSlot, sessionsDirSlot, settingsSlot, shareSlot, sharedTextSlot, shellSlot, tabSlot, tidyingSlot, toolMenuSlot, toolNamingSlot, toolQuerySlot, toolsOpenSlot, triageChoicesSlot, triageDetailsSlot, triageFoldedSlot, triageGroupsFoldedSlot, turnsShownSlot, update, usageBookSlot, usagePendingSlot, versionSlot, workOpenSlot, workUnfoldedSlot, workflowsSlot } from "./board-state.js";
+import { TURNS_SHOWN, answeredSlot, artifactMenuSlot, attentionSlot, boardSlot, boardProblemSlot, browserSlot, clientsSlot, coachFlowsSlot, coachFocusSlot, correctionsSlot, decisionsShownSlot, dialogSlot, dismissedSlot, docsOpenSlot, doingSlot, doneOpenSlot, droppedOpenSlot, evidenceSlot, expandedSlot, expandedTurnSlot, exportedSlot, exportedForSlot, factsAtReplySlot, factsSlot, filterSlot, flowStateSlot, flowSwitchSlot, goneOnSlot, heldOpenSlot, hostSlot, judgedSlot, lastFileSlot, leftAsksSlot, localeSlot, madeAllSlot, madeViewSlot, manualAnywhereSlot, manualExpandedSlot, manualMenuSlot, memorySlot, memoryEditSlot, memoryGroupSlot, memoryMenuSlot, memoryShownSlot, openSessionSlot, originSlot, outwardSlot, passesSlot, pendingRuleSlot, pickedSlot, practicesSlot, pressedSlot, problemSlot, projectSessionsSlot, promptsSlot, proposalsSlot, queuedSlot, read, reloadSlot, rootSlot, rulesSlot, seenInboxSlot, sessionFlowSlot, sessionLineSlot, sessionRunsSlot, sessionsAllSlot, sessionsDirSlot, settingsSlot, shareSlot, sharedTextSlot, shellSlot, tabSlot, tidyingSlot, toolMenuSlot, toolNamingSlot, toolQuerySlot, toolsOpenSlot, triageChoicesSlot, triageDetailsSlot, partsOpenSlot, partsChosenSlot, triageFoldedSlot, triageGroupsFoldedSlot, turnsShownSlot, update, usageBookSlot, usagePendingSlot, versionSlot, workOpenSlot, workUnfoldedSlot, workflowsSlot } from "./board-state.js";
 import type { GemworksJson, GemworksTab } from "./board-state.js";
 import { BOARD_ID, DIALOG_ID, heldRows, HOME_TAB, paneRows, projectPath, sessionLabel, TAB_IDS, tabs, toolSuggestions } from "./board.js";
 import type { BoardRow, TurnMoved } from "./board.js";
-import { ANYWHERE_FOLDED, COACH_FLOWS, closeEvent, flowsIn, goneOnSent, holdEvent, pressEvent, readCoachFlow, turnWords, workItemsOf } from "./coach.js";
+import { ANYWHERE_FOLDED, COACH_FLOWS, closeEvent, flowsIn, goneOnSent, holdEvent, pressEvent, readCoachFlow, takeOutEvents, turnWords, workItemsOf } from "./coach.js";
 import type { CoachFlow, CoachFocus, Doing, GoneOn, WorkGroup, WorkItem } from "./coach.js";
 import { envParts, remoteInPlay } from "./env.js";
 import type { AttachedClient, HostInfo } from "./env.js";
@@ -322,6 +322,41 @@ export async function act($: BoardHost, action: BoardAction, surface?: string): 
     case 'triage-open': await update($, triageFoldedSlot, (was) => [...((was ?? []) as string[]).filter((i) => i !== action.item), ...(action.open ? [] : [action.item])]); return
     case 'triage-group': await update($, triageGroupsFoldedSlot, (was) => [...((was ?? []) as string[]).filter((g) => g !== action.group), ...(action.open ? [] : [action.group])]); return
     case 'triage-detail': await update($, triageDetailsSlot, (was) => [...((was ?? []) as string[]).filter((k) => k !== `${action.item}:${action.finding}`), ...(action.open ? [`${action.item}:${action.finding}`] : [])]); return
+    // An item's parts listed under its row or folded; a part left for later chosen or not.
+    case 'parts-open': await update($, partsOpenSlot, (was) => [...((was ?? []) as string[]).filter((i) => i !== action.id), ...(action.open ? [action.id] : [])]); return
+    case 'part-choose': await update($, partsChosenSlot, (was) => [...((was ?? []) as string[]).filter((i) => i !== action.id), ...(action.on ? [action.id] : [])]); return
+    // 拿出来做: the chosen parts left for later become the parts of a new item, at its flow's first step, whose questions
+    // are answered once for all of them; its title the first part's, 等 n 条.
+    case 'parts-take': {
+      const items = await workItems($)
+      const parent = items.find((i) => i.id === action.parent)
+      const flow = (await coachFlowsKept($)).find((f) => f.name === parent?.flow)
+      const parts = items.filter((i) => action.parts.includes(i.id) && i.parent === action.parent && i.status === 'held')
+      const first = parts[0]
+      if (parent === undefined || flow === undefined || first === undefined) return
+      const t = await wordsNow($)
+      const at = await nowIso($)
+      const stamp = Date.parse(at).toString(36).slice(-6)
+      let n = 0
+      while (items.some((i) => i.id === `${stamp}${n}`)) n++
+      const made = { id: `${stamp}${n}`, title: parts.length > 1 ? t('{0} 等 {1} 条', first.title, parts.length) : first.title, goal: parts.map((p) => p.title).join(t('、')) }
+      await appendOwn($, (so) => takeOutEvents(parts, flow, made, at, currentTurn(so)))
+      await update($, partsChosenSlot, (was) => ((was ?? []) as string[]).filter((i) => !action.parts.includes(i)))
+      await loadProjectSessions($)
+      signoffAfter($, [parent.id, made.id])
+      return
+    }
+    // 放弃勾中的: the chosen parts given up; their item's sheet says so.
+    case 'parts-drop': {
+      const parts = (await workItems($)).filter((i) => action.parts.includes(i.id) && i.parent !== undefined && i.status !== 'dropped')
+      if (parts.length === 0) return
+      const at = await nowIso($)
+      await appendOwn($, (so) => parts.map((p) => closeEvent(p, 'dropped', at, currentTurn(so))))
+      await update($, partsChosenSlot, (was) => ((was ?? []) as string[]).filter((i) => !action.parts.includes(i)))
+      await loadProjectSessions($)
+      signoffAfter($, [...new Set(parts.map((p) => p.parent as string))])
+      return
+    }
     // A work item's brief: written by the bridge beside the record the session writes to, and named in the prompt box; the press sends nothing.
     case 'work-brief': {
       const t = await wordsNow($)
@@ -1918,6 +1953,7 @@ export async function tabRows($: BoardHost, e: { surface: string; props: { bodyC
       unfolded: (await read($, workUnfoldedSlot)) as string | null, sessions: ((await read($, projectSessionsSlot)) as unknown as SessionSummary[] | null) ?? [],
       proposals: await proposalsKept($), rules: await rulesKept($), skipped: skippedSteps(await workItems($), await coachFlowsKept($), await proposalsKept($)),
       gone: await goneOnKept($), doing: await doingKept($),
+      parts: { open: ((await read($, partsOpenSlot)) as string[] | null) ?? [], chosen: ((await read($, partsChosenSlot)) as string[] | null) ?? [] },
       ...(tab === 'flow' ? { ledger: await ledgerKept($) } : {}),
     } } : {}),
     exportedFor, doneOpen, droppedOpen, sessionItem: sessionFlow as string | null, ...(tab === 'sessions' ? { moved: await movedOf($, t) } : {}), sessionLimit: await read($, turnsShownSlot), picked: ((await read($, pickedSlot)) as string[] | null) ?? [], tidying: (await read($, tidyingSlot)) === true, sessionRuns: (sessionRuns as unknown as string[] | null) ?? [],

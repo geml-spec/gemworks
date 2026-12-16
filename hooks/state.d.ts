@@ -208,6 +208,9 @@ declare module 'claude-code' {
       triageChoices: GemworksJson
       /** The findings whose why, where and fix are open under them, as `<item>:<finding>`. */
       triageDetails: string[]
+      /** The items whose parts are listed under their row, and the parts left for later the person chose. */
+      partsOpen: string[]
+      partsChosen: string[]
       /** The 好，做吧 the person pressed, on their way until their own turn ends. */
       goneOn: GemworksJson
       /** The work item the person's own turn took up (coach.ts Doing), as it stood then; null when no such turn runs. */

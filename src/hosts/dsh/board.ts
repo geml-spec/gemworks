@@ -27,7 +27,7 @@ import { langOf, wordsFor } from "../../shell/text.js";
 import type { Asked } from "../../core/ask-tool.js";
 import type { Proposal } from "../../core/growth.js";
 import type { Practice } from "../../core/practices.js";
-import type { CoachFlow, WorkItem } from "../../core/work.js";
+import { turnItem, type CoachFlow, type WorkItem } from "../../core/work.js";
 
 /** One session under supervision, as the plugin keeps it. */
 export interface Supervision {
@@ -258,7 +258,7 @@ export function coachBoardReply(c: CoachData, q: BoardQuery, now: string, locale
     filter: q.filter, expanded: q.expanded, prompts: [], sessionItem: null, sessionRuns: [], evidence: null, doneOpen: true, flowState: null, switching: false, workflows: null,
     usage: {}, dismissed: [], toolQuery: "", toolMenu: null, toolNaming: null, toolsOpen: [], coach: coachInput(c),
   });
-  const own = c.items.find((i) => i.status === "open" && i.session === c.own);
+  const own = turnItem(c.items, c.own);
   return {
     tabs: tabs(t, DSH_COACH_TABS),
     header: { item: own !== undefined ? `#${own.id} ${own.title}` : "", workflow: "", refusals: 0, paused: false, ...(versions !== undefined ? { version: versions.gemworks } : {}) },

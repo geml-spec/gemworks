@@ -127,12 +127,16 @@ test("what the model is told: the checklist beside its step once, and beside eac
   assert.deepEqual(workContext(past, [FEATURE]), ["[gemworks] work items on the way: #w0 «导出» (feature: met settle; at mockup 方案)"]);
 });
 
-test("the board's row: what the step still asks before any other word on it, and unfolded each thing with its answer; in English no word of the flow's is left in Chinese", () => {
+test("the board's row: how many things the step still asks before any other word on it, the model drafting them on a press, and unfolded each thing with its answer; in English no word of the flow's is left in Chinese", () => {
   const zh = wordsFor("zh");
   const item = workItemsOf([session("s1", [report({ needs: "你再定两项", answered: [...ALL.slice(0, 3), { item: "acceptance", answer: "逐条给证据：".padEnd(80, "长") }] })])], [FEATURE])[0];
   const rows = workRows([item], [FEATURE], zh, { unfolded: item.id });
   const row = rows.find((r) => r.key === `work-${item.id}`);
-  assert.equal(row.detail, "还需：需求还有 1 项没答（不做什么）");
+  assert.equal(row.detail, "需求 1 项没答");
+  // Not 好了 with a thing unanswered: the model drafts it (the step in the prompt box, as 开始执行 puts it), the person goes over it.
+  assert.deepEqual(row.actions.map((a) => [a.label, a.action.op, a.action.next]), [["起草需求", "work-go-on", `起草 #${item.id} 的需求：不做什么`]]);
+  const held = workRows([{ ...item, status: "held" }], [FEATURE], zh, { open: ["held"] }).find((r) => r.kind === "work");
+  assert.equal(held.detail, "还需：你再定两项", "put aside, it says nothing of what the step asks: that is for when it is taken up again");
   const under = rows.slice(rows.indexOf(row) + 1).filter((r) => r.kind === "text").map((r) => r.text);
   assert.deepEqual(under.slice(0, 5), ["需求", "参照物  reference 的答案", "定义存在哪  definition 的答案", "现状  current 的答案", "不做什么  未答"]);
   assert.ok(under[5].startsWith("怎么验收  逐条给证据：") && under[5].endsWith("…") && under[5].length < 70, "a long answer is one line here; the sheet has the whole of it");
@@ -143,7 +147,8 @@ test("the board's row: what the step still asks before any other word on it, and
   const enUnder = enRows.slice(enRows.findIndex((r) => r.kind === "work") + 1).filter((r) => r.kind === "text").map((r) => r.text);
   assert.deepEqual(enUnder.slice(0, 2), ["Requirements", "Reference  reference 的答案"]);
   assert.equal(enUnder[4], "Out of scope  Not answered");
-  assert.equal(enRows.find((r) => r.kind === "work").detail, "Needs: Requirements has 1 unanswered (Out of scope)");
+  assert.equal(enRows.find((r) => r.kind === "work").detail, "Requirements: 1 unanswered");
+  assert.equal(enRows.find((r) => r.kind === "work").actions[0].label, "Draft Requirements");
   assert.ok(flowsIn([FEATURE], en)[0].states[0].checklist.every((c) => !/[一-鿿]/.test(c.title)));
   assert.ok(flowsIn([FEATURE], wordsFor("ja"))[0].states[0].checklist.every((c) => c.title !== ""));
 });

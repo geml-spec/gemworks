@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { ANYWHERE_FOLDED, closeEvent, COACH_FLOWS, coachBand, doingNote, flowsIn, goneOnAfterTurn, goneOnSent, growthDays, GROWTH_SHOWN, goneOnNote, holdEvent, itemHistory, ledgerCardRows, manualRows, turnWords, itemProgress, metOf, pressEvent, readCoachFlow, stripText, turnItem, WORK_SHOWN, workContext, workEvents, workItemsOf, workPrompt, workRows } from "../../dist/shell/coach.js";
+import { ANYWHERE_FOLDED, closeEvent, COACH_FLOWS, coachBand, doingNote, flowsIn, goneOnAfterTurn, goneOnSent, growthDays, GROWTH_SHOWN, goneOnNote, holdEvent, itemHistory, ledgerCardRows, manualRows, turnWords, itemProgress, metOf, pressEvent, readCoachFlow, stripText, takeOutEvents, turnItem, WORK_SHOWN, workContext, workEvents, workItemsOf, workPrompt, workRows } from "../../dist/shell/coach.js";
 import { parseLog, summarize } from "../../dist/core/session-log.js";
 import { wordsFor } from "../../dist/shell/text.js";
 
@@ -647,4 +647,77 @@ test("the band's line for an item whose flow cannot be read: its flow's name, wh
   assert.equal(coachBand([item({ flow: "gone", goal: "" })], flows, "s1", t).note, "还需：你按一次跳过");
   const idle = coachBand([item({ met: [m("reproduce")], needs: "" })], flows, "s1", t);
   assert.deepEqual([idle.verb, idle.note, idle.actions], ["bugfix", "找根因", []], "nothing next: no 开始执行");
+});
+
+// An item's parts (core/work.ts partsOf): the findings of its critique the person took or left for later, listed under
+// it instead of as items of their own; the item held at its work step while any is still to fix (改完再回到验收).
+const part = (id, status, over = {}) => ({ id, flow: "feature", title: `问题 ${id}`, state: "settle", needs: "", goal: `改 ${id}`, status, at: "2026-12-15T09:00:00Z", session: "s1", met: [], next: `改 ${id}`, parent: "p1", finding: id, ...over });
+const parent = (over = {}) => ({ id: "p1", flow: "feature", title: "起步流程加定稿", state: "confirm", needs: "", goal: "", status: "open", at: "2026-12-15T10:00:00Z", session: "s1", met: ["settle", "mockup", "build", "verify", "critique"].map((s) => m(s)), next: "", ...over });
+
+test("an item's parts are listed under it, counted by how they stand; listed, the ones left for later are chosen and taken out together or given up", () => {
+  const items = [parent(), part("x1", "open"), part("x2", "held"), part("x3", "held"), part("x4", "done"), part("x5", "dropped")];
+  const rows = workRows(items, [flow("feature")], t, { own: "s1" });
+  assert.deepEqual(rows.filter((r) => r.kind === "work").map((r) => r.key), ["work-p1"], "the parts are no rows of their own");
+  const line = rows.find((r) => r.key === "parts-p1");
+  assert.equal(line.lead, "评论 4 条：要改 1 · 以后再说 2 · 已改 1", "made of its critique's findings; the one given up not counted");
+  assert.deepEqual(line.items[0].action, { op: "parts-open", id: "p1", open: true });
+  assert.equal(rows.filter((r) => r.kind === "check").length, 0, "folded: the line alone");
+  const open = workRows(items, [flow("feature")], t, { own: "s1", partsOpen: ["p1"], partsChosen: ["x2", "x1"] });
+  const under = open.slice(open.findIndex((r) => r.key === "parts-p1") + 1);
+  assert.deepEqual(under.slice(0, 4).map((r) => (r.kind === "check" ? `${r.on ? "[x]" : "[ ]"} ${r.label}` : r.text)), ["○ 要改 · 问题 x1", "[x] 问题 x2", "[ ] 问题 x3", "✓ 已改 · 问题 x4"]);
+  assert.deepEqual(under[4].items.map((b) => [b.label, b.action]), [["拿出来做（1 条）", { op: "parts-take", parent: "p1", parts: ["x2"] }], ["放弃勾中的", { op: "parts-drop", parts: ["x2"] }]], "only a part left for later is chosen");
+  // Taken out together into an item of their own: 功能点, its critique not met.
+  const taken = workRows([parent({ id: "n1", met: [], state: "settle" }), part("x2", "open", { parent: "n1" })], [flow("feature")], t, {});
+  assert.equal(taken.find((r) => r.key === "parts-n1").lead, "功能点 1：要改 1");
+});
+
+test("parts still to fix hold the item at its work step: the row says to fix them and go back to 验收, the model is told which, and it does not get past that step until they are done", () => {
+  const items = workItemsOf([{ id: "s1", last: "2026-12-15T10:00:00Z", turns: [], files: [], commits: [], items: [
+    { t: "item", turn: 1, ...parent(), met: ["settle", "mockup", "build", "verify", "critique"].map((s) => m(s)) },
+    { t: "item", turn: 1, ...part("x1", "open") },
+    { t: "item", turn: 1, ...part("x2", "held") },
+  ] }], [flow("feature")]);
+  const p1 = items.find((i) => i.id === "p1");
+  assert.equal(p1.holds, "build");
+  assert.equal(stripText(itemProgress(p1, flow("feature")).cells.map((c) => ({ title: c.id, cell: c.cell }))), "✓settle ✓mockup ▸build ·verify ✓critique ·confirm ·done");
+  const row = workRows(items, [flow("feature")], t, { own: "s1" }).find((r) => r.key === "work-p1");
+  assert.equal(row.detail, "下一步：改完 1 条要改的，再回到验收");
+  assert.deepEqual(row.actions[0].action, { op: "work-go-on", id: "p1", next: "改完 #p1 的 1 条要改的，再回到验收", at: p1.at });
+  assert.match(workContext(items, [flow("feature")])[0], /#p1 «起步流程加定稿» \(feature: met settle, mockup, critique; at build 实现, parts to fix \(report each with status done once fixed\): #x1 «问题 x1»\)$/);
+  assert.ok(!workContext(items, [flow("feature")])[0].includes("#x2"), "a part left for later is not the model's to fix");
+  // Sent back by the triage, the model meets 实现 again only once its part is reported done, in the same call or before.
+  const back = items.map((i) => (i.id === "p1" ? { ...i, met: i.met.filter((x) => x.step !== "build" && x.step !== "verify"), holds: undefined } : i));
+  const early = workEvents({ items: [{ id: "p1", flow: "feature", title: "起步流程加定稿", met: ["settle", "mockup", "build"] }] }, [flow("feature")], back, "2026-12-16T00:00:00Z", 2, () => "n");
+  assert.match(early.errors[0], /#p1 has 1 part\(s\) still to fix \(#x1 «问题 x1»\)/);
+  const both = workEvents({ items: [{ id: "x1", flow: "feature", title: "问题 x1", status: "done" }, { id: "p1", flow: "feature", title: "起步流程加定稿", met: ["settle", "mockup", "build"] }] }, [flow("feature")], back, "2026-12-16T00:00:00Z", 2, () => "n");
+  assert.deepEqual([both.errors, both.events.map((e) => [e.id, e.status, e.state])], [[], [["x1", "done", "settle"], ["p1", "open", "verify"]]]);
+  // All fixed: nothing holds it.
+  assert.equal(workItemsOf([{ id: "s1", last: "", turns: [], files: [], commits: [], items: [{ t: "item", turn: 1, ...parent() }, { t: "item", turn: 1, ...part("x1", "done") }] }], [flow("feature")]).find((i) => i.id === "p1").holds, undefined);
+});
+
+test("a closed item stands among the work put aside while it has parts left for later, with no 取消暂缓 of its own; the band, the flow tab and the turn's item skip the parts", () => {
+  const items = [parent({ status: "done", met: [...parent().met, m("confirm")], state: "done", needs: "你确认这件做完了" }), part("x1", "held"), part("x2", "done")];
+  const rows = workRows(items, [flow("feature")], t, { open: ["held"] });
+  assert.equal(rows.find((r) => r.kind === "section").text, "已暂缓");
+  const row = rows.find((r) => r.key === "work-p1");
+  assert.deepEqual([row.detail, row.actions], ["", []], "closed: what it needed is behind it, and nothing to take up but its parts");
+  assert.equal(workRows([items[0], part("x1", "done")], [flow("feature")], t, { open: ["held"] }).length, 0, "none left for later: gone from the tab");
+  const going = [parent(), part("x1", "open", { at: "2026-12-16T00:00:00Z" })];
+  assert.equal(turnItem(going, "s1").id, "p1", "the newest on the way is a part: the turn is about its item");
+  assert.equal(coachBand(going, [flow("feature")], "s1", t).title, "起步流程加定稿");
+  assert.ok(!manualRows(going, [flow("feature")], [], t, { focus: null, expanded: null, menu: null }).some((r) => r.key === "work-x1"));
+});
+
+test("拿出来做: the chosen parts left for later become the parts of a new item at its flow's first step; a later report or press in the same session keeps the item a part is under", () => {
+  const was = [parent({ status: "done", met: [...parent().met, m("confirm")] }), part("x1", "held"), part("x2", "held"), part("x3", "held")];
+  const events = takeOutEvents([was[1], was[2]], flow("feature"), { id: "n1", title: "问题 x1 等 2 条", goal: "问题 x1、问题 x2" }, "2026-12-16T01:00:00Z", 4);
+  assert.deepEqual(events.map((e) => [e.id, e.status, e.state, e.parent ?? null, e.finding ?? null]), [["n1", "open", "settle", null, null], ["x1", "open", "settle", "n1", "x1"], ["x2", "open", "settle", "n1", "x2"]]);
+  assert.deepEqual(takeOutEvents([], flow("feature"), { id: "n1", title: "", goal: "" }, "", 4), []);
+  // In one session's record, the press after the take-out names no parent: the session's summary keeps the item it is under.
+  const at = (i) => `2026-12-16T0${i}:00:00Z`;
+  const log = [{ t: "session", id: "s1", host: "claude-code", at: at(0) }, ...was.map((i) => ({ t: "item", turn: 1, ...i, at: at(0) })), ...events, { t: "item", turn: 5, ...holdEvent({ ...was[1], status: "open" }, true, at(2), 5) }];
+  const items = workItemsOf([summarize(parseLog(log.map((e) => JSON.stringify(e)).join("\n")))], [flow("feature")]);
+  assert.deepEqual(items.filter((i) => i.parent !== undefined).map((i) => [i.id, i.parent, i.finding, i.status]).sort(), [["x1", "n1", "x1", "held"], ["x2", "n1", "x2", "open"], ["x3", "p1", "x3", "held"]]);
+  const rows = workRows(items, [flow("feature")], t, { open: ["held"] });
+  assert.deepEqual(rows.filter((r) => r.kind === "presses").map((r) => r.lead), ["功能点 2：要改 1 · 以后再说 1", "评论 1 条：以后再说 1"]);
 });

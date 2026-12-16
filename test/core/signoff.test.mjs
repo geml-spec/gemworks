@@ -146,3 +146,23 @@ test("the work tool writes the item's sheet; a commit of its turns is on it; don
   assert.equal(kept().length, 1, "nothing new to say: no second version");
   assert.equal(readFileSync(join(root, ".geml", "signoffs", `${item.id}.geml`), "utf8"), sheet);
 });
+
+test("a part has no sheet of its own: its item's is written in its place, and says where each part made of a finding stands", () => {
+  const root = gitRepo();
+  const ev = (over) => ({ t: "item", turn: 1, at: AT, flow: "feature", state: "settle", needs: "", goal: "", status: "open", met: [], ...over });
+  const steps = ["settle", "mockup", "build", "verify", "critique"].map((step) => ({ step, at: AT, turn: 1 }));
+  appendSession(root, "claude-code", "s1", () => [
+    ev({ id: "p1", title: "加定稿", state: "build", met: steps.slice(0, 2).concat(steps[4]) }),
+    { t: "findings", turn: 1, at: AT, item: "p1", findings: [{ id: "f1", severity: "must", title: "没转义", why: "会坏", lenses: ["正确性"] }, { id: "f2", severity: "taste", title: "说法", why: "两种", lenses: ["文案"] }] },
+    { t: "triage", turn: 1, at: AT, item: "p1", critique: AT, picks: [{ finding: "f1", verdict: "take", child: "c1" }, { finding: "f2", verdict: "later", child: "c2" }] },
+    ev({ id: "c1", title: "没转义", parent: "p1", finding: "f1", status: "done" }),
+    ev({ id: "c2", title: "说法", parent: "n1", finding: "f2" }),
+    ev({ id: "n1", title: "说法" }),
+  ], AT);
+  const written = writeSignoffs(root, ["c1"], "zh");
+  assert.deepEqual(written.map((p) => p.replace(/\\/g, "/").split("/").at(-1)), ["p1.geml"]);
+  const sheet = readFileSync(signoffPath(root, "p1"), "utf8");
+  assert.deepEqual(errorsOf(sheet), []);
+  assert.ok(sheet.includes("| 采纳 → #c1 · 已改 |"), sheet);
+  assert.ok(sheet.includes("| 以后 → #c2 · 未改 在 #n1 |"), "taken out into an item of its own: the sheet says which");
+});
