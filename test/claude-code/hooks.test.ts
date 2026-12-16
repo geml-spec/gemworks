@@ -3824,3 +3824,29 @@ test('an outward action is asked about before it runs, with no workflow: 本次�
   expect(String(again.deny)).toMatch(/did not let this outward action through/)
   await pane.unmount()
 })
+
+test('what another session did to an item after this one last read the record stands: the work tool reads it again first, and a report naming no status leaves a closed item closed', async ($, on) => {
+  const w = world(on)
+  w.sessionsDir = LOGS
+  w.files.set(`${ROOT}/.geml/coach/bugfix.geml`, BUGFIX)
+  on('prompt.submit', ($, e) => ({ text: e.text }))
+  const clock = await start($, on)
+  await clock.advance(1)
+  await $.prompt.submit({ text: '导出跳过还是存了', wait: false, origin: COMPOSER })
+  const made = await $.tool.call({ tool: 'mcp__gemworks__work', tool_use_id: 'w1', items: [{ title: '导出跳过不留', flow: 'bugfix', needs: '你按一次跳过' }] })
+  const id = /#(\w+)/.exec(String(made.text ?? made.result))?.[1] ?? ''
+  expect(id).not.toBe('')
+  // Closed on another session's board while this session's turn runs: this session has not read the record since.
+  await clock.advance(1000)
+  const at = new Date(clock.now()).toISOString()
+  w.files.set(`${LOGS}/claude-code-other.jsonl`, [
+    { t: 'session', id: 'other', host: 'claude-code', at },
+    { t: 'item', turn: 1, at, id, flow: 'bugfix', title: '导出跳过不留', state: 'reproduce', needs: '你按一次跳过', goal: '', status: 'done', met: [] },
+  ].map((x) => JSON.stringify(x)).join('\n') + '\n')
+  await clock.advance(1000)
+  const told = await $.tool.call({ tool: 'mcp__gemworks__work', tool_use_id: 'w2', items: [{ id, title: '导出跳过不留', flow: 'bugfix', needs: '等你看' }] })
+  expect(String(told.text ?? told.result), 'still closed').toContain(', done)')
+  const again = await $.tool.call({ tool: 'mcp__gemworks__work', tool_use_id: 'w3', items: [{ id, title: '导出跳过不留', flow: 'bugfix', status: 'open' }] })
+  expect(String(again.text ?? again.result), 'taken up again when said').not.toContain(', done)')
+})
+

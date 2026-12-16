@@ -318,7 +318,7 @@ export const WORK_TOOL = {
             next: { type: "string", description: "What you will do next for it: one short sentence in the person's language, as it would follow 「下一步：」 on the board." },
             needs: { type: "string", description: "What it still needs to leave the step it stands at: one short phrase, in the person's language." },
             goal: { type: "string", description: "What it should be at the end: one short sentence, in the person's language." },
-            status: { type: "string", enum: ["open", "done", "dropped"], description: "done once the person said it is, or for a part to fix (listed under its item), once it is fixed; dropped when given up. Default open." },
+            status: { type: "string", enum: ["open", "done", "dropped"], description: "done once the person said it is, or for a part to fix (listed under its item), once it is fixed; dropped when given up; open to take up again one that was closed. Left out: a new item is open, one on record keeps how it stands." },
           },
           required: ["title", "flow"],
           additionalProperties: false,
@@ -477,7 +477,9 @@ export function workEvents(args: Record<string, unknown>, flows: readonly CoachF
     const accepted = mergeAccepted(was?.accepted, lines);
     const owes = was?.flow === flow.name ? was.owes : undefined;
     const p = itemProgress({ met, ...(owes !== undefined ? { owes } : {}) }, flow);
-    const status = p.whose === "done" ? "done" : x["status"] === "done" || x["status"] === "dropped" ? x["status"] : was?.status === "held" ? "held" : "open";
+    // A status left out keeps how it stands: a report that names none never takes up again what the person closed or put
+    // aside (only they take an item up from 已暂缓; a closed one is taken up again by an open said outright).
+    const status = p.whose === "done" ? "done" : x["status"] === "done" || x["status"] === "dropped" ? x["status"] : was?.status === "held" ? "held" : x["status"] !== "open" && (was?.status === "done" || was?.status === "dropped") ? was.status : "open";
     const next = typeof x["next"] === "string" ? x["next"].trim() : was?.next ?? "";
     events.push({
       t: "item", turn, at, id: was?.id ?? newId(n), flow: flow.name, title, state: p.here ?? finalOf(flow),

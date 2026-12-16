@@ -232,13 +232,13 @@ export async function act($: BoardHost, action: BoardAction, surface?: string): 
     case 'work-hold':
     case 'work-take':
     case 'work-close': {
-      const item = (await workItems($)).find((i) => i.id === action.id)
+      const items = await freshWorkItems($)
+      const item = items.find((i) => i.id === action.id)
       const flow = (await coachFlowsKept($)).find((f) => f.name === item?.flow)
       if (item === undefined || (flow === undefined && action.op === 'work-meet')) return
       const at = await nowIso($)
       // 标为完成 with parts still to fix: done as it is, and those parts taken out together into a new item, so none
       // is left to fix under an item that is closed.
-      const items = await workItems($)
       const fixing = action.op === 'work-close' && action.status === 'done' && flow !== undefined ? items.filter((i) => i.parent === item.id && i.status === 'open') : []
       const made = fixing.length > 0 ? takenOut(items, fixing, at, await wordsNow($)) : undefined
       await appendOwn($, (so) => [
@@ -259,6 +259,7 @@ export async function act($: BoardHost, action: BoardAction, surface?: string): 
     // The person's word on findings of a critique: the items made of those taken or left for later, the critique step
     // met once every finding has it (core/critique.ts triageEvents); the sheet says each word.
     case 'critique-pick': {
+      await loadProjectSessions($)
       const waiting = await triageOf($, action.item)
       const flow = (await coachFlowsKept($)).find((f) => f.name === waiting?.item.flow)
       if (waiting === undefined || flow === undefined || waiting.critique.at !== action.critique) return
@@ -334,7 +335,7 @@ export async function act($: BoardHost, action: BoardAction, surface?: string): 
     // 拿出来做: the chosen parts left for later become the parts of a new item, at its flow's first step, whose questions
     // are answered once for all of them; its title the first part's, 等 n 条.
     case 'parts-take': {
-      const items = await workItems($)
+      const items = await freshWorkItems($)
       const parent = items.find((i) => i.id === action.parent)
       const flow = (await coachFlowsKept($)).find((f) => f.name === parent?.flow)
       const parts = items.filter((i) => action.parts.includes(i.id) && i.parent === action.parent && i.status === 'held')
@@ -349,7 +350,7 @@ export async function act($: BoardHost, action: BoardAction, surface?: string): 
     }
     // 放弃勾中的: the chosen parts given up; their item's sheet says so.
     case 'parts-drop': {
-      const parts = (await workItems($)).filter((i) => action.parts.includes(i.id) && i.parent !== undefined && i.status !== 'dropped')
+      const parts = (await freshWorkItems($)).filter((i) => action.parts.includes(i.id) && i.parent !== undefined && i.status !== 'dropped')
       if (parts.length === 0) return
       const at = await nowIso($)
       await appendOwn($, (so) => parts.map((p) => closeEvent(p, 'dropped', at, currentTurn(so))))
@@ -1334,6 +1335,16 @@ export async function openAsks($: BoardHost): Promise<Asked[]> {
 }
 
 /** The work items the project's sessions reported, as they stand now; those of the sessions this one carries on are its own. */
+/**
+ * The work items as the record stands now, for what is written from them (a press, a report, a pick): read again
+ * first, as another session may have written to it since this one last did, and an event made from what this one
+ * held then would undo it. Never from a drawing: reading again writes the state the board is drawn from.
+ */
+export async function freshWorkItems($: BoardHost): Promise<WorkItem[]> {
+  await loadProjectSessions($)
+  return workItems($)
+}
+
 export async function workItems($: BoardHost): Promise<WorkItem[]> {
   const items = workItemsOf(((await read($, projectSessionsSlot)) as unknown as SessionSummary[] | null) ?? [], await coachFlowsKept($))
   const line = ((await read($, sessionLineSlot)) as string[] | null) ?? []

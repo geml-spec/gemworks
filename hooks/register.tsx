@@ -87,7 +87,7 @@ import { mayWriteOnlineDoc, onlineDocWrites } from '../dist/core/online-docs.js'
 import type { Judge } from '../dist/core/progress.js'
 import { BRAND_RED } from '../dist/shell/band.js'
 import { inputAction } from '../dist/shell/board.js'
-import { BOARD_READ_MS, LATE, LEDGER_MODEL, OWN_HOST, PANE_TITLE, PROMPTS_KEPT, STORE_SETTINGS, STRICT_FLOW, act, appendOwn, attentionNow, attentionOnPrompt, bandNow, bar, boardView, briefFor, capture, coachFlows, coachFlowsKept, correctionsKept, dialogRows, dismissedOf, doingKept, envNow, gemlDir, goneOnKept, headerRows, inboxOf, loadBoard, loadCorrections, loadFacts, loadGrowth, loadMemory, loadOutward, loadPractices, loadProjectSessions, loadStored, logsRead, marketplaceOf, nowIso, openBoard, ownLogText, practicesKept, pressSay, pressSent, proposalsKept, readAttention, readBoard, readPrompts, readQueued, readSettings, readShell, reasonOf, restoreFromLog, rulesKept, saveProposals, saveRules, setQueued, setTurnBusy, settingsStale, share, shareStatus, signoffAfter, storePrompts, storeUsage, tabRows, takeOption, themeLedger, traceLine, turnBusy, usageDrawn, within, wordsNow, workItems, writeRule } from '../dist/shell/board-app.js'
+import { BOARD_READ_MS, LATE, LEDGER_MODEL, OWN_HOST, PANE_TITLE, PROMPTS_KEPT, STORE_SETTINGS, STRICT_FLOW, act, appendOwn, attentionNow, attentionOnPrompt, bandNow, bar, boardView, briefFor, capture, coachFlows, coachFlowsKept, correctionsKept, dialogRows, dismissedOf, doingKept, envNow, gemlDir, goneOnKept, headerRows, inboxOf, loadBoard, loadCorrections, loadFacts, loadGrowth, loadMemory, loadOutward, loadPractices, loadProjectSessions, loadStored, logsRead, marketplaceOf, nowIso, openBoard, ownLogText, practicesKept, pressSay, pressSent, proposalsKept, readAttention, readBoard, readPrompts, readQueued, readSettings, readShell, reasonOf, restoreFromLog, rulesKept, saveProposals, saveRules, setQueued, setTurnBusy, settingsStale, share, shareStatus, signoffAfter, storePrompts, storeUsage, tabRows, takeOption, themeLedger, traceLine, turnBusy, usageDrawn, within, wordsNow, workItems, freshWorkItems, writeRule } from '../dist/shell/board-app.js'
 import type { Attention, Header } from '../dist/shell/board-app.js'
 import type { InitState } from '../dist/shell/board-state.js'
 import type { BoardHost } from '../dist/shell/board-host.js'
@@ -641,7 +641,7 @@ async function recordFindings($: EngineInterface, event: unknown): Promise<ToolC
   if ((event as { agentId?: string }).agentId !== undefined) return { result: 'Not recorded: the main conversation hands the critique back, once its lenses are merged and checked.' }
   if ((await read($, sessionsDirAtom)) === null) return { result: 'Nothing recorded: this project has no shared session record yet (gemworks has not read the repository).' }
   const flows = await coachFlows(hostOf($))
-  const items = await workItems(hostOf($))
+  const items = await freshWorkItems(hostOf($))
   const at = await nowIso(hostOf($))
   let read_: ReturnType<typeof readFindings> = { errors: [] }
   await appendOwn(hostOf($), (so) => {
@@ -2063,7 +2063,7 @@ async function recordWork($: EngineInterface, event: unknown): Promise<ToolCallR
   if ((event as { agentId?: string }).agentId !== undefined) return { result: 'Not recorded: only the main conversation reports work items.' }
   if ((await read($, sessionsDirAtom)) === null) return { result: 'Nothing recorded: this project has no shared session record yet (gemworks has not read the repository).' }
   const flows = await coachFlows(hostOf($))
-  const items = await workItems(hostOf($))
+  const items = await freshWorkItems(hostOf($))
   const at = await nowIso(hostOf($))
   const stamp = Date.parse(at).toString(36).slice(-6)
   let errors: string[] = []

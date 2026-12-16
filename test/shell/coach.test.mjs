@@ -731,3 +731,13 @@ test("the item parts are taken out into, by 拿出来做 or by 标为完成 on a
   assert.equal(takenOut([], parts.slice(0, 1), at, t).title, "问题 x1", "one part: its title alone");
   assert.equal(takenOut([], parts, at, wordsFor("en")).title, "问题 x1 and others (2)", "in English");
 });
+
+test("a report that names no status leaves an item as it stands: closed or given up by the person stays so, open said outright takes it up again", () => {
+  const was = (status) => [item({ id: "a1", flow: "bugfix", status, met: [m("reproduce")], state: "rootcause" })];
+  const report = (over = {}) => ({ items: [{ id: "a1", flow: "bugfix", title: "导出跳过不留", needs: "等你看", ...over }] });
+  const status = (st, over) => workEvents(report(over), [flow("bugfix")], was(st), "2026-12-16T10:00:00Z", 3, () => "n").events[0].status;
+  assert.deepEqual(["done", "dropped", "held", "open"].map((st) => status(st)), ["done", "dropped", "held", "open"]);
+  assert.deepEqual(["done", "dropped"].map((st) => status(st, { status: "open" })), ["open", "open"], "taken up again when the report says so");
+  assert.equal(status("held", { status: "open" }), "held", "out of 已暂缓 only by the person");
+  assert.equal(workEvents({ items: [{ flow: "bugfix", title: "新的" }] }, [flow("bugfix")], [], "2026-12-16T10:00:00Z", 3, () => "n").events[0].status, "open", "a new item is open");
+});
