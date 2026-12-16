@@ -51,3 +51,24 @@ test("the hooks module and everything it imports run without Node", () => {
     }
   }
 });
+
+// The plugin directory refuses a hooks module where a name imported from 'claude-code' (read, update, atom)
+// appears other than in a plain call: an object key spelled the same is enough (MOD_CAPABILITY_USE_NOT_PLAIN).
+test("no object key in the hooks module is spelled like a function imported from 'claude-code'", () => {
+  const entries = readdirSync(HOOKS).filter((n) => /\.tsx?$/.test(n) && !n.endsWith(".d.ts")).map((n) => resolve(HOOKS, n));
+  assert.ok(entries.length > 0);
+  for (const entry of entries) {
+    const src = readFileSync(entry, "utf8");
+    const imported = [...src.matchAll(/^import\s+\{([^}]*)\}\s+from\s+["']claude-code["']/gm)]
+      .flatMap((m) => m[1].split(","))
+      .map((s) => s.trim().split(/\s+as\s+/).pop())
+      .filter((s) => s !== undefined && s !== "" && !s.startsWith("type "));
+    assert.ok(imported.length > 0, `${relative(ROOT, entry)} imports nothing from 'claude-code' to check`);
+    const lines = src.split(/\r?\n/);
+    for (const name of imported) {
+      const key = new RegExp(`(?:^|[{,]|^\\s+)\\s*${name}\\s*:`);
+      const hits = lines.map((l, i) => (key.test(l) ? `${i + 1}: ${l.trim()}` : undefined)).filter((l) => l !== undefined);
+      assert.deepEqual(hits, [], `${relative(ROOT, entry)} has an object key "${name}"; quote it ('${name}':) so the directory reads it as no use of the function`);
+    }
+  }
+});

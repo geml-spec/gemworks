@@ -502,9 +502,10 @@ function hostOf($: EngineInterface): BoardHost {
   return {
     host: OWN_HOST,
     can: { fill: true, copy: true, model: true, scroll: true, capture: true, critique: true, edit: true },
-    state: { read: (slot) => readSlot($, slot), update: (slot, change) => updateSlot($, slot, change) },
+    // Keys quoted where they match read and update from claude-code: the plugin directory takes a bare one for a use of that function.
+    state: { 'read': (slot) => readSlot($, slot), 'update': (slot, change) => updateSlot($, slot, change) },
     fs: {
-      read: (path) => $.fs.read(path),
+      'read': (path) => $.fs.read(path),
       write: (path, text) => $.fs.write(path, text),
       exists: (path) => $.fs.exists(path),
       list: (dir) => $.fs.list(dir),
@@ -513,7 +514,7 @@ function hostOf($: EngineInterface): BoardHost {
     clock: { now: () => $.clock.now(), after: (ms, fn) => $.clock.after(ms, fn), sleep: (ms, o) => $.clock.sleep(ms, o) },
     // The engine reads a variable by its literal name: the two the board reads, each spelled out.
     env: { get: (name) => (name === 'HOME' ? $.env.get('HOME') : $.env.get('USERPROFILE')) },
-    plugin: { root: $.plugin.root, update: [claudeUpdate($.plugin.root)] },
+    plugin: { root: $.plugin.root, 'update': [claudeUpdate($.plugin.root)] },
     session: { id: () => $.session.id() },
     store: { get: (key) => $.store.get(key), set: (key, value) => $.store.set(key, value), delete: (key) => $.store.delete(key) },
     prompt: { fill: (o) => $.prompt.fill({ text: o.text, mode: o.mode }) },
