@@ -23,7 +23,7 @@ import {
   usesSince,
   withLogged,
   withRowIds
-} from "./gemworks-chunk-ZCS7MA2H.mjs";
+} from "./gemworks-chunk-JXOLJVJ3.mjs";
 import {
   BROWSER_PROGID_ARGV,
   applyToFlow,
@@ -47,7 +47,7 @@ import {
   ruleAsk,
   rulesText,
   skippedSteps
-} from "./gemworks-chunk-HCHN5DNI.mjs";
+} from "./gemworks-chunk-J6ER4FP7.mjs";
 import {
   checkRequest,
   flowRequest,
@@ -76,7 +76,7 @@ import {
   triageEvents,
   truncate,
   turnWords
-} from "./gemworks-chunk-DBPPXNCX.mjs";
+} from "./gemworks-chunk-R4BVP54X.mjs";
 import {
   COACH_FLOWS,
   SESSIONS_GITIGNORE,
@@ -99,7 +99,7 @@ import {
   ZH,
   langOf,
   wordsFor
-} from "./gemworks-chunk-P23BDG7K.mjs";
+} from "./gemworks-chunk-QWGMZXR5.mjs";
 
 // src/hosts/claude-code/command.ts
 function usageText(t = ZH) {
@@ -845,11 +845,24 @@ function told($, t, inBox, text, draft = false) {
   if ($.can.fill) return t(inBox);
   return draft ? t("\u5DF2\u4EA4\u7ED9\u6A21\u578B\uFF0C\u4F60\u53D1\u4E0B\u4E00\u6761\u6D88\u606F\u65F6\u5B83\u4F1A\u770B\u5230") : t("\u5DF2\u5728\u5BF9\u8BDD\u91CC\u66FF\u4F60\u8BF4\uFF1A\u300C{0}\u300D", promptLine(text, 30));
 }
-async function pressSay($, t, text, decided = []) {
+async function handOn($, t, text) {
+  if (!$.can.fill && !await readFirst($, t, text)) return false;
   if (!await fillPrompt($, text)) {
     $.ui.toast(t("\u653E\u4E0D\u8FDB\u8F93\u5165\u6846"));
     return false;
   }
+  return true;
+}
+async function readFirst($, t, text) {
+  const say = t("\u8BF4\u51FA\u53BB");
+  try {
+    return (await $.ui.ask(t("\u66FF\u4F60\u5728\u5BF9\u8BDD\u91CC\u8BF4\u4E0B\u9762\u8FD9\u6BB5\u8BDD\uFF1A\n\n{0}", text), { options: [say, t("\u4E0D\u8BF4")], header: t("\u66FF\u4F60\u8BF4") })).trim() === say;
+  } catch {
+    return false;
+  }
+}
+async function pressSay($, t, text, decided = []) {
+  if (!await handOn($, t, text)) return false;
   if (!$.can.fill) {
     $.ui.toast(told($, t, "", text));
     return true;
@@ -1676,10 +1689,7 @@ async function act($, action, surface) {
       const uuids = picked.map((p) => p.uuid).join(",");
       const lines = picked.map((p) => `${hhmm(p.at)}\u300C${promptLine(p.text, 40)}\u300D`).join("\u3001");
       const text = action.remove ? t("\u7528 gemworks:split-session skill\uFF08\u811A\u672C {0}\uFF09\uFF1A\u7528 remove --uuids {1} \u5220\u6389\u8FD9 {2} \u8F6E\uFF1A{3}\uFF08\u4E0D\u5EFA\u65B0\u4F1A\u8BDD\uFF09\u3002\u5148\u52A0 --dry-run \u6838\u5BF9\u662F\u8FD9\u51E0\u8F6E\uFF0C\u518D\u5220\uFF1B\u5220\u5B8C\u518D list \u6838\u5BF9\uFF0C\u7136\u540E\u6C47\u62A5\u3002", script, uuids, n, lines) : t("\u7528 gemworks:split-session skill\uFF08\u811A\u672C {0}\uFF09\uFF1A\u7528 split --uuids {1} \u628A\u8FD9 {2} \u8F6E\u62C6\u5230\u4E00\u4E2A\u65B0\u4F1A\u8BDD\uFF1A{3}\u3002\u6807\u9898\u6982\u62EC\u8FD9\u4E9B\u8F6E\u7684\u5185\u5BB9\u3002\u5148\u52A0 --dry-run \u6838\u5BF9\u662F\u8FD9\u51E0\u8F6E\uFF0C\u518D\u62C6\uFF1B\u62C6\u5B8C\u518D list \u6838\u5BF9\uFF0C\u7136\u540E\u6C47\u62A5\u3002", script, uuids, n, lines);
-      if (!await fillPrompt($, text)) {
-        $.ui.toast(t("\u653E\u4E0D\u8FDB\u8F93\u5165\u6846"));
-        return;
-      }
+      if (!await handOn($, t, text)) return;
       await update($, pickedSlot, () => []);
       $.ui.toast(told($, t, "\u5DF2\u653E\u8FDB\u8F93\u5165\u6846\uFF0C\u56DE\u8F66\u4EA4\u7ED9\u6A21\u578B", text));
       return;
@@ -1701,7 +1711,7 @@ async function act($, action, surface) {
       const script = `${$.plugin.root}/skills/split-session/split-session.mjs`;
       const line = promptLine(p.text, 60);
       const text = action.op === "split" ? t("\u7528 gemworks:split-session skill\uFF08\u811A\u672C {0}\uFF09\uFF1A\u5148 list\uFF0C\u627E\u5230 {1} \u53D1\u7684\u300C{2}\u300D\u90A3\u4E00\u8F6E\uFF0C\u628A\u5B83\u548C\u4E4B\u540E\u7684\u8F6E\u6B21\uFF08\u6700\u540E\u4E00\u8F6E\u9664\u5916\uFF09\u62C6\u5230\u65B0\u4F1A\u8BDD\uFF0C\u6807\u9898\u6982\u62EC\u8FD9\u4E9B\u8F6E\u7684\u5185\u5BB9\uFF1B\u62C6\u5B8C\u518D list \u6838\u5BF9\uFF0C\u7136\u540E\u6C47\u62A5\u3002", script, hhmm(p.at), line) : t("\u7528 gemworks:split-session skill\uFF08\u811A\u672C {0}\uFF09\uFF1A\u5148 list\uFF0C\u627E\u5230 {1} \u53D1\u7684\u300C{2}\u300D\u90A3\u4E00\u8F6E\uFF0C\u7528 remove \u53EA\u5220\u6389\u8FD9\u4E00\u8F6E\uFF08\u4E0D\u5EFA\u65B0\u4F1A\u8BDD\uFF09\uFF1B\u5220\u5B8C\u518D list \u6838\u5BF9\uFF0C\u7136\u540E\u6C47\u62A5\u3002", script, hhmm(p.at), line);
-      $.ui.toast(await fillPrompt($, text) ? told($, t, "\u5DF2\u653E\u8FDB\u8F93\u5165\u6846\uFF0C\u56DE\u8F66\u4EA4\u7ED9\u6A21\u578B", text) : t("\u653E\u4E0D\u8FDB\u8F93\u5165\u6846"));
+      if (await handOn($, t, text)) $.ui.toast(told($, t, "\u5DF2\u653E\u8FDB\u8F93\u5165\u6846\uFF0C\u56DE\u8F66\u4EA4\u7ED9\u6A21\u578B", text));
       return;
     }
     case "close-item": {
@@ -1714,7 +1724,7 @@ async function act($, action, surface) {
       }
       if (answer !== t("\u6536\u5C3E")) return;
       const steps = action.worktree !== void 0 ? t("\u6536\u5C3E\u5DE5\u4F5C\u9879 {0}\uFF1A\u5148\u7528 git branch --merged \u786E\u8BA4\u5B83\u7684\u63D0\u4EA4\u90FD\u5728 main \u91CC\uFF1B\u518D git worktree remove {1}\uFF08\u4E0D\u52A0 --force\uFF0C\u6709\u6CA1\u63D0\u4EA4\u7684\u6539\u52A8\u5C31\u505C\u4E0B\u544A\u8BC9\u6211\uFF09\uFF1B\u7136\u540E git branch -d {0}\uFF08\u7528 -d\uFF0C\u4E0D\u7528 -D\uFF09\uFF1B\u8FDC\u7AEF\u5206\u652F\u4E0D\u52A8\u3002\u505A\u5B8C\u6C47\u62A5\u3002", action.id, action.worktree) : t("\u6536\u5C3E\u5DE5\u4F5C\u9879 {0}\uFF1A\u5148\u7528 git branch --merged \u786E\u8BA4\u5B83\u7684\u63D0\u4EA4\u90FD\u5728 main \u91CC\uFF1B\u7136\u540E git branch -d {0}\uFF08\u7528 -d\uFF0C\u4E0D\u7528 -D\uFF09\uFF1B\u8FDC\u7AEF\u5206\u652F\u4E0D\u52A8\u3002\u505A\u5B8C\u6C47\u62A5\u3002", action.id);
-      $.ui.toast(await fillPrompt($, steps) ? told($, t, "\u5DF2\u653E\u8FDB\u8F93\u5165\u6846\uFF0C\u56DE\u8F66\u4EA4\u7ED9\u6A21\u578B", steps) : t("\u653E\u4E0D\u8FDB\u8F93\u5165\u6846"));
+      if (await handOn($, t, steps)) $.ui.toast(told($, t, "\u5DF2\u653E\u8FDB\u8F93\u5165\u6846\uFF0C\u56DE\u8F66\u4EA4\u7ED9\u6A21\u578B", steps));
       return;
     }
     case "share":
@@ -2962,6 +2972,7 @@ export {
   carryOn,
   fillPrompt,
   told,
+  handOn,
   pressSay,
   CAPTURE_MS,
   capture,

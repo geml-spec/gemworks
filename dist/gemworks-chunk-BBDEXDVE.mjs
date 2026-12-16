@@ -1,7 +1,7 @@
 import {
   mayWriteOnlineDoc,
   onlineDocWrites
-} from "./gemworks-chunk-DBPPXNCX.mjs";
+} from "./gemworks-chunk-R4BVP54X.mjs";
 
 // src/core/artifact-tool.ts
 var IMAGE = /\.(png|jpe?g|gif|webp|avif|bmp|svg|ico|tiff?|heic)$/i;

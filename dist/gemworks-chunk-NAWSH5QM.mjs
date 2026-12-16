@@ -33,7 +33,7 @@ import {
   versionSlot,
   wordsNow,
   writeRule
-} from "./gemworks-chunk-EKVNHKAV.mjs";
+} from "./gemworks-chunk-ZZS3HTBQ.mjs";
 import {
   BOARD_ID,
   DIALOG_ID,
@@ -41,7 +41,7 @@ import {
   inputAction,
   outwardOf,
   outwardQuestion
-} from "./gemworks-chunk-ZCS7MA2H.mjs";
+} from "./gemworks-chunk-JXOLJVJ3.mjs";
 import {
   BOARD_ACT_TOOL,
   BOARD_MIME,
@@ -86,10 +86,10 @@ import {
   unlabelledPrompts,
   useWorkflow,
   writeBoard
-} from "./gemworks-chunk-AM4DRAFE.mjs";
+} from "./gemworks-chunk-IFVM6SB3.mjs";
 import {
   RULE_TOOL
-} from "./gemworks-chunk-HCHN5DNI.mjs";
+} from "./gemworks-chunk-J6ER4FP7.mjs";
 import {
   LABEL_GUIDE,
   defaultPeriods,
@@ -98,12 +98,12 @@ import {
   report,
   reportText
 } from "./gemworks-chunk-MGXW2C6H.mjs";
-import "./gemworks-chunk-RUUCDK4A.mjs";
+import "./gemworks-chunk-BBDEXDVE.mjs";
 import {
   BRIDGE_TIMEOUT_MS,
   cellWidth,
   decodeRequest
-} from "./gemworks-chunk-DBPPXNCX.mjs";
+} from "./gemworks-chunk-R4BVP54X.mjs";
 import {
   NOTE_TOOL,
   SESSIONS_PROMPT,
@@ -116,7 +116,7 @@ import {
 import {
   langOf,
   wordsFor
-} from "./gemworks-chunk-P23BDG7K.mjs";
+} from "./gemworks-chunk-QWGMZXR5.mjs";
 import {
   FLOW_TOOLS,
   canonical,
@@ -2289,8 +2289,9 @@ function gitUpdate(root) {
     return [];
   }
   if (head.trim() !== "ref: refs/heads/plugin") return [];
+  if (!existsSync4(join12(root, ".git", "shallow"))) return [];
   const at = `git -C "${root}"`;
-  return [`${at} fetch --depth 1 origin plugin`, `${at} reset --hard FETCH_HEAD`];
+  return [`${at} fetch --depth 1 origin plugin`, `${at} reset --keep FETCH_HEAD`];
 }
 var WEB_SURFACE = "web";
 var FRESH_MS = 3e3;
