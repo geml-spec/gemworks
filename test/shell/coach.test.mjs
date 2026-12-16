@@ -721,3 +721,13 @@ test("拿出来做: the chosen parts left for later become the parts of a new it
   const rows = workRows(items, [flow("feature")], t, { open: ["held"] });
   assert.deepEqual(rows.filter((r) => r.kind === "presses").map((r) => r.lead), ["功能点 2：要改 1 · 以后再说 1", "评论 1 条：以后再说 1"]);
 });
+
+test("the item parts are taken out into, by 拿出来做 or by 标为完成 on an item with parts still to fix: an id no item has, the first part's title with how many, their titles its goal", async () => {
+  const { takenOut } = await import("../../dist/shell/board-app.js");
+  const at = "2026-12-16T09:00:00.000Z", stamp = Date.parse(at).toString(36).slice(-6);
+  const parts = [part("x1", "open"), part("x2", "open")];
+  assert.deepEqual(takenOut([parent(), ...parts], parts, at, t), { id: `${stamp}0`, title: "问题 x1 等 2 条", goal: "问题 x1、问题 x2" });
+  assert.equal(takenOut([parent({ id: `${stamp}0` })], parts.slice(0, 1), at, t).id, `${stamp}1`, "an id taken already: the next");
+  assert.equal(takenOut([], parts.slice(0, 1), at, t).title, "问题 x1", "one part: its title alone");
+  assert.equal(takenOut([], parts, at, wordsFor("en")).title, "问题 x1 and others (2)", "in English");
+});

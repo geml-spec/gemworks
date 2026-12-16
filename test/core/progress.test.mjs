@@ -52,4 +52,7 @@ test("held at a step (parts still to fix): nothing from there on counts as met b
   assert.equal(old.whose, "me");
   assert.deepEqual(cells(progressOf(steps, new Set(["build", "verify", "critique"]))), cells(progressOf(steps, new Set(["build", "verify", "critique"]), new Set(), new Set(), undefined)), "held nowhere: as before");
   assert.equal(progressOf(steps, new Set(["settle", "mockup", "critique"]), new Set(), new Set(), "build").here, "build", "sent back already: the same place");
+  // Held there but not got there yet (parts taken out into a new item): held at most, not moved on to it.
+  assert.deepEqual(cells(progressOf(steps, new Set(), new Set(), new Set(), "build")), ["settle:here", "mockup:ahead", "build:ahead", "verify:ahead", "critique:ahead", "confirm:ahead", "done:ahead"]);
+  assert.equal(progressOf(steps, new Set(["settle"]), new Set(), new Set(), "build").here, "mockup");
 });

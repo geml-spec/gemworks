@@ -236,14 +236,20 @@ export async function act($: BoardHost, action: BoardAction, surface?: string): 
       const flow = (await coachFlowsKept($)).find((f) => f.name === item?.flow)
       if (item === undefined || (flow === undefined && action.op === 'work-meet')) return
       const at = await nowIso($)
+      // 标为完成 with parts still to fix: done as it is, and those parts taken out together into a new item, so none
+      // is left to fix under an item that is closed.
+      const items = await workItems($)
+      const fixing = action.op === 'work-close' && action.status === 'done' && flow !== undefined ? items.filter((i) => i.parent === item.id && i.status === 'open') : []
+      const made = fixing.length > 0 ? takenOut(items, fixing, at, await wordsNow($)) : undefined
       await appendOwn($, (so) => [
         action.op === 'work-meet' && flow !== undefined ? pressEvent(item, flow, action.step, action.yes, at, currentTurn(so), action.label, action.to)
           : action.op === 'work-take' ? closeEvent(item, 'open', at, currentTurn(so))
           : action.op === 'work-close' ? closeEvent(item, action.status, at, currentTurn(so))
           : holdEvent(item, action.op === 'work-hold' ? action.held : false, at, currentTurn(so)),
+        ...(made !== undefined && flow !== undefined ? takeOutEvents(fixing, flow, made, at, currentTurn(so)) : []),
       ])
       await loadProjectSessions($)
-      signoffAfter($, [item.id])
+      signoffAfter($, made !== undefined ? [item.id, made.id] : [item.id])
       if (action.op === 'work-meet' && item.session === (await $.session.id().catch(() => ''))) {
         const step = flow?.states.find((s) => s.id === action.step)?.title ?? action.step
         await act($, { op: 'say', text: `${item.title} · ${step}：${action.label}` }, surface)
@@ -332,14 +338,9 @@ export async function act($: BoardHost, action: BoardAction, surface?: string): 
       const parent = items.find((i) => i.id === action.parent)
       const flow = (await coachFlowsKept($)).find((f) => f.name === parent?.flow)
       const parts = items.filter((i) => action.parts.includes(i.id) && i.parent === action.parent && i.status === 'held')
-      const first = parts[0]
-      if (parent === undefined || flow === undefined || first === undefined) return
-      const t = await wordsNow($)
+      if (parent === undefined || flow === undefined || parts.length === 0) return
       const at = await nowIso($)
-      const stamp = Date.parse(at).toString(36).slice(-6)
-      let n = 0
-      while (items.some((i) => i.id === `${stamp}${n}`)) n++
-      const made = { id: `${stamp}${n}`, title: parts.length > 1 ? t('{0} 等 {1} 条', first.title, parts.length) : first.title, goal: parts.map((p) => p.title).join(t('、')) }
+      const made = takenOut(items, parts, at, await wordsNow($))
       await appendOwn($, (so) => takeOutEvents(parts, flow, made, at, currentTurn(so)))
       await update($, partsChosenSlot, (was) => ((was ?? []) as string[]).filter((i) => !action.parts.includes(i)))
       await loadProjectSessions($)
@@ -994,6 +995,15 @@ export async function setQueued($: BoardHost, f: (was: Queued[]) => Queued[]): P
 export const STORE_SETTINGS = 'settings'
 /** The Node an earlier start found (findNode), tried first: finding one runs a shell and each candidate. */
 export const reasonOf = (err: unknown): string => (err instanceof Error ? err.message : String(err)).replace(/^gemworks: /, '')
+
+/** The new item parts are taken out into: an id no item has, the first part's title (等 N 条 with more), their titles its goal. */
+export function takenOut(items: readonly WorkItem[], parts: readonly WorkItem[], at: string, t: T): { id: string; title: string; goal: string } {
+  const stamp = Date.parse(at).toString(36).slice(-6)
+  let n = 0
+  while (items.some((i) => i.id === `${stamp}${n}`)) n++
+  const first = parts[0]?.title ?? ''
+  return { id: `${stamp}${n}`, title: parts.length > 1 ? t('{0} 等 {1} 条', first, parts.length) : first, goal: parts.map((p) => p.title).join(t('、')) }
+}
 
 export async function nowIso($: BoardHost): Promise<string> { return new Date(await $.clock.now()).toISOString() }
 
