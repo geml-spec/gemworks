@@ -296,8 +296,15 @@ test("the board's presses, as the page makes them: a tab, a question's answer sa
     assert.deepEqual(first.band.options.map((o) => o.label), ["A", "B"]);
     const flow = await call("board_act", { action: { op: "open-board", tab: "flow" } });
     assert.equal(flow.tab, "flow");
-    const answered = await call("board_act", { action: first.band.options[0].action });
-    assert.deepEqual(answered.told, [{ as: "say", text: "按钮测试：选哪个？：A" }], "said in the conversation, as typed");
+    // Nothing is said as the person's until they have read it whole: the press shows it first, and 不说 says nothing.
+    const shown = await call("board_act", { action: first.band.options[0].action });
+    assert.deepEqual(shown.told, [], "not said on the press");
+    assert.deepEqual(shown.asking?.options, ["说出去", "不说"]);
+    assert.match(shown.asking?.question ?? "", /\n\n按钮测试：选哪个？：A$/, "the words in full");
+    assert.deepEqual((await call("board_act", { answer: { id: shown.asking.id, text: "不说" } })).told, [], "declined: nothing said");
+    const again = await call("board_act", { action: first.band.options[0].action });
+    const answered = await call("board_act", { answer: { id: again.asking.id, text: "说出去" } });
+    assert.deepEqual(answered.told, [{ as: "say", text: "按钮测试：选哪个？：A" }], "said in the conversation, as read");
     // 改成规定: the press says it in the conversation; the model's rule tool writes it for that practice, and only once.
     const { recordPractices } = await import("../../dist/loop.js");
     const rule = async (a) => (await boardCall("rule", a, place, "0.0.0-test")).content[0].text;
@@ -309,7 +316,8 @@ test("the board's presses, as the page makes them: a tab, a question's answer sa
     await call("board_act", { action: { op: "open-board", tab: "flow" } });
     const practice = JSON.parse(JSON.stringify((await call("board", {})).rows)).flatMap(function all(r) { return [r, ...Object.values(r).filter((v) => v !== null && typeof v === "object").flatMap((v) => (Array.isArray(v) ? v : [v])).flatMap(all)]; }).find((x) => x?.action?.op === "practice-rule")?.action;
     assert.ok(practice !== undefined, "the flow tab offers 改成规定 on a step's practice");
-    const pressed = await call("board_act", { action: practice });
+    const read = await call("board_act", { action: practice });
+    const pressed = await call("board_act", { answer: { id: read.asking.id, text: "说出去" } });
     assert.match(pressed.told[0]?.text ?? "", new RegExp(`改成规定.*id ${practice.id}`), "said in the conversation for the model");
     assert.match(await rule({ ...asked, practice: practice.id }), /^Rule written: Bash\(npm publish\*\) is held while/);
     assert.match(readFileSync(join(root, ".geml", "rules.geml"), "utf8"), /"key":"Bash\(npm publish\*\)"/);
@@ -353,19 +361,21 @@ test("the board's page: one document that fetches nothing, puts no word of the r
 test("updating the plugin where Antigravity installed it: a clone of the plugin branch is told the two git commands, quoted with its folder, any other folder nothing; the upgrade dialog shows them and that a restart loads the new version", async () => {
   const { gitUpdate } = await import("../../dist/hosts/node-board.js");
   const { boardCall, readBoardResource, BOARD_URI } = await import("../../dist/hosts/mcp-app.js");
-  /** A plugin folder: a clone whose HEAD is the branch given, or no clone at all (null). */
-  const folder = (name, branch) => {
+  /** A plugin folder: a clone whose HEAD is the branch given, shallow as `agy plugin install` makes it unless said, or no clone at all (null). */
+  const folder = (name, branch, shallow = true) => {
     const dir = join(mkdtempSync(join(tmpdir(), "gemworks-agy-plugin-")), name);
     mkdirSync(dir, { recursive: true });
     if (branch !== null) {
       mkdirSync(join(dir, ".git"));
       writeFileSync(join(dir, ".git", "HEAD"), `ref: refs/heads/${branch}\n`);
+      if (shallow) writeFileSync(join(dir, ".git", "shallow"), "0123456789abcdef0123456789abcdef01234567\n");
     }
     return dir;
   };
   const plugin = folder("gemworks", "plugin");
-  assert.deepEqual(gitUpdate(plugin), [`git -C "${plugin}" fetch --depth 1 origin plugin`, `git -C "${plugin}" reset --hard FETCH_HEAD`]);
+  assert.deepEqual(gitUpdate(plugin), [`git -C "${plugin}" fetch --depth 1 origin plugin`, `git -C "${plugin}" reset --keep FETCH_HEAD`], "--keep: a file the person changed stops it");
   assert.deepEqual(gitUpdate(folder("gemworks", "main")), [], "a development checkout is never told to reset");
+  assert.deepEqual(gitUpdate(folder("gemworks", "plugin", false)), [], "nor one on the plugin branch: a full clone is no install");
   assert.deepEqual(gitUpdate(folder("gem$works", "plugin")), [], "a folder the quotes would not hold");
   assert.deepEqual(gitUpdate(folder("gemworks", null)), [], "no clone: its host updates it");
   // The dialog, as the page opens it.

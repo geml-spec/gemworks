@@ -1085,6 +1085,10 @@ export const WORDS: Readonly<Record<string, Entry>> = {
   // Antigravity's side panel (panel.ts).
   "等你": { en: "Waiting for you", ja: "あなた待ち" },
   "已在对话里替你说：「{0}」": { en: "Said in the conversation for you: “{0}”", ja: "会話で代わりに伝えました：「{0}」" },
+  "替你在对话里说下面这段话：\n\n{0}": { en: "Say this in the conversation for you:\n\n{0}", ja: "会話で代わりに次の文を伝えます：\n\n{0}" },
+  "替你说": { en: "Say it for you", ja: "代わりに伝える" },
+  "说出去": { en: "Say it", ja: "伝える" },
+  "不说": { en: "Don't", ja: "伝えない" },
   "上一个操作还在等你回答": { en: "The last press is still waiting for your answer", ja: "前の操作があなたの回答を待っています" },
   "gemworks：这个面板是服务重启前打开的，关掉再打开就好。": { en: "gemworks: this panel was opened before the server restarted; close it and open it again.", ja: "gemworks：このパネルはサーバーの再起動前に開かれたものです。閉じて開き直してください。" },
   "已交给模型，你发下一条消息时它会看到": { en: "Given to the model: it reads it with your next message", ja: "モデルに渡しました。次のメッセージと一緒に読みます" },

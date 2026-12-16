@@ -287,7 +287,8 @@ conversation sends its first message after Antigravity starts (the model opens i
 Antigravity starts again. To open it yourself, use the main window's "…" menu under Plugins → gemworks, or ask the model
 to open the Gemworks panel. It is the same board as Claude Code's:
 the band's one thing and its buttons on top, then the sessions, work items, artifacts, flows and tools tabs, with
-share, settings and about. A button such as an answer or "Done" says it in the conversation for you; what is for the
+share, settings and about. A button such as an answer or "Done" first shows you the words in full, and says them in the
+conversation for you once you press "Say it"; what is for the
 model (the brief to carry on with a piece of work) goes to it with your next message. It reads the record again every
 three seconds. The GEML board page above (`.geml/board.geml`) is still written at each prompt and each turn's end; in
 the CLI, that page is what you read.
