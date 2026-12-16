@@ -116,7 +116,7 @@ test("what the model is told: how to report the lines, and at the step they are 
   assert.deepEqual(workContext(at({}), [FEATURE]), ["[gemworks] work items on the way: #w0 «导出» (feature: met settle, mockup, build; at verify 验证)"], "an item that never settled how it is accepted is asked for no lines");
   // Before that step, the lines are not yet owed.
   const early = workItemsOf([session("s1", [report({ accepted: LINES, met: ["settle"], said: "定了" })])], [FEATURE]);
-  assert.deepEqual(workContext(early, [FEATURE]), ["[gemworks] work items on the way: #w0 «导出» (feature: met settle; at mockup 样稿)"]);
+  assert.deepEqual(workContext(early, [FEATURE]), ["[gemworks] work items on the way: #w0 «导出» (feature: met settle; at mockup 方案)"]);
 });
 
 test("the board: at the step the lines are proved at, how many still fall short; unfolded, each line with its environment and whether that is weak", () => {

@@ -192,7 +192,7 @@ test("a session no workflow supervises: its board is the work items and the flow
     assert.match(items.body.header.item, /^#\S+ 看板$/);
     assert.ok(JSON.stringify(items.body.rows).includes("看板"), "the work item on the items tab");
     const flow = await request(api, "GET", `/api/gemworks/board?session=${encodeURIComponent(id)}&tab=flow&lang=zh`);
-    assert.ok(JSON.stringify(flow.body.rows).includes("样稿"), "its flow's steps on the flow tab");
+    assert.ok(JSON.stringify(flow.body.rows).includes("方案"), "its flow's steps on the flow tab");
     assert.equal((await request(api, "GET", "/api/gemworks/board?session=nobody")).code, 404);
     // The tool's parameters in the host's own schema DSL: required on each property, every object's openness said.
     const p = dshParameters(WORK_TOOL.inputSchema);

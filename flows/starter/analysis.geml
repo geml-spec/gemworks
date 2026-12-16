@@ -11,7 +11,7 @@ profile = "geml-statechart/v1"
     "explore":   { "title": "看数据", "description": "数据从哪来、缺失和异常都看过", "judge": "model", "prevents": "脏数据直接进了结果" },
     "query":     { "title": "写查询", "description": "查询写成文件，能重跑", "judge": "model", "prevents": "结果只存在于某次手动操作里，没法复现" },
     "reconcile": { "title": "对数", "description": "和一个已知的数对上了", "judge": "model", "prevents": "没对过数就交出去，错了也没人发现" },
-    "confirm":   { "title": "你确认", "description": "你看过说对", "judge": "you", "prevents": "数是对的，回答的却不是你要问的", "answers": ["对", "不对"] },
+    "confirm":   { "title": "验收", "description": "你看过说对", "judge": "you", "prevents": "数是对的，回答的却不是你要问的", "answers": ["对", "不对"] },
     "done":      { "title": "完成", "final": true }
   },
   "transitions": [

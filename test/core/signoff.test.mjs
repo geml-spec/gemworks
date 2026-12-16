@@ -74,10 +74,10 @@ test("the sheet: each step, who judged it, on what grounds and when; what the wo
   assert.deepEqual(errorsOf(page), [], "the page parses with no error, whatever the title holds");
   for (const line of [
     'status = "已完成"', 'closed = "2026-11-09 10:00"', "已完成：4 步都过了。备注：截图待补", "目标：跳过不留文件",
-    "| 样稿 | 你判 | 你的原话：「行」 | 11-09 08:00 |",
+    "| 方案 | 你判 | 你的原话：「行」 | 11-09 08:00 |",
     "| 实现 | 模型判 | 模型在第 2 轮报告做完 | 11-09 09:00 |",
     "| 验证 | 事实 | 模型给的凭据：\\`npm test\\` exit 0；本会话看到 `npm test` 退出码 0（11-09 09:09） | 11-09 09:10 |",
-    "| 你确认 | 你判 | 你按了「好了」 | 11-09 10:00 |",
+    "| 验收 | 你判 | 你按了「好了」 | 11-09 10:00 |",
     "| abc1234 feat: export | 提交 | 11-09 08:30 |", "| 样式页 (2) | 链接 | 11-09 08:40 |",
     "- 11-09 08:00 开始，采用「新功能」流程", "- 11-09 10:00 已完成",
   ]) assert.ok(page.includes(line), line);
@@ -106,7 +106,7 @@ test("the process audit on the sheet: a closed item that falls short says how ma
   assert.deepEqual(errorsOf(none), []);
   assert.ok(none.includes("已完成：6 步里过了 0 步，有 6 处差距，见下。"), none);
   assert.ok(none.includes("- 「评论」：评论尚未处理完"), "the critique owed too: it would have come after 验证");
-  assert.ok(none.includes("# 差距 {#gaps}") && none.includes("- 「样稿」：未到此步即报完成"));
+  assert.ok(none.includes("# 差距 {#gaps}") && none.includes("- 「方案」：未到此步即报完成"));
   assert.ok(!none.includes("都过了"));
   // A failed run, and words the person never gave.
   const met = [
@@ -117,8 +117,8 @@ test("the process audit on the sheet: a closed item that falls short says how ma
   ];
   const short = signoffPage({ item: { ...base, met }, flow: feature, opened: AT, commits: [], artifacts: [], clock, day, t: zh });
   assert.ok(short.includes("已完成：4 步里过了 4 步，有 2 处差距，见下。"));
-  assert.ok(short.includes("- 「样稿」：模型说是你的原话，在你的提示里没找到") && short.includes("- 「验证」：凭据里的命令退出码是 1"));
-  assert.ok(short.includes("| 样稿 | 你判 | 模型说你说过「看着行」，在你的提示里没找到 |"));
+  assert.ok(short.includes("- 「方案」：模型说是你的原话，在你的提示里没找到") && short.includes("- 「验证」：凭据里的命令退出码是 1"));
+  assert.ok(short.includes("| 方案 | 你判 | 模型说你说过「看着行」，在你的提示里没找到 |"));
   assert.ok(short.includes("| 评论 | 事实 | 此步加入流程前已通过 |"), "past 验证 before the flow had the critique: not counted, and said why");
   const en = signoffPage({ item: { ...base, met }, flow: flowsIn(flows, wordsFor("en")).find((f) => f.name === "feature"), opened: AT, commits: [], artifacts: [], clock, day, t: wordsFor("en") });
   assert.deepEqual(errorsOf(en), []);

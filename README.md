@@ -100,7 +100,7 @@ under Plugins → gemworks opens it too.
 
 It comes with ten starter flows: **design**, **feature**, **bugfix**, **optimize**, **incident**, **review**,
 **research**, **refactor**, **docs** and **analysis**. Each step says which pitfall it guards against.
-One step of **feature**, for instance, is "Mockup: you've seen it and said yes", against "building
+One step of **feature**, for instance, is "Approach: a mockup where there is a screen, the approach where there isn't; you've seen it and said yes", against "building
 something that isn't what you wanted, the costliest thing to redo".
 
 As you work, the flows grow, and shrink too:

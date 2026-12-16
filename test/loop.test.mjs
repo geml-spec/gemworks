@@ -31,7 +31,7 @@ test("the flows: the shipped ten, a project's own copy of one in its place, and 
   const own = join(root, ".geml", "coach");
   mkdirSync(own, { recursive: true });
   const shipped = readFileSync(new URL("../flows/starter/feature.geml", import.meta.url), "utf8");
-  writeFileSync(join(own, "feature.geml"), shipped.replace(/"title":\s*"样稿"/, '"title": "画样稿"'));
+  writeFileSync(join(own, "feature.geml"), shipped.replace(/"title":\s*"方案"/, '"title": "画样稿"'));
   writeFileSync(join(own, "writing.geml"), shipped.replace(/^title\s*=.*$/m, 'title = "写文章"'));
   const flows = coachFlowsAt(root);
   assert.deepEqual(flows.map((f) => f.name), ["design", "feature", "bugfix", "optimize", "incident", "review", "research", "refactor", "docs", "analysis", "writing"]);
@@ -63,7 +63,7 @@ test("practice: recorded on its step into the project's layer, and read back bes
   assert.deepEqual(readPractices(root).practices.filter((p) => p.layer === "project").map((p) => [p.flow, p.step, p.text]), [["feature", "mockup", "样稿先画最简单的一版"]]);
   let lines = loopContext(root, "s1");
   assert.equal(lines.length, 2);
-  assert.match(lines[0], /^\[gemworks\] work items on the way: #\S+ «看板» \(feature: met settle; at mockup 样稿\)/);
+  assert.match(lines[0], /^\[gemworks\] work items on the way: #\S+ «看板» \(feature: met settle; at mockup 方案\)/);
   assert.match(lines[1], /the practices: \(1\) 样稿先画最简单的一版 — 11-09 改了三遍$/, "with why it was learned; no ledger, no count");
   // The person's ledger (under the home directory): a correction of the same theme said before the practice was written.
   const id = readPractices(root).practices.find((p) => p.text === "样稿先画最简单的一版").id;
@@ -126,7 +126,7 @@ test("the tools a host lists, called by name; what the model is told once names 
   assert.equal(r.ok, false);
   assert.match(r.text, /no work item is on the way/);
   const told = loopPrompt(coachFlowsAt(root)).join("\n");
-  assert.match(told, /feature 新功能: settle 定稿 \(you\) \[reference 参照物, definition 定义存在哪, current 现状, scope 不做什么, acceptance 怎么验收\] → mockup 样稿 \(you\) → build/);
+  assert.match(told, /feature 新功能: settle 需求 \(you\) \[reference 参照物, definition 定义存在哪, current 现状, scope 不做什么, acceptance 怎么验收\] → mockup 方案 \(you\) → build/);
   assert.match(told, /`answer` tool/);
   assert.deepEqual(loopPrompt([]).length, 1, "with no flows, only the ask");
 });
@@ -185,7 +185,7 @@ test("answer: yes is true or false; a yes to a new step changes the flow as the 
   assert.deepEqual(answerProposal(root, { proposal: step.id, said: "加上" }), { ok: false, text: "Nothing done: yes is true or false." });
   assert.match(answerProposal(root, { proposal: 7, yes: true, said: "加上" }).text, /^Nothing done: no open proposal  \(open: /, "a proposal named by no string is none");
   assert.deepEqual(answerProposal(root, { proposal: `#${step.id}`, yes: true, said: "加上评审样稿" }), { ok: true, text: `Accepted ${step.id}: the flow feature is changed.` });
-  assert.deepEqual(coachFlowsAt(root).find((f) => f.name === "feature").states.slice(1, 3).map((s) => s.title), ["样稿", "评审样稿"]);
+  assert.deepEqual(coachFlowsAt(root).find((f) => f.name === "feature").states.slice(1, 3).map((s) => s.title), ["方案", "评审样稿"]);
   assert.deepEqual(answerProposal(root, { proposal: other.id, yes: false, said: "不用" }), { ok: true, text: `Declined ${other.id}; it is not proposed again.` });
   assert.deepEqual(proposalsAt(root).map((p) => [p.id, p.status]), [[step.id, "accepted"], [other.id, "declined"]]);
 });

@@ -31,7 +31,7 @@ const report = (args, items = [], at = AT, turn = 1, prompts) => {
 };
 const ALL = FIVE.map(([item]) => ({ item, answer: `${item} 的答案` }));
 
-test("定稿 lists five things in both flows; a project's flow that writes no checklist takes the shipped step's, one written empty has none, and a flow written back keeps it", () => {
+test("需求 lists five things in both flows; a project's flow that writes no checklist takes the shipped step's, one written empty has none, and a flow written back keeps it", () => {
   for (const name of ["feature", "design"]) {
     assert.deepEqual(shipped(name).states.find((s) => s.id === "settle").checklist.map((c) => [c.id, c.title]), FIVE, name);
   }
@@ -55,7 +55,7 @@ test("定稿 lists five things in both flows; a project's flow that writes no ch
 
 test("the work tool records an answer of each thing asked: by id or title, the person's words checked, a later answer in its place, one that names no such thing refused", () => {
   assert.ok(WORK_TOOL.inputSchema.properties.items.items.properties.answered !== undefined, "the tool takes them");
-  const first = report({ answered: [{ item: "reference", answer: "照签收单做", said: "照签收单" }, { step: "定稿", item: "现状", answer: "七处重建" }] }, [], AT, 1, ["就照签收单吧"]);
+  const first = report({ answered: [{ item: "reference", answer: "照签收单做", said: "照签收单" }, { step: "需求", item: "现状", answer: "七处重建" }] }, [], AT, 1, ["就照签收单吧"]);
   assert.deepEqual(first.answered, [
     { step: "settle", item: "reference", answer: "照签收单做", at: AT, turn: 1, said: "照签收单", heard: true },
     { step: "settle", item: "current", answer: "七处重建", at: AT, turn: 1 },
@@ -105,7 +105,7 @@ test("what was answered stays on the item through every event after it: a way ba
       assert.equal(now.at, event.at, `${what}: the newest event is still the item as it stands`);
     }
   }
-  assert.deepEqual(after["the person saying it is not settled"].met, [], "that press took 定稿 met away, and every step after it");
+  assert.deepEqual(after["the person saying it is not settled"].met, [], "that press took 需求 met away, and every step after it");
   // Two sessions answering the same thing: the later answer, whichever log is read first.
   const mine = { ...first, answered: [{ step: "settle", item: "scope", answer: "早的", at: AT, turn: 1 }] };
   const theirs = { ...first, at: later(3), answered: [{ step: "settle", item: "scope", answer: "晚的", at: later(3), turn: 1 }] };
@@ -116,15 +116,15 @@ test("what was answered stays on the item through every event after it: a way ba
 });
 
 test("what the model is told: the checklist beside its step once, and beside each prompt the things the step an item stands at still asks", () => {
-  assert.match(workPrompt([FEATURE]), /feature 新功能: settle 定稿 \(you\) \[reference 参照物, definition 定义存在哪, current 现状, scope 不做什么, acceptance 怎么验收\] → mockup 样稿 \(you\) → /);
+  assert.match(workPrompt([FEATURE]), /feature 新功能: settle 需求 \(you\) \[reference 参照物, definition 定义存在哪, current 现状, scope 不做什么, acceptance 怎么验收\] → mockup 方案 \(you\) → /);
   assert.match(workPrompt([FEATURE]), /record each answer in `answered`/);
   const some = workItemsOf([session("s1", [report({ answered: ALL.slice(0, 3), needs: "你再定两项" })])], [FEATURE]);
-  assert.deepEqual(workContext(some, [FEATURE]), [`[gemworks] work items on the way: #w0 «导出» (feature: at settle 定稿, checklist unanswered: scope 不做什么, acceptance 怎么验收, needs 你再定两项)`]);
+  assert.deepEqual(workContext(some, [FEATURE]), [`[gemworks] work items on the way: #w0 «导出» (feature: at settle 需求, checklist unanswered: scope 不做什么, acceptance 怎么验收, needs 你再定两项)`]);
   const all = workItemsOf([session("s1", [report({ answered: ALL })])], [FEATURE]);
-  assert.deepEqual(workContext(all, [FEATURE]), ["[gemworks] work items on the way: #w0 «导出» (feature: at settle 定稿)"]);
+  assert.deepEqual(workContext(all, [FEATURE]), ["[gemworks] work items on the way: #w0 «导出» (feature: at settle 需求)"]);
   // Past the step, what it left unanswered is the sheet's to say, not each prompt's.
   const past = workItemsOf([session("s1", [report({ met: ["settle"], said: "定了" })])], [FEATURE]);
-  assert.deepEqual(workContext(past, [FEATURE]), ["[gemworks] work items on the way: #w0 «导出» (feature: met settle; at mockup 样稿)"]);
+  assert.deepEqual(workContext(past, [FEATURE]), ["[gemworks] work items on the way: #w0 «导出» (feature: met settle; at mockup 方案)"]);
 });
 
 test("the board's row: what the step still asks before any other word on it, and unfolded each thing with its answer; in English no word of the flow's is left in Chinese", () => {
@@ -132,18 +132,18 @@ test("the board's row: what the step still asks before any other word on it, and
   const item = workItemsOf([session("s1", [report({ needs: "你再定两项", answered: [...ALL.slice(0, 3), { item: "acceptance", answer: "逐条给证据：".padEnd(80, "长") }] })])], [FEATURE])[0];
   const rows = workRows([item], [FEATURE], zh, { unfolded: item.id });
   const row = rows.find((r) => r.key === `work-${item.id}`);
-  assert.equal(row.detail, "还需：定稿还有 1 项没答（不做什么）");
+  assert.equal(row.detail, "还需：需求还有 1 项没答（不做什么）");
   const under = rows.slice(rows.indexOf(row) + 1).filter((r) => r.kind === "text").map((r) => r.text);
-  assert.deepEqual(under.slice(0, 5), ["定稿", "参照物  reference 的答案", "定义存在哪  definition 的答案", "现状  current 的答案", "不做什么  未答"]);
+  assert.deepEqual(under.slice(0, 5), ["需求", "参照物  reference 的答案", "定义存在哪  definition 的答案", "现状  current 的答案", "不做什么  未答"]);
   assert.ok(under[5].startsWith("怎么验收  逐条给证据：") && under[5].endsWith("…") && under[5].length < 70, "a long answer is one line here; the sheet has the whole of it");
   const done = workItemsOf([session("s1", [report({ answered: ALL, needs: "你说定了" })])], [FEATURE])[0];
   assert.equal(workRows([done], [FEATURE], zh, {}).find((r) => r.kind === "work").detail, "还需：你说定了", "nothing left to ask: its own word again");
   const en = wordsFor("en");
   const enRows = workRows([item], [FEATURE], en, { unfolded: item.id });
   const enUnder = enRows.slice(enRows.findIndex((r) => r.kind === "work") + 1).filter((r) => r.kind === "text").map((r) => r.text);
-  assert.deepEqual(enUnder.slice(0, 2), ["Settle", "Reference  reference 的答案"]);
+  assert.deepEqual(enUnder.slice(0, 2), ["Requirements", "Reference  reference 的答案"]);
   assert.equal(enUnder[4], "Out of scope  Not answered");
-  assert.equal(enRows.find((r) => r.kind === "work").detail, "Needs: Settle has 1 unanswered (Out of scope)");
+  assert.equal(enRows.find((r) => r.kind === "work").detail, "Needs: Requirements has 1 unanswered (Out of scope)");
   assert.ok(flowsIn([FEATURE], en)[0].states[0].checklist.every((c) => !/[一-鿿]/.test(c.title)));
   assert.ok(flowsIn([FEATURE], wordsFor("ja"))[0].states[0].checklist.every((c) => c.title !== ""));
 });
@@ -164,8 +164,8 @@ test("the sign-off sheet lists each thing with its answer and whose words it sta
   assert.deepEqual(processGaps(item, FEATURE), [{ step: "settle", kind: "unanswered", items: ["不做什么", "怎么验收"] }]);
   const sheet = page(item);
   for (const line of [
-    "- 「定稿」：清单有 2 项没答（不做什么、怎么验收）",
-    "# 清单 {#checklist}", "## 定稿",
+    "- 「需求」：清单有 2 项没答（不做什么、怎么验收）",
+    "# 清单 {#checklist}", "## 需求",
     "| 项 | 答案 | 依据 | 时间 |",
     "| 参照物 | 照签收单做 \\| 竖线 | 你的原话：「照签收单」 | 12-12 08:00 |",
     "| 定义存在哪 | 步骤的一个字段 | 模型说你说过「没说过的话」，在你的提示里没找到 | 12-12 08:00 |",

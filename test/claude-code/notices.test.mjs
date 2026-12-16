@@ -14,7 +14,7 @@ const ask = (question) => ({ question, options: ["是", "否"] });
 test("a turn's end tells of a question the band asks and of this session's item at the person's step, each once", () => {
   const first = waitingNotices([ask("推到 main 吗？")], [item()], flows, "s1", [], t);
   assert.equal(first.ask, "待你决定：推到 main 吗？");
-  assert.equal(first.confirm, "待你确认：回退后状态带消失 · 你确认");
+  assert.equal(first.confirm, "待你确认：回退后状态带消失 · 验收");
   const again = waitingNotices([ask("推到 main 吗？")], [item()], flows, "s1", first.keys, t);
   assert.deepEqual([again.ask, again.confirm], [undefined, undefined], "said once: the next turn's end stays quiet while nothing new waits");
   assert.deepEqual(again.keys, first.keys);

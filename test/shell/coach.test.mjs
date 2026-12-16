@@ -13,7 +13,7 @@ const item = (over) => ({ id: "a1", flow: "bugfix", title: "导出跳过不留",
 
 test("the flows the plugin ships: 新设计, 新功能, bugfix, 优化, 线上事故, 代码审查, 调研选型, 重构, 文档, 数据分析, each its states in order, each a requirement, the way back dashed", () => {
   assert.deepEqual(flows.map((f) => [f.name, f.title]), [["design", "新设计"], ["feature", "新功能"], ["bugfix", "bugfix"], ["optimize", "优化"], ["incident", "线上事故"], ["review", "代码审查"], ["research", "调研选型"], ["refactor", "重构"], ["docs", "文档"], ["analysis", "数据分析"]]);
-  assert.deepEqual(flow("bugfix").states.map((s) => [s.title, s.need, s.final]), [["复现", "版本已确认", false], ["找根因", "说得出为什么坏", false], ["先写会失败的测试", "有一个现在会失败、能复现问题的测试", false], ["修", "一个猜测一版", false], ["验证", "测试通过", false], ["你确认", "你按过说对", false], ["完成", "", true]]);
+  assert.deepEqual(flow("bugfix").states.map((s) => [s.title, s.need, s.final]), [["复现", "版本已确认", false], ["找根因", "说得出为什么坏", false], ["先写会失败的测试", "有一个现在会失败、能复现问题的测试", false], ["修", "一个猜测一版", false], ["验证", "测试通过", false], ["验收", "你按过说对", false], ["完成", "", true]]);
   for (const f of flows) assert.ok(f.states.at(-1).final && f.states.slice(0, -1).every((s) => !s.final && s.need !== "" && s.prevents !== ""), `${f.name}: every step a requirement and a pitfall, the last one final`);
   const added = ["incident", "review", "research", "refactor", "docs", "analysis"];
   for (const n of added) assert.ok(flow(n).states.filter((s) => s.judge === "you").every((s) => s.answers?.length === 2), `${n}: a step the person judges names its two answers`);
@@ -21,16 +21,16 @@ test("the flows the plugin ships: 新设计, 新功能, bugfix, 优化, 线上�
     [["recovered", "mitigate"]], [["approve", "rest"]], [["decide", "options"]], [["confirm", "steps"]], [["confirm", "write"]], [["confirm", "question"]],
   ], "each new flow's way back from the person's step");
   assert.deepEqual(flow("bugfix").edges.filter((e) => e.back).map((e) => [e.from, e.to, e.label]), [["confirm", "reproduce", "你说没好"]]);
-  assert.deepEqual(flow("design").states.map((s) => s.title), ["讨论", "定稿", "出样稿", "评论", "你点头", "完成"]);
+  assert.deepEqual(flow("design").states.map((s) => s.title), ["讨论", "需求", "出样稿", "评论", "你点头", "完成"]);
   assert.equal(readCoachFlow("x", "=== meta\ntitle = \"x\"\n===\n"), undefined, "no diagram: no flow");
   assert.equal(readCoachFlow("x", "=== diagram {#flow format=geml-statechart}\n{ not json\n===\n"), undefined);
 });
 
-test("定稿 comes before any mockup: the first step of 新功能, between 讨论 and 出样稿 in 新设计; the person's to judge, its two answers, dated so that work already past it owes nothing", () => {
+test("需求 comes before any mockup: the first step of 新功能, between 讨论 and 出样稿 in 新设计; the person's to judge, its two answers, dated so that work already past it owes nothing", () => {
   const settled = (name) => flow(name).states.find((s) => s.id === "settle");
   for (const name of ["feature", "design"]) {
     const s = settled(name);
-    assert.deepEqual([s.title, s.need, s.judge, s.prevents, s.answers, s.since, s.background], ["定稿", "参照物、定义存在哪、现状、不做什么、怎么验收，五项都有答案", "you", "照着猜的去做，做出来不是你要的；现状只看到一半，简报写错", ["定了", "还有没定的"], "2026-12-11", undefined], name);
+    assert.deepEqual([s.title, s.need, s.judge, s.prevents, s.answers, s.since, s.background], ["需求", "起草好、你评审过：参照物、定义存在哪、现状、不做什么、怎么验收，五项都有答案", "you", "照着猜的去做，做出来不是你要的；现状只看到一半，简报写错", ["定了", "还有没定的"], "2026-12-11", undefined], name);
     const order = flow(name).states.map((x) => x.id);
     assert.equal(order.indexOf("settle") + 1, order.indexOf("mockup"), `${name}: right before the mockup`);
     assert.ok(flow(name).edges.some((e) => e.from === "settle" && e.to === "mockup" && !e.back), `${name}: and on to it`);
@@ -53,9 +53,9 @@ test("定稿 comes before any mockup: the first step of 新功能, between 讨�
 
 test("every step says who judges it and what it prevents; a step the person judges may name its buttons' words", () => {
   assert.deepEqual(flow("feature").states.filter((s) => !s.final).map((s) => [s.title, s.need, s.judge, s.prevents]), [
-    ["定稿", "参照物、定义存在哪、现状、不做什么、怎么验收，五项都有答案", "you", "照着猜的去做，做出来不是你要的；现状只看到一半，简报写错"],
-    ["样稿", "你看过说行", "you", "做出来不是你要的，返工最贵"], ["实现", "一个模块一版", "model", "一次改太多，出了错找不到在哪"],
-    ["验证", "测试通过", "fact", "说做完了，其实跑不起来"], ["评论", "各视角挑过刺，每条你都挑过", "fact", "自己写的代码自己审，意图偏差和安全漏洞看不出来"], ["你确认", "你用过说对", "you", "测试过了，但不是你要的样子"],
+    ["需求", "起草好、你评审过：参照物、定义存在哪、现状、不做什么、怎么验收，五项都有答案", "you", "照着猜的去做，做出来不是你要的；现状只看到一半，简报写错"],
+    ["方案", "有界面给样稿，没界面给做法；你看过说行", "you", "做出来不是你要的，返工最贵"], ["实现", "一个模块一版", "model", "一次改太多，出了错找不到在哪"],
+    ["验证", "测试通过", "fact", "说做完了，其实跑不起来"], ["评论", "各视角挑过刺，每条你都挑过", "fact", "自己写的代码自己审，意图偏差和安全漏洞看不出来"], ["验收", "你用过说对", "you", "测试过了，但不是你要的样子"],
   ]);
   assert.deepEqual(flow("feature").edges.filter((e) => e.back).map((e) => [e.to, e.label]), [["build", "你说不对"], ["settle", "方向不对"]]);
   assert.deepEqual(flow("optimize").states.map((s) => [s.id, s.judge]).slice(0, 4), [["baseline", "fact"], ["change", "model"], ["measure", "fact"], ["confirm", "you"]]);
@@ -117,7 +117,7 @@ test("the work tool's items: steps met by id or title, where it stands follows f
     "item 4: bugfix has no step \"nowhere\" (reproduce, rootcause, failtest, fix, verify, confirm, done)",
     "item 5: no work item #zz is on the way",
     "item 6 has no title",
-    "item 7: 你确认 is the person's to meet: put what they said in `said`, or leave it for their press",
+    "item 7: 验收 is the person's to meet: put what they said in `said`, or leave it for their press",
   ]);
   const kept = workEvents({ items: [{ id: "a1", title: "", flow: "bugfix", needs: "再看一眼" }] }, flows, on, "2026-10-23T12:00:00Z", 5, () => "x").events[0];
   assert.deepEqual([kept.met.map((x) => x.step), kept.state, kept.needs], [["reproduce", "rootcause", "failtest", "fix", "verify"], "confirm", "再看一眼"], "met left out: kept");
@@ -145,10 +145,10 @@ test("a press on a step the person judges: yes meets it; no goes the step's firs
 
 test("what the model is told: the flows once, with their steps and who judges each; beside each prompt the items on the way, by id, with the steps met", () => {
   assert.match(workPrompt(flows), /`work` tool/);
-  assert.match(workPrompt(flows), /bugfix bugfix: reproduce 复现 \(model\) → rootcause 找根因 \(model\) → failtest 先写会失败的测试 \(model\) → fix 修 \(model\) → verify 验证 \(fact\) → confirm 你确认 \(you\);/);
+  assert.match(workPrompt(flows), /bugfix bugfix: reproduce 复现 \(model\) → rootcause 找根因 \(model\) → failtest 先写会失败的测试 \(model\) → fix 修 \(model\) → verify 验证 \(fact\) → confirm 验收 \(you\);/);
   assert.match(workPrompt(flows), /incident 线上事故: triage 定级 \(model\) → mitigate 止血 \(model\) → recovered 确认恢复 \(you\) → postmortem 复盘 \(model\) → followup 跟进 \(model\);/);
   assert.match(workPrompt(flows), /only with their own words in `said`/);
-  assert.deepEqual(workContext([item({}), item({ id: "b2", status: "done" })], flows), ["[gemworks] work items on the way: #a1 «导出跳过不留» (bugfix: met reproduce, rootcause, failtest, fix, verify; at confirm 你确认, needs 你按一次跳过)"]);
+  assert.deepEqual(workContext([item({}), item({ id: "b2", status: "done" })], flows), ["[gemworks] work items on the way: #a1 «导出跳过不留» (bugfix: met reproduce, rootcause, failtest, fix, verify; at confirm 验收, needs 你按一次跳过)"]);
   assert.deepEqual(workContext([], flows), []);
 });
 
@@ -163,7 +163,7 @@ test("the work items tab: items by whose turn it is, each its steps as cells; th
   ], flows, t, { own: "s1" });
   assert.deepEqual(rows.filter((r) => r.kind === "section").map((r) => [r.text, r.count, r.fold?.label]), [["待你处理", 2, undefined], ["我来", 2, undefined], ["已暂缓", 1, "展开"]]);
   const a1 = rows.find((r) => r.key === "work-a1");
-  assert.deepEqual(a1.cells.map((c) => `${c.title}:${c.cell}`), ["复现:met", "找根因:met", "先写会失败的测试:met", "修:met", "验证:met", "你确认:here", "完成:ahead"]);
+  assert.deepEqual(a1.cells.map((c) => `${c.title}:${c.cell}`), ["复现:met", "找根因:met", "先写会失败的测试:met", "修:met", "验证:met", "验收:here", "完成:ahead"]);
   assert.deepEqual([a1.detail, a1.actions.map((b) => [b.label, b.action])], ["还需：你按一次跳过", [
     ["好了", { op: "work-meet", id: "a1", step: "confirm", yes: true, label: "好了" }], ["没好", { op: "work-meet", id: "a1", step: "confirm", yes: false, label: "没好" }],
   ]]);
@@ -176,7 +176,7 @@ test("the work items tab: items by whose turn it is, each its steps as cells; th
   assert.equal(rows.find((r) => r.key === "work-h5"), undefined, "the held group folded");
   const opened = workRows([item({ id: "h5", status: "held" })], flows, t, { open: ["held"] });
   assert.deepEqual(opened.at(-1).actions.map((b) => [b.label, b.action]), [["取消暂缓", { op: "work-hold", id: "h5", held: false }]]);
-  assert.equal(stripText(a1.cells), "✓复现 ✓找根因 ✓先写会失败的测试 ✓修 ✓验证 ▸你确认 ·完成");
+  assert.equal(stripText(a1.cells), "✓复现 ✓找根因 ✓先写会失败的测试 ✓修 ✓验证 ▸验收 ·完成");
 });
 
 test("the work items tab: an item whose flow cannot be read still shows, with no cells; many items list the first few of a group until its heading's press", () => {
@@ -190,7 +190,7 @@ test("the work items tab: an item whose flow cannot be read still shows, with no
 });
 
 test("the flow tab counts the items closed short of what their steps' judges ask for: the process audit's gaps", () => {
-  // One closed with every step met and a press for 你确认, one reported done with nothing met at all.
+  // One closed with every step met and a press for 验收, one reported done with nothing met at all.
   const whole = item({ id: "w1", status: "done", met: [m("reproduce"), m("rootcause"), m("failtest"), m("fix"), { ...m("verify"), evidence: "`npm test`", seen: { command: "npm test", exit: 0, at: "2026-10-23T08:00:00Z" } }, { ...m("confirm"), pressed: true }] });
   const empty = item({ id: "e1", status: "done", met: [] });
   const rows = manualRows([item({}), whole, empty], flows, [], t, { focus: null, expanded: null });
@@ -203,7 +203,7 @@ test("the flow tab's manual: each flow with items on the way, the focused first;
   assert.deepEqual([rows[0].kind, rows[0].lead, rows[0].items.map((x) => [x.judge, x.word, x.means])], ["judges", "判定：", [["fact", "事实", "要有凭据"], ["you", "你", "需你确认"], ["model", "模型", "模型判断"]]]);
   // How the flows run, said once: nobody picks them, and only a rule holds anything up.
   assert.equal(rows[1].text, "这些流程自动套用，不用你选：每轮结束，模型把手上的事归到一条，报它过了哪几步。只提醒、不拦；改成规定的做法（🔒）才拦。");
-  assert.equal(rows[2].text, "来自「工具页对齐」· 停在「你确认」");
+  assert.equal(rows[2].text, "来自「工具页对齐」· 停在「验收」");
   assert.deepEqual(rows.filter((r) => r.kind === "section").map((r) => [r.text, r.note]), [["bugfix", ""], ["新设计", ""]]);
   assert.deepEqual(rows.filter((r) => r.kind === "text" && r.text.startsWith("共 ")).map((r) => r.text), ["共 2 项 · 完成 0", "共 1 项 · 完成 0"], "under each heading, how many went through it");
   assert.deepEqual(rows.filter((r) => r.kind === "rule").map((r) => r.key), ["manual-rule-design", "manual-rule-idle"], "a line between flows, and before those with none on the way");
@@ -213,7 +213,7 @@ test("the flow tab's manual: each flow with items on the way, the focused first;
   assert.ok(rows.findIndex((r) => r.key === "work-a1") < rows.findIndex((r) => r.key === "step-bugfix-reproduce"), "before the steps");
   // Every step a piece of work stands at is shaded and says so: one by its title, several by how many.
   const bug = rows.filter((r) => r.kind === "step" && r.key.startsWith("step-bugfix-"));
-  assert.deepEqual(bug.map((r) => [r.title, r.need, r.judge, r.here, r.on]), [["复现", "版本已确认", "模型", false, undefined], ["找根因", "说得出为什么坏", "模型", false, undefined], ["先写会失败的测试", "有一个现在会失败、能复现问题的测试", "模型", false, undefined], ["修", "一个猜测一版", "模型", false, undefined], ["验证", "测试通过", "事实", false, undefined], ["你确认", "你按过说对", "你", true, "← 2 项在此步"], ["完成", "", "", false, undefined]]);
+  assert.deepEqual(bug.map((r) => [r.title, r.need, r.judge, r.here, r.on]), [["复现", "版本已确认", "模型", false, undefined], ["找根因", "说得出为什么坏", "模型", false, undefined], ["先写会失败的测试", "有一个现在会失败、能复现问题的测试", "模型", false, undefined], ["修", "一个猜测一版", "模型", false, undefined], ["验证", "测试通过", "事实", false, undefined], ["验收", "你按过说对", "你", true, "← 2 项在此步"], ["完成", "", "", false, undefined]]);
   assert.equal(rows.find((r) => r.key === "step-design-mockup").on, "← 流程改成教练 在此步");
   assert.deepEqual(manualRows([item({ status: "held" }), item({ id: "b2" })], flows, [], t, { focus: null, expanded: null }).filter((r) => r.kind === "text" && r.text.startsWith("暂缓")).map((r) => r.text), ["暂缓 1 件"], "the work put aside, counted");
   assert.equal(bug[0].prevents, "防止：修的不是真正出问题的那个版本或现象");
@@ -248,7 +248,7 @@ test("a flow's growth, a day at a time, newest first: practices by how they came
     ["11-25", "加回「验证」"],
     ["11-13", "验证 新增规定"],
     ["11-12", "提议加一步「同步」，已拒绝"],
-    ["11-11", "提议去掉「你确认」，已保留"],
+    ["11-11", "提议去掉「验收」，已保留"],
     ["11-09", "修 新增 1 条做法 — 截图按钮猜错两版"],
     ["10-29", "本流程通用 新增 1 条做法；修 团队加了 1 条"],
     ["10-26", "复现、修 从记忆学到 2 条"],
@@ -372,7 +372,7 @@ test("the band's line: what the last turn moved that waits on the person, with i
   const line = coachBand(items, flows, "s1", t);
   assert.deepEqual([line.verb, line.title, line.note, line.actions.map((b) => [b.label, b.action.op])], ["待你处理 · bugfix", "导出跳过不留", "你按一次跳过", [["好了", "work-meet"], ["没好", "work-meet"], ["暂缓", "work-hold"]]]);
   assert.deepEqual(line.more, { count: 1, detail: "别处的" }, "the others waiting on the person, any session");
-  assert.equal(line.detail, "✓复现 ✓找根因 ✓先写会失败的测试 ✓修 ✓验证 ▸你确认 ·完成 · 最后：跳过不留文件", "hovered: its cells and what it ends as");
+  assert.equal(line.detail, "✓复现 ✓找根因 ✓先写会失败的测试 ✓修 ✓验证 ▸验收 ·完成 · 最后：跳过不留文件", "hovered: its cells and what it ends as");
   assert.equal(coachBand(items, flows, "nobody", t), undefined);
   assert.equal(coachBand([item({ needs: "" })], flows, "s1", t).note, "你按过说对", "no needs: the step's own requirement");
   const next = coachBand([item({ met: [m("reproduce")], next: "改一处" })], flows, "s1", t);
@@ -475,7 +475,7 @@ test("a work item's history across sessions, and what a turn did in words: the s
   assert.deepEqual(turnWords(one.turns[0], flows, learned, t), ["→ 流程手册 ✓讨论 · 你说「对得上」", "模型记：进度放在工作项上", "你定：流程手册先对一遍", "新增：用真实内容"]);
   const rows = workRows([item({ id: "d1", flow: "design", title: "流程手册", met: [m("discuss")], goal: "一套流程" })], flows, t, { unfolded: "d1", sessions: [one, two] });
   const after = rows.slice(rows.findIndex((r) => r.key === "work-d1") + 1);
-  assert.deepEqual(after.filter((r) => r.kind === "text").map((r) => r.text.replace(/^\d\d:\d\d {2}/, "")), ["定稿", "参照物  未答", "定义存在哪  未答", "现状  未答", "不做什么  未答", "怎么验收  未答", "✓讨论 · 你说「对得上」", "模型记：进度放在工作项上", "你定：流程手册先对一遍", "到「出样稿」", "已暂缓", "最后：一套流程"]);
+  assert.deepEqual(after.filter((r) => r.kind === "text").map((r) => r.text.replace(/^\d\d:\d\d {2}/, "")), ["需求", "参照物  未答", "定义存在哪  未答", "现状  未答", "不做什么  未答", "怎么验收  未答", "✓讨论 · 你说「对得上」", "模型记：进度放在工作项上", "你定：流程手册先对一遍", "到「出样稿」", "已暂缓", "最后：一套流程"]);
   assert.deepEqual(after.find((r) => r.kind === "buttons").items.map((b) => [b.label, b.action.op]), [["查看此项提示词", "session-item"], ["看流程", "coach-go"], ["生成简报", "work-brief"], ["放弃", "work-close"]]);
   assert.deepEqual(rows.find((r) => r.key === "work-d1").open.action, { op: "work-unfold", id: null }, "unfolded: its press folds it");
 });
@@ -523,8 +523,8 @@ test("the starter flows speak the person's language: every title, need, pitfall,
   const opened = manualRows([], flowsIn(flows, t).filter((f) => f.name === "docs"), [], wordsFor("en"), { focus: null, expanded: ["docs"] });
   assert.ok(opened.some((r) => r.kind === "text" && r.text === `↩ You want changes: back to ${docs.states.find((s) => s.id === back.to).title}`), "the flow tab, opened on the flow, says it");
   const feature = flowsIn(flows, wordsFor("en")).find((f) => f.name === "feature");
-  assert.deepEqual([feature.title, feature.states[1].title, feature.states[1].need, feature.states[1].answers], ["feature", "Mockup", "You've seen it and said yes", ["Yes", "Change it"]]);
-  assert.deepEqual([feature.states[0].title, feature.states[0].answers], ["Settle", ["Decided", "Not all yet"]]);
+  assert.deepEqual([feature.title, feature.states[1].title, feature.states[1].need, feature.states[1].answers], ["feature", "Approach", "A mockup where there is a screen, the approach where there isn't; you've seen it and said yes", ["Yes", "Change it"]]);
+  assert.deepEqual([feature.states[0].title, feature.states[0].answers], ["Requirements", ["Decided", "Not all yet"]]);
   const grown = { ...flow("bugfix"), states: [{ ...flow("bugfix").states[0], title: "先截图", need: "截图贴进来" }] };
   assert.deepEqual(flowsIn([grown], wordsFor("en"))[0].states[0].title, "先截图", "a step the project grew keeps its own words");
   assert.deepEqual(flowsIn(flows, t), flows, "in Chinese nothing changes");
@@ -572,7 +572,7 @@ test("what a turn did in words: a step the person pressed, an item dropped or fi
   const mv = (over) => ({ id: "a1", title: "导出", flow: "bugfix", state: "fix", status: "open", met: [], at: "2026-10-23T10:00:00Z", ...over });
   const turn = (moved, over = {}) => ({ turn: 1, at: "2026-10-23T10:00:00Z", prompt: "p", decisions: [], ...(moved !== undefined ? { moved } : {}), ...over });
   assert.deepEqual(turnWords(turn([mv({ met: [m("confirm", { pressed: true })] }), mv({ id: "b2", title: "对齐", status: "dropped" }), mv({ id: "c3", title: "收尾", status: "done" }), mv({ id: "d4", title: "别的", met: [m("gates")] })]), flows, [], t), [
-    "→ 导出 ✓你确认 · 你按的", "→ 对齐 放弃", "→ 收尾 完成", "→ 别的 ✓gates",
+    "→ 导出 ✓验收 · 你按的", "→ 对齐 放弃", "→ 收尾 完成", "→ 别的 ✓gates",
   ]);
   assert.deepEqual(turnWords(turn(undefined, { decisions: ["先跑 CI"] }), flows, [], t), ["模型记：先跑 CI"]);
   const s = (id, turns) => ({ id, host: "claude-code", started: "x", last: "x", turns, decisions: [], files: [], commits: [] });
