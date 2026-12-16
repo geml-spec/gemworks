@@ -35,17 +35,19 @@ export const WEB_CAN: HostCan = Object.freeze({ fill: false, copy: false, model:
 
 /**
  * How a plugin installed as a clone of the plugin branch is updated, in a terminal: the branch's newest commit fetched alone,
- * and the folder set to it (the clone holds nothing of the person's own). None for a folder that is no clone of that branch,
- * such as one a marketplace installed and its host updates, a development checkout on another branch, or a path that would
- * not survive being quoted.
+ * and the folder moved to it. Only for the shallow clone `agy plugin install` makes: a development checkout is a full clone,
+ * which a fetch with --depth would make shallow, even when it sits on the plugin branch. The move is `reset --keep`, so a
+ * file the person changed stops it instead of being overwritten. None for a folder that is no such clone, such as one a
+ * marketplace installed and its host updates, or a path that would not survive being quoted.
  */
 export function gitUpdate(root: string): string[] {
   if (/["$`]/.test(root)) return [];
   let head: string;
   try { head = readFileSync(join(root, ".git", "HEAD"), "utf8"); } catch { return []; }
   if (head.trim() !== "ref: refs/heads/plugin") return [];
+  if (!existsSync(join(root, ".git", "shallow"))) return [];
   const at = `git -C "${root}"`;
-  return [`${at} fetch --depth 1 origin plugin`, `${at} reset --hard FETCH_HEAD`];
+  return [`${at} fetch --depth 1 origin plugin`, `${at} reset --keep FETCH_HEAD`];
 }
 
 /** The surface the board's rows are built for: one that draws pictures, as the desktop does. */

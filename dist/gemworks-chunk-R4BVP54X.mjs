@@ -12,7 +12,7 @@ import {
 } from "./gemworks-chunk-LMRMRRP7.mjs";
 import {
   ZH
-} from "./gemworks-chunk-P23BDG7K.mjs";
+} from "./gemworks-chunk-QWGMZXR5.mjs";
 
 // src/core/bind.ts
 var briefMark = (item, project) => `[gemworks] item #${item} \xB7 project ${project}`;

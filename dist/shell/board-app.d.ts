@@ -52,6 +52,13 @@ export declare function fillPrompt($: BoardHost, text: string, mode?: 'insert' |
  */
 export declare function told($: BoardHost, t: T, inBox: string, text: string, draft?: boolean): string;
 /**
+ * Words handed on as the person's own. Where a prompt box holds them, they wait there for the person's Enter; where
+ * there is none they would go out at once, so the person first reads them whole and says them, or not: nothing the
+ * model wrote (a next step, a practice, a title) reaches the conversation as theirs unread. False when they went
+ * nowhere: declined (nothing said, nothing to toast) or not taken by the box (the toast says so).
+ */
+export declare function handOn($: BoardHost, t: T, text: string): Promise<boolean>;
+/**
  * A press said in the person's words: put in the prompt box, and kept with what it decided until they send it
  * (pressSent). Answers whether the box took them; where it did not, the toast says so.
  */

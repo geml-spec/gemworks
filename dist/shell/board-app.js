@@ -147,15 +147,38 @@ export function told($, t, inBox, text, draft = false) {
     return draft ? t('已交给模型，你发下一条消息时它会看到') : t('已在对话里替你说：「{0}」', promptLine(text, 30));
 }
 /**
- * A press said in the person's words: put in the prompt box, and kept with what it decided until they send it
- * (pressSent). Answers whether the box took them; where it did not, the toast says so.
+ * Words handed on as the person's own. Where a prompt box holds them, they wait there for the person's Enter; where
+ * there is none they would go out at once, so the person first reads them whole and says them, or not: nothing the
+ * model wrote (a next step, a practice, a title) reaches the conversation as theirs unread. False when they went
+ * nowhere: declined (nothing said, nothing to toast) or not taken by the box (the toast says so).
  */
-export async function pressSay($, t, text, decided = []) {
+export async function handOn($, t, text) {
+    if (!$.can.fill && !(await readFirst($, t, text)))
+        return false;
     if (!(await fillPrompt($, text))) {
         $.ui.toast(t('放不进输入框'));
         return false;
     }
-    // Said at once where there is no box: nothing waits for an Enter, and the toast says what was said.
+    return true;
+}
+/** The person's read of words about to be said for them where nothing holds them for an Enter: yes only on 说出去. */
+async function readFirst($, t, text) {
+    const say = t('说出去');
+    try {
+        return (await $.ui.ask(t('替你在对话里说下面这段话：\n\n{0}', text), { options: [say, t('不说')], header: t('替你说') })).trim() === say;
+    }
+    catch {
+        return false;
+    }
+}
+/**
+ * A press said in the person's words: put in the prompt box, and kept with what it decided until they send it
+ * (pressSent). Answers whether the box took them; where it did not, the toast says so.
+ */
+export async function pressSay($, t, text, decided = []) {
+    if (!(await handOn($, t, text)))
+        return false;
+    // Said once read where there is no box: nothing waits for an Enter, and the toast says what was said.
     if (!$.can.fill) {
         $.ui.toast(told($, t, '', text));
         return true;
@@ -1084,10 +1107,8 @@ export async function act($, action, surface) {
             const text = action.remove
                 ? t('用 gemworks:split-session skill（脚本 {0}）：用 remove --uuids {1} 删掉这 {2} 轮：{3}（不建新会话）。先加 --dry-run 核对是这几轮，再删；删完再 list 核对，然后汇报。', script, uuids, n, lines)
                 : t('用 gemworks:split-session skill（脚本 {0}）：用 split --uuids {1} 把这 {2} 轮拆到一个新会话：{3}。标题概括这些轮的内容。先加 --dry-run 核对是这几轮，再拆；拆完再 list 核对，然后汇报。', script, uuids, n, lines);
-            if (!(await fillPrompt($, text))) {
-                $.ui.toast(t('放不进输入框'));
+            if (!(await handOn($, t, text)))
                 return;
-            }
             await update($, pickedSlot, () => []);
             $.ui.toast(told($, t, '已放进输入框，回车交给模型', text));
             return;
@@ -1114,7 +1135,8 @@ export async function act($, action, surface) {
             const text = action.op === 'split'
                 ? t('用 gemworks:split-session skill（脚本 {0}）：先 list，找到 {1} 发的「{2}」那一轮，把它和之后的轮次（最后一轮除外）拆到新会话，标题概括这些轮的内容；拆完再 list 核对，然后汇报。', script, hhmm(p.at), line)
                 : t('用 gemworks:split-session skill（脚本 {0}）：先 list，找到 {1} 发的「{2}」那一轮，用 remove 只删掉这一轮（不建新会话）；删完再 list 核对，然后汇报。', script, hhmm(p.at), line);
-            $.ui.toast((await fillPrompt($, text)) ? told($, t, '已放进输入框，回车交给模型', text) : t('放不进输入框'));
+            if (await handOn($, t, text))
+                $.ui.toast(told($, t, '已放进输入框，回车交给模型', text));
             return;
         }
         case 'close-item': {
@@ -1131,7 +1153,8 @@ export async function act($, action, surface) {
             const steps = action.worktree !== undefined
                 ? t('收尾工作项 {0}：先用 git branch --merged 确认它的提交都在 main 里；再 git worktree remove {1}（不加 --force，有没提交的改动就停下告诉我）；然后 git branch -d {0}（用 -d，不用 -D）；远端分支不动。做完汇报。', action.id, action.worktree)
                 : t('收尾工作项 {0}：先用 git branch --merged 确认它的提交都在 main 里；然后 git branch -d {0}（用 -d，不用 -D）；远端分支不动。做完汇报。', action.id);
-            $.ui.toast((await fillPrompt($, steps)) ? told($, t, '已放进输入框，回车交给模型', steps) : t('放不进输入框'));
+            if (await handOn($, t, steps))
+                $.ui.toast(told($, t, '已放进输入框，回车交给模型', steps));
             return;
         }
         case 'share':

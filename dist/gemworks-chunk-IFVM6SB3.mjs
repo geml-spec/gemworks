@@ -25,7 +25,7 @@ import {
   proposalsText,
   ruleRefusal,
   rulesText
-} from "./gemworks-chunk-HCHN5DNI.mjs";
+} from "./gemworks-chunk-J6ER4FP7.mjs";
 import {
   EMPTY_LEDGER,
   FAILING_AFTER,
@@ -61,7 +61,7 @@ import {
   slugOf,
   transcriptEvents,
   waitsOnPerson
-} from "./gemworks-chunk-RUUCDK4A.mjs";
+} from "./gemworks-chunk-BBDEXDVE.mjs";
 import {
   TODO_CAP,
   closestPractices,
@@ -74,7 +74,7 @@ import {
   practicesText,
   processGaps,
   servedRequest
-} from "./gemworks-chunk-DBPPXNCX.mjs";
+} from "./gemworks-chunk-R4BVP54X.mjs";
 import {
   COACH_FLOWS,
   ENVIRONMENT_WORDS,
@@ -110,7 +110,7 @@ import {
 import {
   langOf,
   wordsFor
-} from "./gemworks-chunk-P23BDG7K.mjs";
+} from "./gemworks-chunk-QWGMZXR5.mjs";
 import {
   blockText,
   canonical,
