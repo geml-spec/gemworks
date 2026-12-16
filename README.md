@@ -135,7 +135,8 @@ The Claude Code plugin is a hooks module (`hooks/register.tsx`) and the program 
 `dist/gemworks.mjs`, which is this package's own code, built and shipped in the plugin. It downloads nothing and
 installs nothing.
 
-**Programs it runs.** Each is started from a list of arguments with a time limit, not through a shell.
+**Programs it runs.** Each is started from a list of arguments with a time limit, not through a shell. The hooks
+module starts them with `process.run`; each item below says which program it is and why it runs.
 - `node`, version 22 or later. To find it, the plugin runs `node --version` on the Node binaries in PATH, in nvm's
   folder and in Program Files. Then it runs `node dist/gemworks.mjs hook`: one process stays open for the session,
   and some requests start their own. That program reads and writes the project's `.geml/` folder.
@@ -153,6 +154,11 @@ installs nothing.
   first of `flameshot`, `gnome-screenshot` and `spectacle` that is installed.
 
 **What it sends, and where.** Gemworks has no server of its own.
+- Besides the model calls below, data leaves the hooks module only through `process.run`, which starts the programs
+  listed under "Programs it runs" from an argument list built at run time, so the directory cannot read it as fixed
+  text. What `fs.read` reads from files and what `session.messages` reads from the conversation go to
+  `dist/gemworks.mjs` on your machine over standard input; of those programs only `gh pr comment` takes any of it off
+  the machine, and only the export you chose and confirmed.
 - Model calls on your own Claude Code account. They label a prompt, judge whether a turn left a question open, read
   your prompts for corrections and propose practices and flow steps from them, and name the flows. Each call carries
   the prompt or the answer text it is about. Reading your corrections is on by default; to turn it off, see "Privacy and
@@ -204,9 +210,13 @@ installs nothing.
   commit or a reload of this plugin. `ui.render` draws the line above the prompt and the board, and leaves
   AskUserQuestion alone. `command.run` answers `/gemworks`. `session.start`, `.end` and `.compact` load and
   save the session's state.
-- `.geml/sessions/.gitignore`, holding `*`, when that folder has none: the session logs stay out of git on every
-  branch. Apart from the memory files above, it writes no build, start-up, settings or instructions file (no
-  CLAUDE.md, no settings.json).
+- Build, start-up, settings and instructions files: it edits two kinds, each only as said here. Claude Code's memory
+  files for this project are instructions Claude Code loads; it changes one only when you edit or delete that memory
+  on the board. `.geml/sessions/.gitignore` is a settings file git obeys; it writes one, holding `*`, when that
+  folder has none, so the session logs stay out of git on every branch. It writes no other such file (no CLAUDE.md,
+  no settings.json, no build or start-up script). Its other writes are its own data in the folders listed above;
+  their paths start from the project's folder and the home folder, found when it runs, so they cannot be written as
+  fixed text.
 - Environment variables it reads: `HOME`, `USERPROFILE`, `LOCALAPPDATA`, `ProgramFiles` and `NVM_SYMLINK` to find
   Node and the home folder, and `LANG` for the language. It reads no keys or tokens.
 

@@ -187,7 +187,8 @@ title = "评论视角"
 Claude Code 插件由两部分组成：一个 hooks 模块（`hooks/register.tsx`），以及它运行的程序
 `dist/gemworks.mjs`。这个程序就是本包自己的代码，构建好后随插件一起发布。它不下载任何东西，也不安装任何东西。
 
-**运行的程序。** 每个程序都用一组参数启动，带时间限制，不经过 shell。
+**运行的程序。** 每个程序都用一组参数启动，带时间限制，不经过 shell。钩子模块用 `process.run` 启动它们；下面每一条都
+写了是哪个程序、为什么运行。
 - `node`，版本 22 或更高。插件先对 PATH、nvm 目录和 Program Files 里的 Node 跑 `node --version`，找到可用的那个；
   再运行 `node dist/gemworks.mjs hook`：每个会话常开一个进程，有些请求会另起一个。这个程序读写项目的 `.geml/`
   文件夹。
@@ -203,6 +204,9 @@ Claude Code 插件由两部分组成：一个 hooks 模块（`hooks/register.tsx
   `gnome-screenshot`、`spectacle` 中第一个装了的。
 
 **发出什么，发到哪里。** gemworks 自己没有服务器。
+- 除了下面说的模型调用，数据只经 `process.run` 离开钩子模块：它按运行时拼出的参数启动「运行的程序」里列的那几个
+  程序，所以目录读不到写死的文字。`fs.read` 从文件读到的、`session.messages` 从对话读到的，都经标准输入交给本机的
+  `dist/gemworks.mjs`；这些程序里只有 `gh pr comment` 会把其中的内容带出本机，而且只带你选定并确认过的那份导出。
 - 用你自己的 Claude Code 账号调用模型，做这些事：给提示起标签；判断一轮回答有没有留下没答的问题；从你的提示里读出
   纠正，再提议实践和流程步骤；给流程起名。每次调用都带上它要处理的那段提示或回答。读纠正这一项默认开启，关掉的办法见
   「隐私：你的数据在哪」。后台评论以会话子代理的方式运行，每个项目每天最多 100 万 token，可以在看板设置里关掉。
@@ -242,8 +246,11 @@ Claude Code 插件由两部分组成：一个 hooks 模块（`hooks/register.tsx
   统计评论子代理的数量和花费，事件原样传下去。`session.append` 记下你那条提示在记录里的编号。`Bash` 调用之后的钩子
   读一下命令，看有没有提交、有没有重新加载本插件。`ui.render` 画输入框上方那一行和看板，不碰 AskUserQuestion。
   `command.run` 应答 `/gemworks`。`session.start`、`.end`、`.compact` 载入和保存会话状态。
-- `.geml/sessions/.gitignore`：这个文件夹没有时写一份，内容是 `*`，让会话日志在任何分支上都不进 git。除了上面说的记忆文件，它不写构建、启动、
-  设置或说明文件（不写 CLAUDE.md，不写 settings.json）。
+- 构建、启动、设置和说明文件：它会改两种，都只在下面说的时候。这个项目的 Claude Code 记忆文件是 Claude Code 会载入的
+  说明，只在你在看板上编辑或删除那条记忆时才改。`.geml/sessions/.gitignore` 是 git 遵守的设置文件，这个文件夹没有时
+  写一份，内容是 `*`，让会话日志在任何分支上都不进 git。别的这类文件它一个都不写（不写 CLAUDE.md，不写
+  settings.json，不写构建或启动脚本）。它写的其余文件都是它自己的数据，放在上面列的文件夹里；这些路径要从运行时找到
+  的项目文件夹和主目录拼出来，没法写成固定文字。
 - 读取的环境变量：`HOME`、`USERPROFILE`、`LOCALAPPDATA`、`ProgramFiles`、`NVM_SYMLINK`，用来找 Node 和主目录；
   `LANG`，用来定显示语言。不读任何密钥或令牌。
 
