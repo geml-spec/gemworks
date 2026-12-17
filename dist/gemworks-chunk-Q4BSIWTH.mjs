@@ -5,14 +5,17 @@ import {
   backgroundOwed,
   checklistsOf,
   itemProgress,
+  ownItems,
+  partsOf,
   progressOf,
+  sentBack,
   stepOwed,
   unanswered,
   waysBack
-} from "./gemworks-chunk-LMRMRRP7.mjs";
+} from "./gemworks-chunk-RCM45EJO.mjs";
 import {
   ZH
-} from "./gemworks-chunk-QWGMZXR5.mjs";
+} from "./gemworks-chunk-NCBBG3DF.mjs";
 
 // src/core/bind.ts
 var briefMark = (item, project) => `[gemworks] item #${item} \xB7 project ${project}`;
@@ -129,8 +132,14 @@ function triageEvents(item, flow, critique, picks, before, at, turn, newId) {
   const triage = { t: "triage", turn, at, item: item.id, critique: critique.at, picks: made };
   const all = new Map(before);
   for (const m of made) all.set(m.finding, m);
-  const met = untriaged(critique, all).length === 0 ? critiqueMet(item, flow, at, turn) : void 0;
+  const done = untriaged(critique, all).length === 0 ? critiqueMet(item, flow, at, turn) : void 0;
+  const met = done !== void 0 && [...all.values()].some((p) => p.verdict === "take") ? backToWork(done, flow) : done;
   return [triage, ...children, ...met !== void 0 ? [met] : []];
+}
+function backToWork(e, flow) {
+  const met = sentBack(e.met ?? [], flow);
+  const p = itemProgress({ met, ...e.owes !== void 0 ? { owes: e.owes } : {} }, flow);
+  return { ...e, met, state: p.here ?? e.state, status: e.status === "done" ? "open" : e.status };
 }
 function pendingTriage(sessions, items) {
   const out = [];
@@ -781,12 +790,12 @@ var QUIET_MS = 864e5;
 function goneOnNote(i, gone, t) {
   const g = (gone ?? []).find((x) => x.id === i.id && x.next === i.next && x.at === i.at);
   if (g === void 0) return void 0;
-  if (g.filled === true) return t("\u56DE\u8F66\u53D1\u9001 {0}", i.next);
+  if (g.filled === true) return g.sent === true ? t("\u6392\u961F\u4E2D {0}", i.next) : t("\u56DE\u8F66\u53D1\u9001 {0}", i.next);
   if (g.ends > g.wait) return void 0;
   return g.ends < g.wait ? t("\u6392\u961F\u4E2D {0}", i.next) : t("\u8FDB\u884C\u4E2D {0}", i.next);
 }
 function goneOnSent(gone, said, behind) {
-  return gone.flatMap((g) => g.filled !== true ? [g] : g.next.trim() === said.trim() ? [{ id: g.id, next: g.next, at: g.at, wait: behind ? 1 : 0, ends: 0 }] : []);
+  return gone.flatMap((g) => g.filled !== true ? [g] : g.next.trim() === said.trim() ? [{ id: g.id, next: g.next, at: g.at, wait: behind ? 1 : 0, ends: 0 }] : g.sent === true ? [g] : []);
 }
 function goneOnAfterTurn(gone) {
   return gone.map((g) => g.filled === true ? g : { ...g, ends: g.ends + 1 }).filter((g) => g.filled === true || g.ends <= g.wait);
@@ -798,10 +807,11 @@ function workRows(items, flows, t, o = {}) {
   flows = flowsIn(flows, t);
   const asks = o.asks ?? [];
   const triaged = new Set((o.triage ?? []).map((x) => x.item.id));
-  const shown = items.filter((i) => i.status === "open" || i.status === "held" || i.status === "done" && triaged.has(i.id));
+  const later = (i) => partsOf(items, i.id).some((x) => x.status === "held");
+  const shown = ownItems(items).filter((i) => i.status === "open" || i.status === "held" || i.status === "done" && (triaged.has(i.id) || later(i)));
   const loose = asks.filter((q) => q.item === void 0 || !shown.some((i) => i.id === q.item));
   const rows = loose.length > 0 ? [{ kind: "section", key: "asks", text: t("\u5F85\u4F60\u51B3\u5B9A"), count: loose.length }, ...loose.map((q) => askCard(q, asks.indexOf(q), t))] : [];
-  const placed = shown.map((i) => place(i, flows, o));
+  const placed = shown.map((i) => place(i, flows, o, items));
   const heading = { you: t("\u5F85\u4F60\u5904\u7406"), me: t("\u6211\u6765"), wait: t("\u7B49\u7ED3\u679C"), held: t("\u5DF2\u6682\u7F13") };
   for (const group of ["you", "me", "wait", "held"]) {
     const all = placed.filter((x) => x.group === group);
@@ -820,14 +830,42 @@ function workRows(items, flows, t, o = {}) {
   }
   return rows;
 }
-function place(i, flows, o) {
+function place(i, flows, o, all = []) {
   const flow = flows.find((f) => f.name === i.flow);
   const p = flow !== void 0 ? itemProgress(i, flow, o.running?.get(i.id)) : void 0;
   const waits = (o.triage ?? []).some((x) => x.item.id === i.id);
-  const group = i.status === "held" ? "held" : waits ? "you" : p === void 0 || p.whose === "done" ? "me" : p.whose;
-  return { i, flow, p, group };
+  const parts = partsOf(all, i.id);
+  const aside = i.status === "held" || i.status === "done" && !waits && parts.some((x) => x.status === "held");
+  const group = aside ? "held" : waits ? "you" : p === void 0 || p.whose === "done" ? "me" : p.whose;
+  return { i, flow, p, group, parts };
 }
-function itemRows({ i, flow, p, group }, flows, asks, t, o, tag = true) {
+var PART_ORDER = ["open", "held", "done"];
+var PART_COUNT = { open: "\u8981\u6539 {0}", held: "\u4EE5\u540E\u518D\u8BF4 {0}", done: "\u5DF2\u6539 {0}" };
+var PART_LINE = { open: "\u25CB \u8981\u6539 \xB7 {0}", done: "\u2713 \u5DF2\u6539 \xB7 {0}" };
+function partRows(i, parts, flow, t, o) {
+  const critique = flow?.states.find((s) => s.background === true && !s.final);
+  const raised = critique !== void 0 && i.met.some((m) => m.step === critique.id);
+  const counts = PART_ORDER.map((s) => ({ s, n: parts.filter((x) => x.status === s).length })).filter((c) => c.n > 0).map((c) => t(PART_COUNT[c.s], c.n)).join(" \xB7 ");
+  const lead = raised ? t("\u8BC4\u8BBA {0} \u6761\uFF1A{1}", parts.length, counts) : t("\u529F\u80FD\u70B9 {0}\uFF1A{1}", parts.length, counts);
+  const unfolded = (o.partsOpen ?? []).includes(i.id);
+  const rows = [{ kind: "presses", key: `parts-${i.id}`, lead, items: [{ key: `parts-fold-${i.id}`, label: unfolded ? t("\u6536\u8D77 \u25B4") : t("\u5C55\u5F00 \u25BE"), action: { op: "parts-open", id: i.id, open: !unfolded } }] }];
+  if (!unfolded) return rows;
+  const chosen = (o.partsChosen ?? []).filter((id) => parts.some((x) => x.id === id && x.status === "held"));
+  for (const s of PART_ORDER) {
+    for (const x of parts.filter((y) => y.status === s)) {
+      if (s === "held") rows.push({ kind: "check", key: `part-${x.id}`, label: x.title, note: t("\u4EE5\u540E\u518D\u8BF4"), on: chosen.includes(x.id), action: { op: "part-choose", id: x.id, on: !chosen.includes(x.id) } });
+      else rows.push({ kind: "text", text: t(PART_LINE[s], x.title), tone: s === "done" ? "dim" : "normal" });
+    }
+  }
+  if (chosen.length > 0) {
+    rows.push({ kind: "buttons", items: [
+      { key: `parts-take-${i.id}`, label: t("\u62FF\u51FA\u6765\u505A\uFF08{0} \u6761\uFF09", chosen.length), primary: true, action: { op: "parts-take", parent: i.id, parts: chosen } },
+      { key: `parts-drop-${i.id}`, label: t("\u653E\u5F03\u52FE\u4E2D\u7684"), action: { op: "parts-drop", parts: chosen } }
+    ] });
+  }
+  return rows;
+}
+function itemRows({ i, flow, p, group, parts }, flows, asks, t, o, tag = true) {
   const rows = [];
   {
     {
@@ -835,29 +873,36 @@ function itemRows({ i, flow, p, group }, flows, asks, t, o, tag = true) {
       const elsewhere = o.own !== void 0 && i.session !== o.own;
       const actions = [];
       let detail = i.needs !== "" ? t("\u8FD8\u9700\uFF1A{0}", i.needs) : here !== void 0 && here.need !== "" ? t("\u8FD8\u9700\uFF1A{0}", here.need) : "";
-      const open = here !== void 0 && i.status !== "done" ? unanswered(i, here) : [];
-      if (open.length > 0 && here !== void 0) detail = t("\u8FD8\u9700\uFF1A{0}\u8FD8\u6709 {1} \u9879\u6CA1\u7B54\uFF08{2}\uFF09", here.title, open.length, open.map((c) => c.title).join(t("\u3001")));
+      const open = here !== void 0 && i.status !== "done" && group !== "held" ? unanswered(i, here) : [];
+      if (open.length > 0 && here !== void 0) detail = t("{0} {1} \u9879\u6CA1\u7B54", here.title, open.length);
       const acc = flow !== void 0 ? acceptanceOf(i, flow) : void 0;
       if (open.length === 0 && acc !== void 0 && here !== void 0 && acc.step?.id === here.id && i.status !== "done") {
         const none = acc.rows.filter((r) => r.state === "none").length, weak = acc.rows.filter((r) => r.state === "weak").length;
-        const parts = [...none > 0 ? [t("{0} \u6761\u6CA1\u8BC1\u636E", none)] : [], ...weak > 0 ? [t("{0} \u6761\u53EA\u5728\u5F31\u73AF\u5883\u8FC7", weak)] : []];
-        if (parts.length > 0) detail = t("\u8FD8\u9700\uFF1A\u9A8C\u6536 {0} \u6761\u91CC {1}", acc.rows.length, parts.join(t("\uFF0C")));
+        const parts2 = [...none > 0 ? [t("{0} \u6761\u6CA1\u8BC1\u636E", none)] : [], ...weak > 0 ? [t("{0} \u6761\u53EA\u5728\u5F31\u73AF\u5883\u8FC7", weak)] : []];
+        if (parts2.length > 0) detail = t("\u8FD8\u9700\uFF1A\u9A8C\u6536 {0} \u6761\u91CC {1}", acc.rows.length, parts2.join(t("\uFF0C")));
       }
       const triage = (o.triage ?? []).find((x) => x.item.id === i.id);
-      if (triage !== void 0 && i.status === "done") detail = "";
+      if (i.status === "done") detail = "";
       if (group === "held") {
-        actions.push({ key: `work-unhold-${i.id}`, label: t("\u53D6\u6D88\u6682\u7F13"), action: { op: "work-hold", id: i.id, held: false } });
+        if (i.status === "held") actions.push({ key: `work-unhold-${i.id}`, label: t("\u53D6\u6D88\u6682\u7F13"), action: { op: "work-hold", id: i.id, held: false } });
+      } else if (group === "you" && here !== void 0 && i.status !== "done" && open.length > 0) {
+        const draft = t("\u8D77\u8349 #{0} \u7684{1}\uFF1A{2}", i.id, here.title, open.map((c) => c.title).join(t("\u3001")));
+        actions.push({ key: `work-draft-${i.id}`, label: t("\u8D77\u8349{0}", here.title), primary: true, action: { op: "work-go-on", id: i.id, next: draft, at: i.at } });
       } else if (group === "you" && here !== void 0 && i.status !== "done") {
         const [yes, no] = here.answers ?? [t("\u597D\u4E86"), t("\u6CA1\u597D")];
         actions.push({ key: `work-yes-${i.id}`, label: yes, primary: true, action: { op: "work-meet", id: i.id, step: here.id, yes: true, label: yes } }, ...noButtons(`work-no-${i.id}`, i.id, flow, here.id, no));
       } else if (group === "me") {
         const quiet = elsewhere && o.now !== void 0 && (o.sessions ?? []).some((s) => s.id === i.session && Date.parse(o.now) - Date.parse(s.last) > QUIET_MS);
         const where = quiet ? t("\u5728\u5176\u4ED6\u4F1A\u8BDD\u4E2D\uFF08\u5DF2\u7ED3\u675F\uFF09") : t("\u5728\u5176\u4ED6\u4F1A\u8BDD\u4E2D");
-        if (i.next !== "") {
-          const pressed = goneOnNote(i, o.gone, t) ?? doingNote(i, o.doing, t);
-          detail = pressed ?? t("\u4E0B\u4E00\u6B65\uFF1A{0}", i.next);
+        const fixing = i.status === "open" ? parts.filter((x) => x.status === "open").length : 0;
+        const critique = flow !== void 0 ? flow.states.findIndex((s) => s.background === true && !s.final) : -1;
+        const then = critique >= 0 ? flow?.states.slice(critique + 1).find((s) => s.background !== true) : void 0;
+        const step = fixing > 0 ? { ...i, next: t("\u6539\u5B8C #{0} \u7684 {1} \u6761\u8981\u6539\u7684\uFF0C\u518D\u56DE\u5230{2}", i.id, fixing, then?.title ?? "") } : i;
+        if (step.next !== "") {
+          const pressed = goneOnNote(step, o.gone, t) ?? doingNote(step, o.doing, t);
+          detail = pressed ?? (fixing > 0 ? t("\u4E0B\u4E00\u6B65\uFF1A\u6539\u5B8C {0} \u6761\u8981\u6539\u7684\uFF0C\u518D\u56DE\u5230{1}", fixing, then?.title ?? "") : t("\u4E0B\u4E00\u6B65\uFF1A{0}", step.next));
           if (elsewhere) detail = `${detail} \xB7 ${where}`;
-          else if (pressed === void 0) actions.push({ key: `work-go-on-${i.id}`, label: t("\u5F00\u59CB\u6267\u884C"), primary: true, action: { op: "work-go-on", id: i.id, next: i.next, at: i.at } });
+          else if (pressed === void 0) actions.push({ key: `work-go-on-${i.id}`, label: t("\u5F00\u59CB\u6267\u884C"), primary: true, action: { op: "work-go-on", id: i.id, next: step.next, at: i.at } });
         } else if (elsewhere) detail = detail !== "" ? `${detail} \xB7 ${where}` : where;
         if (elsewhere) actions.push({ key: `work-take-${i.id}`, label: t("\u8F6C\u5230\u672C\u4F1A\u8BDD"), primary: true, action: { op: "work-take", id: i.id } });
         actions.push(
@@ -881,7 +926,7 @@ function itemRows({ i, flow, p, group }, flows, asks, t, o, tag = true) {
         go,
         open: { key: `work-open-${i.id}`, label: i.title, action: { op: "work-unfold", id: unfolded ? null : i.id } },
         ...made !== void 0 ? { made } : {}
-      }, ...asks.filter((q) => q.item === i.id).map((q) => askCard(q, asks.indexOf(q), t)), ...triage !== void 0 ? triageRows(triage, t, o.triageView) : []);
+      }, ...asks.filter((q) => q.item === i.id).map((q) => askCard(q, asks.indexOf(q), t)), ...triage !== void 0 ? triageRows(triage, t, o.triageView) : [], ...parts.length > 0 ? partRows(i, parts, flow, t, o) : []);
       const theirs = askedElsewhere(o.sessions ?? [], o.own).filter((q) => q.item === i.id && !asks.some((a) => a.question === q.question));
       for (const q of theirs) rows.push({ kind: "text", text: t("\u4F1A\u8BDD {0} \u5728\u95EE\uFF1A{1}", shortSession(q.session), oneLine(q.question, ASK_SHOWN)), tone: "dim" });
       if (theirs.length > 0) rows.push({ kind: "text", text: t("\u53BB\u90A3\u4E2A\u4F1A\u8BDD\u91CC\u56DE\u7B54"), tone: "dim" });
@@ -1083,7 +1128,7 @@ function manualRows(items, flows, practices, t, o) {
   flows = flowsIn(flows, t);
   const live = practices.filter((p) => p.deleted !== true);
   const replacedOf = (p) => p.replaces !== void 0 ? practices.find((x) => x.id === p.replaces && x.replacedBy === p.id) : void 0;
-  const open = items.filter((i) => i.status === "open");
+  const open = ownItems(items).filter((i) => i.status === "open");
   const latest = (f) => open.filter((i) => i.flow === f.name).reduce((m, i) => i.at > m ? i.at : m, "");
   const focused = o.focus !== null ? open.find((i) => i.id === o.focus?.id) : void 0;
   const busy = flows.filter((f) => latest(f) !== "").sort((a, b) => o.focus?.flow === a.name ? -1 : o.focus?.flow === b.name ? 1 : latest(a) < latest(b) ? 1 : -1);
@@ -1139,9 +1184,9 @@ function manualRows(items, flows, practices, t, o) {
       const short = closed.filter((i) => processGaps(i, f).length > 0).length;
       rows.push({ kind: "text", text: short > 0 ? t("\u5171 {0} \u9879 \xB7 \u5B8C\u6210 {1} \xB7 \u6709\u5DEE\u8DDD {2}", went.length, closed.length, short) : t("\u5171 {0} \u9879 \xB7 \u5B8C\u6210 {1}", went.length, closed.length), tone: "dim" });
     }
-    const going = open.filter((i) => i.flow === f.name).sort((a, b) => a.at < b.at ? 1 : -1).map((i) => place(i, [f], o.work ?? {}));
+    const going = open.filter((i) => i.flow === f.name).sort((a, b) => a.at < b.at ? 1 : -1).map((i) => place(i, [f], o.work ?? {}, items));
     for (const x of going) rows.push(...itemRows(x, [f], [], t, o.work ?? {}, false));
-    const aside = items.filter((i) => i.flow === f.name && i.status === "held").length;
+    const aside = ownItems(items).filter((i) => i.flow === f.name && i.status === "held").length;
     if (aside > 0) rows.push({ kind: "text", text: t("\u6682\u7F13 {0} \u4EF6", aside), tone: "dim" });
     if (mine.some((p) => p.step === "*")) {
       rows.push({ kind: "step", key: `step-${f.name}-*`, title: t("\u672C\u6D41\u7A0B\u901A\u7528\uFF1A"), need: "", judge: "", judgeKind: "model", prevents: "", here: false, final: false, ...more("*") }, ...own("*"));
@@ -1182,6 +1227,22 @@ function manualRows(items, flows, practices, t, o) {
         title: t("\u5728\u300C{0}\u300D\u540E\u9762\u52A0\u4E00\u6B65\u300C{1}\u300D", after, p.step?.title ?? ""),
         detail: [p.step?.need ?? "", p.why].filter((x) => x !== ""),
         actions: [{ key: `proposal-yes-${p.id}`, label: t("\u52A0\u4E0A"), primary: true, action: { op: "proposal-answer", id: p.id, yes: true } }, { key: `proposal-no-${p.id}`, label: t("\u4E0D\u7528"), action: { op: "proposal-answer", id: p.id, yes: false } }]
+      });
+    }
+    for (const p of waiting.filter((x) => x.kind === "rename" && x.flow === f.name)) {
+      const names = p.names ?? [];
+      const lines = names.map((n) => {
+        const title = n.title !== n.was ? t("\u300C{0}\u300D\u2192\u300C{1}\u300D", n.was, n.title) : t("\u300C{0}\u300D", n.title);
+        return n.need !== n.wasNeed ? t("{0}\uFF1A{1} \u2192 {2}", title, n.wasNeed === "" ? t("\uFF08\u65E0\u8BF4\u660E\uFF09") : n.wasNeed, n.need) : title;
+      });
+      rows.push({
+        kind: "card",
+        key: `proposal-${p.id}`,
+        icon: "ask",
+        verb: t("\u63D0\u8BAE"),
+        title: t("{0} \u4E2A\u6B65\u9AA4\u6362\u65B0\u540D\u5B57", names.length),
+        detail: [...lines, p.why].filter((x) => x !== ""),
+        actions: [{ key: `proposal-yes-${p.id}`, label: t("\u91C7\u7EB3"), primary: true, action: { op: "proposal-answer", id: p.id, yes: true } }, { key: `proposal-no-${p.id}`, label: t("\u4E0D\u8981"), action: { op: "proposal-answer", id: p.id, yes: false } }]
       });
     }
     for (const k of (o.skipped ?? []).filter((x) => x.flow === f.name)) {
@@ -1254,7 +1315,7 @@ function coachBand(items, flows, session, t, since, gone, doing) {
     const flow2 = flows.find((f) => f.name === i2.flow);
     return { i: i2, flow: flow2, p: flow2 !== void 0 ? itemProgress(i2, flow2) : void 0 };
   };
-  const open = items.filter((x) => x.status === "open").map(at);
+  const open = ownItems(items).filter((x) => x.status === "open").map(at);
   const mine = open.filter((x) => x.i.session === session);
   const touched = since !== void 0 ? mine.filter((x) => x.i.at >= since) : [];
   const yours = (list) => list.filter((x) => x.p?.whose === "you");

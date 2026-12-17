@@ -261,9 +261,11 @@ export function summarize(events) {
             case "item": {
                 const before = (s.items ?? []).find((x) => x.id === e.id);
                 const answered = mergeAnswered(before?.answered, e.answered), accepted = mergeAccepted(before?.accepted, e.accepted);
-                // The steps the person sent it back to (owes): an event that names none leaves them standing.
+                // The steps the person sent it back to (owes): an event that names none leaves them standing. So does the item it
+                // is a part of, and the finding it was made of: a later report or press names neither.
                 const owes = e.owes ?? before?.owes;
-                s.items = [...(s.items ?? []).filter((x) => x.id !== e.id), { ...e, ...(answered.length > 0 ? { answered } : {}), ...(accepted.length > 0 ? { accepted } : {}), ...(owes !== undefined ? { owes } : {}) }];
+                const parent = e.parent ?? before?.parent, finding = e.parent !== undefined ? e.finding : e.finding ?? before?.finding;
+                s.items = [...(s.items ?? []).filter((x) => x.id !== e.id), { ...e, ...(answered.length > 0 ? { answered } : {}), ...(accepted.length > 0 ? { accepted } : {}), ...(owes !== undefined ? { owes } : {}), ...(parent !== undefined ? { parent } : {}), ...(finding !== undefined ? { finding } : {}) }];
                 // The turn that moved it: the steps met in that turn, its latest event of the turn standing for it.
                 const tn = turn(e.turn, e.at);
                 const move = { id: e.id, title: e.title, flow: e.flow, state: e.state, met: (e.met ?? []).filter((m) => m.turn === e.turn), status: e.status, at: e.at };

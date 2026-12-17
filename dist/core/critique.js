@@ -1,5 +1,5 @@
 import { progressOf } from "./progress.js";
-import { backgroundOwed } from "./work.js";
+import { backgroundOwed, itemProgress, sentBack } from "./work.js";
 export const SIZES = ["small", "medium", "large"];
 export const SEVERITIES = ["must", "should", "taste"];
 /** The step of a flow the critique is: its background step, if it has one. */
@@ -18,11 +18,11 @@ export function findingsOf(sessions, item) {
 /**
  * Whether the item stands where its critique runs: its flow has a critique step not met, and the step just before it
  * is met (照着做一遍: the work is done and tried), on an item on its way or just closed. Its findings handed back, it no
- * longer does.
+ * longer does. A part of another item is not critiqued on its own: its item goes through its check again.
  */
 export function critiqueDue(item, flow, handedBack) {
     const step = critiqueStep(flow);
-    if (step === undefined || handedBack || item.unreviewed === true || item.status === "dropped" || item.status === "held")
+    if (step === undefined || handedBack || item.parent !== undefined || item.unreviewed === true || item.status === "dropped" || item.status === "held")
         return false;
     if (item.met.some((m) => m.step === step.id))
         return false;
@@ -193,8 +193,9 @@ export function unreviewedEvent(item, at, turn) {
 /**
  * The person's word on findings of an item's critique, as events: one triage event; for each finding taken a work item
  * made of it on the item's own flow (its title the finding's, its goal the fix), for each left for later one put
- * aside; and, once every finding has the person's word, the item with its critique step met. A finding not in the
- * critique, or already triaged, is left as it was.
+ * aside — each a part of the item, listed under it; and, once every finding has the person's word, the item with its
+ * critique step met: sent back to its rework step when it took any (改完再回到验收: the work, then its check again), and
+ * taken up again if it was closed. A finding not in the critique, or already triaged, is left as it was.
  */
 export function triageEvents(item, flow, critique, picks, before, at, turn, newId) {
     const first = flow.states.find((s) => !s.final && s.background !== true);
@@ -219,8 +220,15 @@ export function triageEvents(item, flow, critique, picks, before, at, turn, newI
     const all = new Map(before);
     for (const m of made)
         all.set(m.finding, m);
-    const met = untriaged(critique, all).length === 0 ? critiqueMet(item, flow, at, turn) : undefined;
+    const done = untriaged(critique, all).length === 0 ? critiqueMet(item, flow, at, turn) : undefined;
+    const met = done !== undefined && [...all.values()].some((p) => p.verdict === "take") ? backToWork(done, flow) : done;
     return [triage, ...children, ...(met !== undefined ? [met] : [])];
+}
+/** The item with findings taken: back at its rework step, its critique still met, and on its way again if it was closed. */
+function backToWork(e, flow) {
+    const met = sentBack(e.met ?? [], flow);
+    const p = itemProgress({ met, ...(e.owes !== undefined ? { owes: e.owes } : {}) }, flow);
+    return { ...e, met, state: p.here ?? e.state, status: e.status === "done" ? "open" : e.status };
 }
 /** The items, on their way or closed (not dropped), whose newest critique has findings the person has not had their word on. */
 export function pendingTriage(sessions, items) {

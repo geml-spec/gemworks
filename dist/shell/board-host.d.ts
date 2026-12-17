@@ -83,6 +83,11 @@ export interface BoardHost {
             mode: "insert" | "replace";
             as?: "say" | "draft";
         }): Promise<Engine>;
+        /** Words sent at once as the person's own, for the press they made (`consent`); a host that cannot leaves it out. */
+        submit?(o: {
+            text: string;
+            consent: string;
+        }): Promise<unknown>;
     };
     readonly process: {
         run(argv: readonly string[], o?: Engine): Promise<Engine>;

@@ -100,7 +100,7 @@ under Plugins → gemworks opens it too.
 
 It comes with ten starter flows: **design**, **feature**, **bugfix**, **optimize**, **incident**, **review**,
 **research**, **refactor**, **docs** and **analysis**. Each step says which pitfall it guards against.
-One step of **feature**, for instance, is "Mockup: you've seen it and said yes", against "building
+One step of **feature**, for instance, is "Approach: a mockup where there is a screen, the approach where there isn't; you've seen it and said yes", against "building
 something that isn't what you wanted, the costliest thing to redo".
 
 As you work, the flows grow, and shrink too:
@@ -108,7 +108,8 @@ As you work, the flows grow, and shrink too:
 1. You correct the model once, or a turn costs you something: a redo, a failed test, you saying it isn't fixed.
 2. It records a **practice**, attached to that step, and brings it up the next time work reaches it.
 3. When the same kind of correction keeps coming, it **proposes** a new step for the flow; when several
-   pieces of work fit no flow, a new kind of work; when a step was skipped in 4 of a flow's last 5, taking
+   pieces of work fit no flow, a new kind of work; when a flow's steps still carry names gemworks has since
+   changed, or names hard to make sense of, new words for them; when a step was skipped in 4 of a flow's last 5, taking
    it out. Nothing changes unless you agree.
 4. When a practice must be kept, press "Make it a rule": until that step is met, the calls it covers are refused.
 
@@ -185,9 +186,10 @@ module starts them with `process.run`; each item below says which program it is 
   the steps of the project's flows.
 - Reminders before your prompt: the work items on the way, the current step and its practices, a critique that is
   due, a question that was left open, and once per project an offer to move Claude Code's memory onto the steps.
-- A button you press on the band or the board puts its words in the prompt box, such as "continue from session …",
-  the text of a step, or the steps for splitting a session. Nothing is sent until you press Enter, and what you send
-  is your own prompt.
+- A button you press on the band or the board sends its words in your name, such as an answer, the text of a step,
+  or the steps for splitting a session; it shows in the transcript as yours. Where Claude Code will not send it,
+  over a remote connection for one, the words wait in the prompt box for you to press Enter. A draft you add to,
+  such as "continue from session …" or a brief, goes in the prompt box.
 - It runs no slash command itself. After the plugin was updated, the band's or the board's reload button puts
   `/reload-plugins` in the prompt box for you to run.
 - At the end of a turn that changed files and reported no work item, it asks the model once to report one.

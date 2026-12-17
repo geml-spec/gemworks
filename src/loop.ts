@@ -17,13 +17,13 @@ import { BRIEF_TOOL, briefText, decisionsOfItem, NO_BRIEF } from "./core/brief.j
 import { practiceCounts, type PracticeCount } from "./core/corrections.js";
 import { readLedger } from "./store/corrections.js";
 import { keysOf } from "./core/dictionary.js";
-import { ANSWER_TOOL, applyToFlow, flowText, GROWTH_PROMPT_ON_BOARD, isRulesFile, newFlow, newProposals, parseProposals, parseRules, PROPOSE_TOOL_ON_BOARD, proposalsText, ruleRefusal, RULES_FILE_HELD, rulesText, type Proposal } from "./core/growth.js";
+import { ANSWER_TOOL, applyToFlow, renameContext, flowText, GROWTH_PROMPT_ON_BOARD, isRulesFile, newFlow, newProposals, parseProposals, parseRules, PROPOSE_TOOL_ON_BOARD, proposalsText, ruleRefusal, RULES_FILE_HELD, rulesText, type Proposal } from "./core/growth.js";
 import { CLAUDE_CODE_TOOLS, type HostTools } from "./core/host-tools.js";
 import { GEML_DIR } from "./core/layout.js";
 import { PRACTICE_PROMPT, PRACTICE_TOOL, practiceAnswer, practiceContext } from "./core/practice-tool.js";
 import { newPractices } from "./core/practices.js";
 import { currentTurn, type SessionEvent } from "./core/session-log.js";
-import { COACH_FLOWS, readCoachFlow, turnItem, WORK_TOOL, workContext, workEvents, workItemsOf, workPrompt, type CoachFlow, type WorkItem } from "./core/work.js";
+import { COACH_FLOWS, readCoachFlow, ruleItem, turnItem, WORK_TOOL, workContext, workEvents, workItemsOf, workPrompt, type CoachFlow, type WorkItem } from "./core/work.js";
 import { handleRequest } from "./bridge.js";
 import { journalBaseOf } from "./host-git.js";
 import { readPractices, writePractices } from "./store/practices.js";
@@ -110,7 +110,8 @@ export function ruleHold(root: string, session: string, tool: string, input: Rea
     const rules = [...project, ...parseRules(readAt(join(root, ".gemworks", "rules.geml")) ?? "", "team")];
     if (rules.length === 0) return undefined;
     const flows = coachFlowsAt(root);
-    const item = turnItem(workItemsAt(root, flows), session);
+    // The item this session was last about: one it just finished holds nothing, and lets no older item hold the call.
+    const item = ruleItem(workItemsAt(root, flows), session);
     if (item === undefined) return undefined;
     const name = tools.run.includes(tool) ? "Bash" : writes ? (tool.toLowerCase() === "write" ? "Write" : "Edit") : tool;
     const keys = paths.length > 0 ? paths.map((p) => `${name}(${p.replace(/\\/g, "/")})`) : keysOf(name, input, CLAUDE_CODE_TOOLS.run, CLAUDE_CODE_TOOLS.write);
@@ -286,5 +287,8 @@ export function loopContext(root: string, session: string, flows: readonly Coach
   try { practices = readPractices(root).practices; } catch { /* no reminder this time */ }
   let counts: Record<string, PracticeCount> = {};
   try { counts = practiceCounts(readLedger(), practices.filter((p) => p.deleted !== true)); } catch { /* the why alone */ }
-  return [...workContext(items, flows), ...practiceContext(items, flows, practices, session, counts)];
+  // A project's own flow still showing step names gemworks has since changed: asked on each prompt until a renaming is proposed.
+  let rename: string[] = [];
+  try { rename = renameContext(flows, proposalsAt(root)).lines; } catch { /* asked on a later prompt */ }
+  return [...workContext(items, flows), ...practiceContext(items, flows, practices, session, counts), ...rename];
 }

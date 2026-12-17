@@ -275,6 +275,27 @@ export type BoardAction =
     id: string;
     held: boolean;
 }
+/** An item's parts (core/work.ts partsOf) listed under its row, or folded; a part left for later chosen or not. */
+ | {
+    op: "parts-open";
+    id: string;
+    open: boolean;
+} | {
+    op: "part-choose";
+    id: string;
+    on: boolean;
+}
+/** 拿出来做: the chosen parts left for later made the parts of a new work item on the item's flow, at its first step. */
+ | {
+    op: "parts-take";
+    parent: string;
+    parts: string[];
+}
+/** 放弃勾中的: the chosen parts given up. */
+ | {
+    op: "parts-drop";
+    parts: string[];
+}
 /** 转到本会话: another session's work item taken over by this one, which then offers its 好，做吧. */
  | {
     op: "work-take";
@@ -291,7 +312,7 @@ export type BoardAction =
     id: string;
     status: "done" | "dropped";
 }
-/** 好，做吧 on a work item's next step: put in the prompt box, and the button gives way to 回车发送, then 排队中/进行中 once sent, while the item stands as it was pressed (`at`, its record then). */
+/** 好，做吧 on a work item's next step: sent as the person's words, and the button gives way to 排队中 (回车发送 where it waits in the prompt box), then 进行中 once it goes in, while the item stands as it was pressed (`at`, its record then). */
  | {
     op: "work-go-on";
     id: string;

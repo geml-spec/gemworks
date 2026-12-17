@@ -28,11 +28,11 @@ import { NO_FACTS, NO_MEMORY, bandLine, heldSteps, leadOf, newsOf, nowRows, open
 import type { AttentionFacts, AttentionMemory, Queued } from "./attention.js";
 import { SVG_XMLNS } from "./band.js";
 import type { BoardHost } from "./board-host.js";
-import { TURNS_SHOWN, answeredSlot, artifactMenuSlot, attentionSlot, boardSlot, boardProblemSlot, browserSlot, clientsSlot, coachFlowsSlot, coachFocusSlot, correctionsSlot, decisionsShownSlot, dialogSlot, dismissedSlot, docsOpenSlot, doingSlot, doneOpenSlot, droppedOpenSlot, evidenceSlot, expandedSlot, expandedTurnSlot, exportedSlot, exportedForSlot, factsAtReplySlot, factsSlot, filterSlot, flowStateSlot, flowSwitchSlot, goneOnSlot, heldOpenSlot, hostSlot, judgedSlot, lastFileSlot, leftAsksSlot, localeSlot, madeAllSlot, madeViewSlot, manualAnywhereSlot, manualExpandedSlot, manualMenuSlot, memorySlot, memoryEditSlot, memoryGroupSlot, memoryMenuSlot, memoryShownSlot, openSessionSlot, originSlot, outwardSlot, passesSlot, pendingRuleSlot, pickedSlot, practicesSlot, pressedSlot, problemSlot, projectSessionsSlot, promptsSlot, proposalsSlot, queuedSlot, read, reloadSlot, rootSlot, rulesSlot, seenInboxSlot, sessionFlowSlot, sessionLineSlot, sessionRunsSlot, sessionsAllSlot, sessionsDirSlot, settingsSlot, shareSlot, sharedTextSlot, shellSlot, tabSlot, tidyingSlot, toolMenuSlot, toolNamingSlot, toolQuerySlot, toolsOpenSlot, triageChoicesSlot, triageDetailsSlot, triageFoldedSlot, triageGroupsFoldedSlot, turnsShownSlot, update, usageBookSlot, usagePendingSlot, versionSlot, workOpenSlot, workUnfoldedSlot, workflowsSlot } from "./board-state.js";
+import { TURNS_SHOWN, answeredSlot, artifactMenuSlot, attentionSlot, boardSlot, boardProblemSlot, browserSlot, clientsSlot, coachFlowsSlot, coachFocusSlot, correctionsSlot, decisionsShownSlot, dialogSlot, dismissedSlot, docsOpenSlot, doingSlot, doneOpenSlot, droppedOpenSlot, evidenceSlot, expandedSlot, expandedTurnSlot, exportedSlot, exportedForSlot, factsAtReplySlot, factsSlot, filterSlot, flowStateSlot, flowSwitchSlot, goneOnSlot, heldOpenSlot, hostSlot, judgedSlot, lastFileSlot, leftAsksSlot, localeSlot, madeAllSlot, madeViewSlot, manualAnywhereSlot, manualExpandedSlot, manualMenuSlot, memorySlot, memoryEditSlot, memoryGroupSlot, memoryMenuSlot, memoryShownSlot, openSessionSlot, originSlot, outwardSlot, passesSlot, pendingRuleSlot, pickedSlot, practicesSlot, pressedSlot, problemSlot, projectSessionsSlot, promptsSlot, proposalsSlot, queuedSlot, read, reloadSlot, rootSlot, rulesSlot, seenInboxSlot, sessionFlowSlot, sessionLineSlot, sessionRunsSlot, sessionsAllSlot, sessionsDirSlot, settingsSlot, shareSlot, sharedTextSlot, shellSlot, tabSlot, tidyingSlot, toolMenuSlot, toolNamingSlot, toolQuerySlot, toolsOpenSlot, triageChoicesSlot, triageDetailsSlot, partsOpenSlot, partsChosenSlot, triageFoldedSlot, triageGroupsFoldedSlot, turnsShownSlot, update, usageBookSlot, usagePendingSlot, versionSlot, workOpenSlot, workUnfoldedSlot, workflowsSlot } from "./board-state.js";
 import type { GemworksJson, GemworksTab } from "./board-state.js";
 import { BOARD_ID, DIALOG_ID, heldRows, HOME_TAB, paneRows, projectPath, sessionLabel, TAB_IDS, tabs, toolSuggestions } from "./board.js";
 import type { BoardRow, TurnMoved } from "./board.js";
-import { ANYWHERE_FOLDED, COACH_FLOWS, closeEvent, flowsIn, goneOnSent, holdEvent, pressEvent, readCoachFlow, turnWords, workItemsOf } from "./coach.js";
+import { ANYWHERE_FOLDED, COACH_FLOWS, closeEvent, flowsIn, goneOnSent, holdEvent, pressEvent, readCoachFlow, takeOutEvents, turnWords, workItemsOf } from "./coach.js";
 import type { CoachFlow, CoachFocus, Doing, GoneOn, WorkGroup, WorkItem } from "./coach.js";
 import { envParts, remoteInPlay } from "./env.js";
 import type { AttachedClient, HostInfo } from "./env.js";
@@ -161,16 +161,53 @@ export function told($: BoardHost, t: T, inBox: string, text: string, draft = fa
   return draft ? t('已交给模型，你发下一条消息时它会看到') : t('已在对话里替你说：「{0}」', promptLine(text, 30))
 }
 
+/** How a press's words went: sent by the press itself, put in the prompt box for an Enter, or said where there is no box. */
+export type Handed = 'sent' | 'filled' | 'said'
+
+/** What a press keeps of its words as they go (handOn): `none` takes it back, for words that went nowhere after all. */
+export type Keep = (how: Handed | 'none') => Promise<void>
+
+/** The consent a press's own prompt is sent under: the person's press on the board (never stored, never shown to a model). */
+export const PRESS_CONSENT = 'Pressed an option on the gemworks board'
+
 /**
- * Words handed on as the person's own. Where a prompt box holds them, they wait there for the person's Enter; where
- * there is none they would go out at once, so the person first reads them whole and says them, or not: nothing the
- * model wrote (a next step, a practice, a title) reaches the conversation as theirs unread. False when they went
- * nowhere: declined (nothing said, nothing to toast) or not taken by the box (the toast says so).
+ * Words handed on as the person's own, the press being theirs. Where the host sends a prompt for a press, they go at
+ * once; where it does not but a prompt box holds them, they wait there for the person's Enter; where there is none
+ * they would go out unseen, so the person first reads them whole and says them, or not: nothing the model wrote (a
+ * next step, a practice, a title) reaches the conversation as theirs unread. `before` runs before they go, so what
+ * the press keeps is there when they arrive. False when they went nowhere: declined (nothing said, nothing to toast)
+ * or not taken by the box (the toast says so).
  */
-export async function handOn($: BoardHost, t: T, text: string): Promise<boolean> {
-  if (!$.can.fill && !(await readFirst($, t, text))) return false
+export async function handOn($: BoardHost, t: T, text: string, before?: Keep): Promise<Handed | false> {
+  if (!$.can.fill) {
+    if (!(await readFirst($, t, text))) return false
+    if (!(await fillPrompt($, text))) { $.ui.toast(t('放不进输入框')); return false }
+    await before?.('said')
+    return 'said'
+  }
+  const submit = $.prompt.submit
+  if (submit !== undefined) {
+    await before?.('sent')
+    // It resolves as the prompt enters, after any turn under way. Refused (over a remote connection, say), the words
+    // wait in the box for the person's Enter after all.
+    try {
+      await submit({ text, consent: PRESS_CONSENT })
+      return 'sent'
+    } catch {
+      if (await fillPrompt($, text)) { await before?.('filled'); $.ui.toast(t('没能直接发出，已放进输入框，回车发出')); return 'filled' }
+      await before?.('none')
+      $.ui.toast(t('放不进输入框'))
+      return false
+    }
+  }
   if (!(await fillPrompt($, text))) { $.ui.toast(t('放不进输入框')); return false }
-  return true
+  await before?.('filled')
+  return 'filled'
+}
+
+/** What the toast says of a task handed to the model: on its way, waiting in the box, or said where there is no box. */
+export function handedToast($: BoardHost, t: T, how: Handed, text: string): string {
+  return how === 'sent' ? t('已交给模型，结果看对话') : told($, t, '已放进输入框，回车交给模型', text)
 }
 
 /** The person's read of words about to be said for them where nothing holds them for an Enter: yes only on 说出去. */
@@ -182,15 +219,17 @@ async function readFirst($: BoardHost, t: T, text: string): Promise<boolean> {
 }
 
 /**
- * A press said in the person's words: put in the prompt box, and kept with what it decided until they send it
- * (pressSent). Answers whether the box took them; where it did not, the toast says so.
+ * A press said in the person's words (handOn), kept with what it decided until the words arrive (pressSent); `before`
+ * keeps what the caller shows of it, before they go. Answers how they went, or false where they went nowhere.
  */
-export async function pressSay($: BoardHost, t: T, text: string, decided: readonly string[] = []): Promise<boolean> {
-  if (!(await handOn($, t, text))) return false
+export async function pressSay($: BoardHost, t: T, text: string, decided: readonly string[] = [], before?: Keep): Promise<Handed | false> {
+  const how = await handOn($, t, text, async (h) => {
+    await update($, pressedSlot, (was) => [...(was ?? []).filter((p) => p.text !== text), ...(h === 'sent' || h === 'filled' ? [{ text, decisions: [...decided], ...(h === 'sent' ? { sent: true } : {}) }] : [])])
+    await before?.(h)
+  })
   // Said once read where there is no box: nothing waits for an Enter, and the toast says what was said.
-  if (!$.can.fill) { $.ui.toast(told($, t, '', text)); return true }
-  await update($, pressedSlot, (was) => [...(was ?? []).filter((p) => p.text !== text), { text, decisions: [...decided] }])
-  return true
+  if (how === 'said') $.ui.toast(told($, t, '', text))
+  return how
 }
 
 /** How long a region capture may stay open: the longest a command may run (the engine's ten minutes). */
@@ -232,18 +271,24 @@ export async function act($: BoardHost, action: BoardAction, surface?: string): 
     case 'work-hold':
     case 'work-take':
     case 'work-close': {
-      const item = (await workItems($)).find((i) => i.id === action.id)
+      const items = await freshWorkItems($)
+      const item = items.find((i) => i.id === action.id)
       const flow = (await coachFlowsKept($)).find((f) => f.name === item?.flow)
       if (item === undefined || (flow === undefined && action.op === 'work-meet')) return
       const at = await nowIso($)
+      // 标为完成 with parts still to fix: done as it is, and those parts taken out together into a new item, so none
+      // is left to fix under an item that is closed.
+      const fixing = action.op === 'work-close' && action.status === 'done' && flow !== undefined ? items.filter((i) => i.parent === item.id && i.status === 'open') : []
+      const made = fixing.length > 0 ? takenOut(items, fixing, at, await wordsNow($)) : undefined
       await appendOwn($, (so) => [
         action.op === 'work-meet' && flow !== undefined ? pressEvent(item, flow, action.step, action.yes, at, currentTurn(so), action.label, action.to)
           : action.op === 'work-take' ? closeEvent(item, 'open', at, currentTurn(so))
           : action.op === 'work-close' ? closeEvent(item, action.status, at, currentTurn(so))
           : holdEvent(item, action.op === 'work-hold' ? action.held : false, at, currentTurn(so)),
+        ...(made !== undefined && flow !== undefined ? takeOutEvents(fixing, flow, made, at, currentTurn(so)) : []),
       ])
       await loadProjectSessions($)
-      signoffAfter($, [item.id])
+      signoffAfter($, made !== undefined ? [item.id, made.id] : [item.id])
       if (action.op === 'work-meet' && item.session === (await $.session.id().catch(() => ''))) {
         const step = flow?.states.find((s) => s.id === action.step)?.title ?? action.step
         await act($, { op: 'say', text: `${item.title} · ${step}：${action.label}` }, surface)
@@ -253,6 +298,7 @@ export async function act($: BoardHost, action: BoardAction, surface?: string): 
     // The person's word on findings of a critique: the items made of those taken or left for later, the critique step
     // met once every finding has it (core/critique.ts triageEvents); the sheet says each word.
     case 'critique-pick': {
+      await loadProjectSessions($)
       const waiting = await triageOf($, action.item)
       const flow = (await coachFlowsKept($)).find((f) => f.name === waiting?.item.flow)
       if (waiting === undefined || flow === undefined || waiting.critique.at !== action.critique) return
@@ -265,11 +311,13 @@ export async function act($: BoardHost, action: BoardAction, surface?: string): 
       signoffAfter($, [action.item])
       return
     }
-    // 好，做吧: the step goes in the prompt box, and the button gives way to 回车发送, so a second press does not put it in
-    // twice; sent, it counts its turn (pressSent).
+    // 好，做吧: the step is sent (or, where the host sends nothing, put in the prompt box), and the button gives way to
+    // 排队中 (回车发送), so a second press does not send it twice; arrived, it counts its turn (pressSent).
     case 'work-go-on': {
-      if (!(await pressSay($, await wordsNow($), action.next))) return
-      await update($, goneOnSlot, (was) => [...(((was as unknown) as GoneOn[] | null) ?? []).filter((g) => g.id !== action.id), { id: action.id, next: action.next, at: action.at, wait: 0, ends: 0, filled: $.can.fill }] as unknown as GemworksJson)
+      await pressSay($, await wordsNow($), action.next, [], async (how) => {
+        const kept = how === 'none' ? [] : [{ id: action.id, next: action.next, at: action.at, wait: 0, ends: 0, filled: how !== 'said', ...(how === 'sent' ? { sent: true } : {}) }]
+        await update($, goneOnSlot, (was) => [...(((was as unknown) as GoneOn[] | null) ?? []).filter((g) => g.id !== action.id), ...kept] as unknown as GemworksJson)
+      })
       return
     }
     case 'manual-open': {
@@ -322,6 +370,36 @@ export async function act($: BoardHost, action: BoardAction, surface?: string): 
     case 'triage-open': await update($, triageFoldedSlot, (was) => [...((was ?? []) as string[]).filter((i) => i !== action.item), ...(action.open ? [] : [action.item])]); return
     case 'triage-group': await update($, triageGroupsFoldedSlot, (was) => [...((was ?? []) as string[]).filter((g) => g !== action.group), ...(action.open ? [] : [action.group])]); return
     case 'triage-detail': await update($, triageDetailsSlot, (was) => [...((was ?? []) as string[]).filter((k) => k !== `${action.item}:${action.finding}`), ...(action.open ? [`${action.item}:${action.finding}`] : [])]); return
+    // An item's parts listed under its row or folded; a part left for later chosen or not.
+    case 'parts-open': await update($, partsOpenSlot, (was) => [...((was ?? []) as string[]).filter((i) => i !== action.id), ...(action.open ? [action.id] : [])]); return
+    case 'part-choose': await update($, partsChosenSlot, (was) => [...((was ?? []) as string[]).filter((i) => i !== action.id), ...(action.on ? [action.id] : [])]); return
+    // 拿出来做: the chosen parts left for later become the parts of a new item, at its flow's first step, whose questions
+    // are answered once for all of them; its title the first part's, 等 n 条.
+    case 'parts-take': {
+      const items = await freshWorkItems($)
+      const parent = items.find((i) => i.id === action.parent)
+      const flow = (await coachFlowsKept($)).find((f) => f.name === parent?.flow)
+      const parts = items.filter((i) => action.parts.includes(i.id) && i.parent === action.parent && i.status === 'held')
+      if (parent === undefined || flow === undefined || parts.length === 0) return
+      const at = await nowIso($)
+      const made = takenOut(items, parts, at, await wordsNow($))
+      await appendOwn($, (so) => takeOutEvents(parts, flow, made, at, currentTurn(so)))
+      await update($, partsChosenSlot, (was) => ((was ?? []) as string[]).filter((i) => !action.parts.includes(i)))
+      await loadProjectSessions($)
+      signoffAfter($, [parent.id, made.id])
+      return
+    }
+    // 放弃勾中的: the chosen parts given up; their item's sheet says so.
+    case 'parts-drop': {
+      const parts = (await freshWorkItems($)).filter((i) => action.parts.includes(i.id) && i.parent !== undefined && i.status !== 'dropped')
+      if (parts.length === 0) return
+      const at = await nowIso($)
+      await appendOwn($, (so) => parts.map((p) => closeEvent(p, 'dropped', at, currentTurn(so))))
+      await update($, partsChosenSlot, (was) => ((was ?? []) as string[]).filter((i) => !action.parts.includes(i)))
+      await loadProjectSessions($)
+      signoffAfter($, [...new Set(parts.map((p) => p.parent as string))])
+      return
+    }
     // A work item's brief: written by the bridge beside the record the session writes to, and named in the prompt box; the press sends nothing.
     case 'work-brief': {
       const t = await wordsNow($)
@@ -604,7 +682,7 @@ export async function act($: BoardHost, action: BoardAction, surface?: string): 
       const res = await $.request({ op: 'advance', to: action.to }, BRIDGE_TIMEOUT_MS, action.file)
       if (res !== undefined && !res.ok) $.ui.toast(`gemworks：${res.error.replace(/^gemworks: /, '')}`)
       await loadBoard($)
-      if (res?.ok === true && action.say !== undefined && (await pressSay($, t, action.say)) && $.can.fill) $.ui.toast(t('已放进输入框，回车发出'))
+      if (res?.ok === true && action.say !== undefined && (await pressSay($, t, action.say)) === 'filled') $.ui.toast(t('已放进输入框，回车发出'))
       return
     }
     case 'mark': await through({ op: 'mark', variable: action.variable, checked: action.checked }); await loadBoard($); return
@@ -752,9 +830,13 @@ export async function act($: BoardHost, action: BoardAction, surface?: string): 
       // A card put away goes first, so it leaves at once rather than showing the press under way.
       if (action.dismiss !== undefined) await act($, { op: 'dismiss', key: action.dismiss }, surface)
       if (action.toast !== undefined) $.ui.toast(action.toast)
-      if (!(await pressSay($, t, action.text, action.decisions ?? []))) return
-      // Until it is sent the card says 回车发送 in place of its buttons; a press whose card was put away leaves nothing to show.
-      if (action.dismiss === undefined && $.can.fill) await setQueued($, (q) => [...q.filter((x) => x.text !== action.text), { text: action.text, entered: false }])
+      // Until it enters, the card says 排队中 (回车发送, where it waits in the box) in place of its buttons; a press whose
+      // card was put away leaves nothing to show.
+      const how = await pressSay($, t, action.text, action.decisions ?? [], async (h) => {
+        if (action.dismiss !== undefined || h === 'said') return
+        await setQueued($, (q) => [...q.filter((x) => x.text !== action.text), ...(h === 'none' ? [] : [{ text: action.text, entered: false, ...(h === 'sent' ? { sent: true } : {}) }])])
+      })
+      if (how === false) return
       await attentionOnPrompt($, action.text, false)
       return
     }
@@ -787,7 +869,7 @@ export async function act($: BoardHost, action: BoardAction, surface?: string): 
       const res = await through({ op: 'status' })
       await loadBoard($)
       // Coming back to a work item is the person's word too: the model hears which one once they send it.
-      if (res?.ok === true && action.say !== undefined && (await pressSay($, t, action.say)) && $.can.fill) $.ui.toast(t('已放进输入框，回车发出'))
+      if (res?.ok === true && action.say !== undefined && (await pressSay($, t, action.say)) === 'filled') $.ui.toast(t('已放进输入框，回车发出'))
       return
     }
     case 'use-decision': {
@@ -871,9 +953,10 @@ export async function act($: BoardHost, action: BoardAction, surface?: string): 
       const text = action.remove
         ? t('用 gemworks:split-session skill（脚本 {0}）：用 remove --uuids {1} 删掉这 {2} 轮：{3}（不建新会话）。先加 --dry-run 核对是这几轮，再删；删完再 list 核对，然后汇报。', script, uuids, n, lines)
         : t('用 gemworks:split-session skill（脚本 {0}）：用 split --uuids {1} 把这 {2} 轮拆到一个新会话：{3}。标题概括这些轮的内容。先加 --dry-run 核对是这几轮，再拆；拆完再 list 核对，然后汇报。', script, uuids, n, lines)
-      if (!(await handOn($, t, text))) return
+      const how = await handOn($, t, text)
+      if (how === false) return
       await update($, pickedSlot, () => [] as string[])
-      $.ui.toast(told($, t, '已放进输入框，回车交给模型', text))
+      $.ui.toast(handedToast($, t, how, text))
       return
     }
     // Moving turns out of the session is the split-session skill's work, done by the model in a turn of its own: the person says yes here, the prompt names the turn by its time and first line and the skill's script by its path.
@@ -891,7 +974,8 @@ export async function act($: BoardHost, action: BoardAction, surface?: string): 
       const text = action.op === 'split'
         ? t('用 gemworks:split-session skill（脚本 {0}）：先 list，找到 {1} 发的「{2}」那一轮，把它和之后的轮次（最后一轮除外）拆到新会话，标题概括这些轮的内容；拆完再 list 核对，然后汇报。', script, hhmm(p.at), line)
         : t('用 gemworks:split-session skill（脚本 {0}）：先 list，找到 {1} 发的「{2}」那一轮，用 remove 只删掉这一轮（不建新会话）；删完再 list 核对，然后汇报。', script, hhmm(p.at), line)
-      if (await handOn($, t, text)) $.ui.toast(told($, t, '已放进输入框，回车交给模型', text))
+      const how = await handOn($, t, text)
+      if (how !== false) $.ui.toast(handedToast($, t, how, text))
       return
     }
     case 'close-item': {
@@ -902,7 +986,8 @@ export async function act($: BoardHost, action: BoardAction, surface?: string): 
       const steps = action.worktree !== undefined
         ? t('收尾工作项 {0}：先用 git branch --merged 确认它的提交都在 main 里；再 git worktree remove {1}（不加 --force，有没提交的改动就停下告诉我）；然后 git branch -d {0}（用 -d，不用 -D）；远端分支不动。做完汇报。', action.id, action.worktree)
         : t('收尾工作项 {0}：先用 git branch --merged 确认它的提交都在 main 里；然后 git branch -d {0}（用 -d，不用 -D）；远端分支不动。做完汇报。', action.id)
-      if (await handOn($, t, steps)) $.ui.toast(told($, t, '已放进输入框，回车交给模型', steps))
+      const how = await handOn($, t, steps)
+      if (how !== false) $.ui.toast(handedToast($, t, how, steps))
       return
     }
     case 'share': await share($, action.what, action.how, action.strip, surface, action.flow); return
@@ -959,6 +1044,15 @@ export async function setQueued($: BoardHost, f: (was: Queued[]) => Queued[]): P
 export const STORE_SETTINGS = 'settings'
 /** The Node an earlier start found (findNode), tried first: finding one runs a shell and each candidate. */
 export const reasonOf = (err: unknown): string => (err instanceof Error ? err.message : String(err)).replace(/^gemworks: /, '')
+
+/** The new item parts are taken out into: an id no item has, the first part's title (等 N 条 with more), their titles its goal. */
+export function takenOut(items: readonly WorkItem[], parts: readonly WorkItem[], at: string, t: T): { id: string; title: string; goal: string } {
+  const stamp = Date.parse(at).toString(36).slice(-6)
+  let n = 0
+  while (items.some((i) => i.id === `${stamp}${n}`)) n++
+  const first = parts[0]?.title ?? ''
+  return { id: `${stamp}${n}`, title: parts.length > 1 ? t('{0} 等 {1} 条', first, parts.length) : first, goal: parts.map((p) => p.title).join(t('、')) }
+}
 
 export async function nowIso($: BoardHost): Promise<string> { return new Date(await $.clock.now()).toISOString() }
 
@@ -1224,7 +1318,8 @@ export async function loadProjectSessions($: BoardHost): Promise<SessionSummary[
 export async function pressSent($: BoardHost, said: string, behind: boolean): Promise<{ text: string; decisions: string[] } | undefined> {
   const presses = (await read($, pressedSlot)) ?? []
   const press = presses.find((p) => p.text.trim() === said.trim())
-  if (presses.length > 0) await update($, pressedSlot, () => [])
+  // One the press sent itself is still on its way: it stays, for its own prompt to find.
+  if (presses.length > 0) await update($, pressedSlot, () => presses.filter((p) => p !== press && p.sent === true))
   if ((await readQueued($)).some((q) => !q.entered)) await setQueued($, (q) => queuedSent(q, said))
   if ((await goneOnKept($)).some((g) => g.filled === true)) await update($, goneOnSlot, (was) => goneOnSent(((was as unknown) as GoneOn[] | null) ?? [], said, behind) as unknown as GemworksJson)
   return press
@@ -1232,12 +1327,19 @@ export async function pressSent($: BoardHost, said: string, behind: boolean): Pr
 
 /** What a press decided, into this session's log as the person's, under the prompt of theirs it filled, just recorded (pressedPrompt: not twice). */
 export async function coachFlows($: BoardHost): Promise<CoachFlow[]> {
-  const version = (await read($, versionSlot)) ?? ''
-  const kept = keptFlows(await read($, coachFlowsSlot))
-  // The session's state outlives a reload of the plugin: flows another version read may not be the ones it ships now.
-  if (kept.version === version && kept.flows.length > 0) return kept.flows
   const dir = await read($, sessionsDirSlot)
   const own = dir !== null ? dir.replace(/[\\/]sessions[\\/]?$/, '/coach') : undefined
+  // Read again when the plugin is another version (the session's state outlives a reload: flows another version read may
+  // not be the ones it ships now) or a file of the project's own flows changed, by hand or by another session.
+  const repo = await read($, rootSlot)
+  const files: string[] = []
+  for (const at of [own, repo !== null ? `${repo}/.gemworks/flows` : undefined]) {
+    if (at === undefined) continue
+    try { files.push(...[...(await $.fs.list(at))].filter((en) => en.kind === 'file').map((en) => `${at}/${en.name}:${en.size}:${en.mtimeMs}`)) } catch { /* none there */ }
+  }
+  const version = `${(await read($, versionSlot)) ?? ''}#${files.sort().join('|')}`
+  const kept = keptFlows(await read($, coachFlowsSlot))
+  if (kept.version === version && kept.flows.length > 0) return kept.flows
   const flows: CoachFlow[] = []
   const readAt = async (path: string): Promise<string | undefined> => $.fs.read(path).then(String, () => undefined)
   for (const name of COACH_FLOWS) {
@@ -1245,7 +1347,6 @@ export async function coachFlows($: BoardHost): Promise<CoachFlow[]> {
     const shippedText = await readAt(`${$.plugin.root}/flows/starter/${name}.geml`)
     const shipped = shippedText !== undefined ? readCoachFlow(name, shippedText) : undefined
     const ownText = own !== undefined ? await readAt(`${own}/${name}.geml`) : undefined
-    const repo = await read($, rootSlot)
     const teamText = ownText === undefined && repo !== null ? await readAt(`${repo}/.gemworks/flows/${name}.geml`) : undefined
     const flow = (ownText !== undefined ? readCoachFlow(name, ownText, shipped) : teamText !== undefined ? readCoachFlow(name, teamText, shipped) : undefined) ?? shipped
     if (flow !== undefined) flows.push(flow)
@@ -1289,6 +1390,16 @@ export async function openAsks($: BoardHost): Promise<Asked[]> {
 }
 
 /** The work items the project's sessions reported, as they stand now; those of the sessions this one carries on are its own. */
+/**
+ * The work items as the record stands now, for what is written from them (a press, a report, a pick): read again
+ * first, as another session may have written to it since this one last did, and an event made from what this one
+ * held then would undo it. Never from a drawing: reading again writes the state the board is drawn from.
+ */
+export async function freshWorkItems($: BoardHost): Promise<WorkItem[]> {
+  await loadProjectSessions($)
+  return workItems($)
+}
+
 export async function workItems($: BoardHost): Promise<WorkItem[]> {
   const items = workItemsOf(((await read($, projectSessionsSlot)) as unknown as SessionSummary[] | null) ?? [], await coachFlowsKept($))
   const line = ((await read($, sessionLineSlot)) as string[] | null) ?? []
@@ -1918,6 +2029,7 @@ export async function tabRows($: BoardHost, e: { surface: string; props: { bodyC
       unfolded: (await read($, workUnfoldedSlot)) as string | null, sessions: ((await read($, projectSessionsSlot)) as unknown as SessionSummary[] | null) ?? [],
       proposals: await proposalsKept($), rules: await rulesKept($), skipped: skippedSteps(await workItems($), await coachFlowsKept($), await proposalsKept($)),
       gone: await goneOnKept($), doing: await doingKept($),
+      parts: { open: ((await read($, partsOpenSlot)) as string[] | null) ?? [], chosen: ((await read($, partsChosenSlot)) as string[] | null) ?? [] },
       ...(tab === 'flow' ? { ledger: await ledgerKept($) } : {}),
     } } : {}),
     exportedFor, doneOpen, droppedOpen, sessionItem: sessionFlow as string | null, ...(tab === 'sessions' ? { moved: await movedOf($, t) } : {}), sessionLimit: await read($, turnsShownSlot), picked: ((await read($, pickedSlot)) as string[] | null) ?? [], tidying: (await read($, tidyingSlot)) === true, sessionRuns: (sessionRuns as unknown as string[] | null) ?? [],

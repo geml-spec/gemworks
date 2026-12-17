@@ -72,7 +72,11 @@ export interface BoardHost {
    * conversation as the person's message instead, or, `as: "draft"` (words the person goes on from), gives them to the
    * model with their next message; it fills no `replace` (a slash command is its host's own).
    */
-  readonly prompt: { fill(o: { text: string; mode: "insert" | "replace"; as?: "say" | "draft" }): Promise<Engine> };
+  readonly prompt: {
+    fill(o: { text: string; mode: "insert" | "replace"; as?: "say" | "draft" }): Promise<Engine>;
+    /** Words sent at once as the person's own, for the press they made (`consent`); a host that cannot leaves it out. */
+    submit?(o: { text: string; consent: string }): Promise<unknown>;
+  };
   readonly process: { run(argv: readonly string[], o?: Engine): Promise<Engine> };
   readonly model: { complete(o: Engine): Promise<Engine> };
   readonly ui: {

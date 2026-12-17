@@ -33,7 +33,7 @@ import {
   versionSlot,
   wordsNow,
   writeRule
-} from "./gemworks-chunk-ZZS3HTBQ.mjs";
+} from "./gemworks-chunk-ZPFJI2QU.mjs";
 import {
   BOARD_ID,
   DIALOG_ID,
@@ -41,7 +41,7 @@ import {
   inputAction,
   outwardOf,
   outwardQuestion
-} from "./gemworks-chunk-JXOLJVJ3.mjs";
+} from "./gemworks-chunk-IBQAYQVS.mjs";
 import {
   BOARD_ACT_TOOL,
   BOARD_MIME,
@@ -86,10 +86,10 @@ import {
   unlabelledPrompts,
   useWorkflow,
   writeBoard
-} from "./gemworks-chunk-IFVM6SB3.mjs";
+} from "./gemworks-chunk-VGFXSYKJ.mjs";
 import {
   RULE_TOOL
-} from "./gemworks-chunk-J6ER4FP7.mjs";
+} from "./gemworks-chunk-A3RVICW5.mjs";
 import {
   LABEL_GUIDE,
   defaultPeriods,
@@ -98,12 +98,12 @@ import {
   report,
   reportText
 } from "./gemworks-chunk-MGXW2C6H.mjs";
-import "./gemworks-chunk-BBDEXDVE.mjs";
+import "./gemworks-chunk-TDCCO2KS.mjs";
 import {
   BRIDGE_TIMEOUT_MS,
   cellWidth,
   decodeRequest
-} from "./gemworks-chunk-R4BVP54X.mjs";
+} from "./gemworks-chunk-Q4BSIWTH.mjs";
 import {
   NOTE_TOOL,
   SESSIONS_PROMPT,
@@ -112,11 +112,11 @@ import {
   decisionsContext,
   hostName,
   noteReply
-} from "./gemworks-chunk-LMRMRRP7.mjs";
+} from "./gemworks-chunk-RCM45EJO.mjs";
 import {
   langOf,
   wordsFor
-} from "./gemworks-chunk-QWGMZXR5.mjs";
+} from "./gemworks-chunk-NCBBG3DF.mjs";
 import {
   FLOW_TOOLS,
   canonical,

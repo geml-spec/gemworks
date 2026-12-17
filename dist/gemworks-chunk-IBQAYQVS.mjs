@@ -1,7 +1,7 @@
 import {
   promptShown,
   waitsOnPerson
-} from "./gemworks-chunk-BBDEXDVE.mjs";
+} from "./gemworks-chunk-TDCCO2KS.mjs";
 import {
   CRITIQUE_DAILY,
   MADE_VIEW,
@@ -23,14 +23,14 @@ import {
   waitedText,
   workRows,
   wrapCells
-} from "./gemworks-chunk-R4BVP54X.mjs";
+} from "./gemworks-chunk-Q4BSIWTH.mjs";
 import {
   SAME_PROMPT_MS,
   hostName
-} from "./gemworks-chunk-LMRMRRP7.mjs";
+} from "./gemworks-chunk-RCM45EJO.mjs";
 import {
   ZH
-} from "./gemworks-chunk-QWGMZXR5.mjs";
+} from "./gemworks-chunk-NCBBG3DF.mjs";
 import {
   bindingOf,
   keyMatches
@@ -792,7 +792,7 @@ function paneRows(o) {
     ];
   }
   const suggestions = o.board !== null ? [...toolSuggestions(o.board, o.usage, o.dismissed, t), ...ciSuggestions(o.board, o.shell?.units ?? [], o.dismissed, t)] : [];
-  const work = o.coach !== void 0 && o.tab === "items" ? workRows(o.coach.items, o.coach.flows, t, { asks: o.coach.asks ?? [], ...o.coach.own !== void 0 ? { own: o.coach.own } : {}, ...o.coach.open !== void 0 ? { open: o.coach.open } : {}, ...o.coach.unfolded !== void 0 ? { unfolded: o.coach.unfolded } : {}, ...o.coach.sessions !== void 0 ? { sessions: o.coach.sessions, triage: pendingTriage(o.coach.sessions, o.coach.items) } : {}, ...o.coach.triageView !== void 0 ? { triageView: o.coach.triageView } : {}, ...o.coach.gone !== void 0 ? { gone: o.coach.gone } : {}, ...o.coach.doing !== void 0 ? { doing: o.coach.doing } : {}, ...o.madeAll != null ? { made: o.madeAll.entries } : {}, ...o.now !== void 0 ? { now: o.now } : {} }) : [];
+  const work = o.coach !== void 0 && o.tab === "items" ? workRows(o.coach.items, o.coach.flows, t, { asks: o.coach.asks ?? [], ...o.coach.own !== void 0 ? { own: o.coach.own } : {}, ...o.coach.open !== void 0 ? { open: o.coach.open } : {}, ...o.coach.unfolded !== void 0 ? { unfolded: o.coach.unfolded } : {}, ...o.coach.sessions !== void 0 ? { sessions: o.coach.sessions, triage: pendingTriage(o.coach.sessions, o.coach.items) } : {}, ...o.coach.triageView !== void 0 ? { triageView: o.coach.triageView } : {}, ...o.coach.gone !== void 0 ? { gone: o.coach.gone } : {}, ...o.coach.doing !== void 0 ? { doing: o.coach.doing } : {}, ...o.madeAll != null ? { made: o.madeAll.entries } : {}, ...o.now !== void 0 ? { now: o.now } : {}, ...o.coach.parts !== void 0 ? { partsOpen: o.coach.parts.open, partsChosen: o.coach.parts.chosen } : {} }) : [];
   const coached = o.coach !== void 0 && o.tab === "flow" ? manualRows(o.coach.items, o.coach.flows, o.coach.practices ?? [], t, {
     focus: o.coach.focus,
     expanded: o.coach.expanded ?? null,

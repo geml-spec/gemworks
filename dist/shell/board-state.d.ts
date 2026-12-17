@@ -30,6 +30,8 @@ export declare function read<T>($: Pick<BoardHost, "state">, slot: Slot<T>): Pro
 export declare function update<T>($: Pick<BoardHost, "state">, slot: Slot<T>, change: (value: T) => T): Promise<T>;
 export declare const lensesSlot: Slot<GemworksJson>;
 export declare const critiqueToldSlot: Slot<string[]>;
+/** The project's own flows the model was asked, in this session, to draft new step names for. */
+export declare const renameToldSlot: Slot<string[]>;
 export declare const critiqueAgentsSlot: Slot<GemworksJson>;
 export declare const critiqueRunsSlot: Slot<GemworksJson>;
 export declare const critiqueHeldSlot: Slot<string[]>;
@@ -142,7 +144,7 @@ export declare const browserSlot: Slot<string | null>;
 export declare const clientsSlot: Slot<GemworksJson>;
 /** Where the last prompt came from: composer (this machine), bridge (Remote Control), sdk. */
 export declare const originSlot: Slot<string | null>;
-/** The steps the person pressed: in the prompt box until they send them, then entered and being done until that turn ends. */
+/** The steps the person pressed: on their way (or in the prompt box, waiting for an Enter), then entered and being done until that turn ends. */
 export declare const queuedSlot: Slot<GemworksJson>;
 /** The project's shared session logs: where they are, what they hold, the other session unfolded, the decisions already passed on, a commit in this turn. */
 export declare const sessionsDirSlot: Slot<string | null>;
@@ -183,10 +185,11 @@ export declare const coachFocusSlot: Slot<GemworksJson>;
 export declare const workOpenSlot: Slot<string[]>;
 /** Every layer's practices (core/practices.ts) and whether the project's memory was moved in; null until read. */
 export declare const practicesSlot: Slot<GemworksJson>;
-/** Presses put in the prompt box in the person's words, with what each decided, waiting for them to send it (pressSent). */
+/** Presses said in the person's words, with what each decided, waiting for the words to go in (pressSent); `sent` when the press sent them itself. */
 export declare const pressedSlot: Slot<{
     text: string;
     decisions: string[];
+    sent?: boolean;
 }[]>;
 /** The person's ledger of corrections as the flow tab shows it (protocol.ts CorrectionsView); null until read. */
 export declare const correctionsSlot: Slot<GemworksJson>;
@@ -202,6 +205,9 @@ export declare const triageFoldedSlot: Slot<string[]>;
 export declare const triageGroupsFoldedSlot: Slot<string[]>;
 export declare const triageChoicesSlot: Slot<GemworksJson>;
 export declare const triageDetailsSlot: Slot<string[]>;
+/** The items whose parts are listed under their row, and the parts left for later the person chose (coach.ts partRows). */
+export declare const partsOpenSlot: Slot<string[]>;
+export declare const partsChosenSlot: Slot<string[]>;
 /** The 好，做吧 the person pressed, on their way until their own turn ends (coach.ts GoneOn). */
 export declare const goneOnSlot: Slot<GemworksJson>;
 export declare const doingSlot: Slot<GemworksJson>;

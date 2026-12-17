@@ -16,6 +16,8 @@ export function update($, slot, change) {
 }
 export const lensesSlot = slot('lenses', null);
 export const critiqueToldSlot = slot('critiqueTold', []);
+/** The project's own flows the model was asked, in this session, to draft new step names for. */
+export const renameToldSlot = slot('renameTold', []);
 export const critiqueAgentsSlot = slot('critiqueAgents', null);
 export const critiqueRunsSlot = slot('critiqueRuns', null);
 export const critiqueHeldSlot = slot('critiqueHeld', []);
@@ -121,7 +123,7 @@ export const browserSlot = slot('browser', null);
 export const clientsSlot = slot('clients', []);
 /** Where the last prompt came from: composer (this machine), bridge (Remote Control), sdk. */
 export const originSlot = slot('origin', null);
-/** The steps the person pressed: in the prompt box until they send them, then entered and being done until that turn ends. */
+/** The steps the person pressed: on their way (or in the prompt box, waiting for an Enter), then entered and being done until that turn ends. */
 export const queuedSlot = slot('queued', []);
 /** The project's shared session logs: where they are, what they hold, the other session unfolded, the decisions already passed on, a commit in this turn. */
 export const sessionsDirSlot = slot('sessionsDir', null);
@@ -162,7 +164,7 @@ export const coachFocusSlot = slot('coachFocus', null);
 export const workOpenSlot = slot('workOpen', []);
 /** Every layer's practices (core/practices.ts) and whether the project's memory was moved in; null until read. */
 export const practicesSlot = slot('practices', null);
-/** Presses put in the prompt box in the person's words, with what each decided, waiting for them to send it (pressSent). */
+/** Presses said in the person's words, with what each decided, waiting for the words to go in (pressSent); `sent` when the press sent them itself. */
 export const pressedSlot = slot('pressed', []);
 /** The person's ledger of corrections as the flow tab shows it (protocol.ts CorrectionsView); null until read. */
 export const correctionsSlot = slot('corrections', null);
@@ -178,6 +180,9 @@ export const triageFoldedSlot = slot('triageFolded', []);
 export const triageGroupsFoldedSlot = slot('triageGroupsFolded', []);
 export const triageChoicesSlot = slot('triageChoices', null);
 export const triageDetailsSlot = slot('triageDetails', []);
+/** The items whose parts are listed under their row, and the parts left for later the person chose (coach.ts partRows). */
+export const partsOpenSlot = slot('partsOpen', []);
+export const partsChosenSlot = slot('partsChosen', []);
 /** The 好，做吧 the person pressed, on their way until their own turn ends (coach.ts GoneOn). */
 export const goneOnSlot = slot('goneOn', []);
 export const doingSlot = slot('doing', null);

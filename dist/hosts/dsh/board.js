@@ -7,6 +7,7 @@ import { timelineOf } from "../../timeline.js";
 import { HOME_TAB, ICON_CHAR, inputAction, paneRows, tabs } from "../../shell/board.js";
 import { inboxItems } from "../../shell/inbox.js";
 import { langOf, wordsFor } from "../../shell/text.js";
+import { turnItem } from "../../core/work.js";
 const FILTERS = ["all", "artifacts", "evidence", "moves", "refusals", "depends"];
 /** The tabs on this host: every tab but the sessions tab. */
 // No sessions tab on this host: its journal is where what happened shows, so it keeps 记录.
@@ -184,7 +185,7 @@ export function coachBoardReply(c, q, now, locale, versions) {
         filter: q.filter, expanded: q.expanded, prompts: [], sessionItem: null, sessionRuns: [], evidence: null, doneOpen: true, flowState: null, switching: false, workflows: null,
         usage: {}, dismissed: [], toolQuery: "", toolMenu: null, toolNaming: null, toolsOpen: [], coach: coachInput(c),
     });
-    const own = c.items.find((i) => i.status === "open" && i.session === c.own);
+    const own = turnItem(c.items, c.own);
     return {
         tabs: tabs(t, DSH_COACH_TABS),
         header: { item: own !== undefined ? `#${own.id} ${own.title}` : "", workflow: "", refusals: 0, paused: false, ...(versions !== undefined ? { version: versions.gemworks } : {}) },

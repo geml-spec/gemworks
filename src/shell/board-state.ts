@@ -38,6 +38,8 @@ export function update<T>($: Pick<BoardHost, "state">, slot: Slot<T>, change: (v
 
 export const lensesSlot = slot('lenses', null as GemworksJson)
 export const critiqueToldSlot = slot('critiqueTold', [] as string[])
+/** The project's own flows the model was asked, in this session, to draft new step names for. */
+export const renameToldSlot = slot('renameTold', [] as string[])
 export const critiqueAgentsSlot = slot('critiqueAgents', null as GemworksJson)
 export const critiqueRunsSlot = slot('critiqueRuns', null as GemworksJson)
 export const critiqueHeldSlot = slot('critiqueHeld', [] as string[])
@@ -146,7 +148,7 @@ export const browserSlot = slot('browser', null as string | null)
 export const clientsSlot = slot('clients', [] as GemworksJson)
 /** Where the last prompt came from: composer (this machine), bridge (Remote Control), sdk. */
 export const originSlot = slot('origin', null as string | null)
-/** The steps the person pressed: in the prompt box until they send them, then entered and being done until that turn ends. */
+/** The steps the person pressed: on their way (or in the prompt box, waiting for an Enter), then entered and being done until that turn ends. */
 export const queuedSlot = slot('queued', [] as GemworksJson)
 /** The project's shared session logs: where they are, what they hold, the other session unfolded, the decisions already passed on, a commit in this turn. */
 export const sessionsDirSlot = slot('sessionsDir', null as string | null)
@@ -187,8 +189,8 @@ export const coachFocusSlot = slot('coachFocus', null as GemworksJson)
 export const workOpenSlot = slot('workOpen', [] as string[])
 /** Every layer's practices (core/practices.ts) and whether the project's memory was moved in; null until read. */
 export const practicesSlot = slot('practices', null as GemworksJson)
-/** Presses put in the prompt box in the person's words, with what each decided, waiting for them to send it (pressSent). */
-export const pressedSlot = slot('pressed', [] as { text: string; decisions: string[] }[])
+/** Presses said in the person's words, with what each decided, waiting for the words to go in (pressSent); `sent` when the press sent them itself. */
+export const pressedSlot = slot('pressed', [] as { text: string; decisions: string[]; sent?: boolean }[])
 /** The person's ledger of corrections as the flow tab shows it (protocol.ts CorrectionsView); null until read. */
 export const correctionsSlot = slot('corrections', null as GemworksJson)
 /** Whether this session was asked to move the project's memory onto the steps. */
@@ -203,6 +205,9 @@ export const triageFoldedSlot = slot('triageFolded', [] as string[])
 export const triageGroupsFoldedSlot = slot('triageGroupsFolded', [] as string[])
 export const triageChoicesSlot = slot('triageChoices', null as GemworksJson)
 export const triageDetailsSlot = slot('triageDetails', [] as string[])
+/** The items whose parts are listed under their row, and the parts left for later the person chose (coach.ts partRows). */
+export const partsOpenSlot = slot('partsOpen', [] as string[])
+export const partsChosenSlot = slot('partsChosen', [] as string[])
 /** The 好，做吧 the person pressed, on their way until their own turn ends (coach.ts GoneOn). */
 export const goneOnSlot = slot('goneOn', [] as GemworksJson)
 export const doingSlot = slot('doing', null as GemworksJson)

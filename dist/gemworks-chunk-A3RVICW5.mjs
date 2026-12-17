@@ -1,11 +1,11 @@
 import {
   briefMark
-} from "./gemworks-chunk-R4BVP54X.mjs";
+} from "./gemworks-chunk-Q4BSIWTH.mjs";
 import {
   checklistsOf,
   itemProgress,
   stepOwed
-} from "./gemworks-chunk-LMRMRRP7.mjs";
+} from "./gemworks-chunk-RCM45EJO.mjs";
 import {
   keyMatches
 } from "./gemworks-chunk-7V6DATRB.mjs";
@@ -160,7 +160,8 @@ var isObj = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 var str = (v) => typeof v === "string" ? v : "";
 var JUDGES = ["fact", "you", "model"];
 var isStep = (v) => isObj(v) && ["id", "title", "need", "prevents"].every((k) => typeof v[k] === "string") && JUDGES.includes(v["judge"]);
-var isProposal = (v) => isObj(v) && ["id", "flow", "why", "at"].every((k) => typeof v[k] === "string") && ["add-step", "remove-step", "new-flow"].includes(v["kind"]) && ["model", "gemworks", "reference"].includes(v["by"]) && ["open", "accepted", "declined"].includes(v["status"]) && (v["step"] === void 0 || isStep(v["step"])) && (v["steps"] === void 0 || Array.isArray(v["steps"]) && v["steps"].every(isStep));
+var isName = (v) => isObj(v) && ["id", "title", "need", "was", "wasNeed"].every((k) => typeof v[k] === "string");
+var isProposal = (v) => isObj(v) && ["id", "flow", "why", "at"].every((k) => typeof v[k] === "string") && (v["names"] === void 0 || Array.isArray(v["names"]) && v["names"].every(isName)) && ["add-step", "remove-step", "new-flow", "rename"].includes(v["kind"]) && ["model", "gemworks", "reference"].includes(v["by"]) && ["open", "accepted", "declined"].includes(v["status"]) && (v["step"] === void 0 || isStep(v["step"])) && (v["steps"] === void 0 || Array.isArray(v["steps"]) && v["steps"].every(isStep));
 var parseProposals = (text) => parseLines(text, "proposals", isProposal);
 var proposalsText = (list) => linesText("\u63D0\u8BAE", "proposals", list);
 function stepId(title, taken) {
@@ -228,7 +229,35 @@ function newProposals(given, flows, kept, at, newId) {
         return;
       }
       added.push({ id: newId(n), kind: "new-flow", flow: name, title, steps, why, at, by: "model", status: "open" });
-    } else errors.push(`proposal ${n + 1}: kind must be add-step or new-flow`);
+    } else if (v["kind"] === "rename") {
+      const flow = flows.find((f) => f.name === str(v["flow"]));
+      if (flow === void 0) {
+        errors.push(`proposal ${n + 1}: no flow "${str(v["flow"])}"`);
+        return;
+      }
+      const raw = Array.isArray(v["steps"]) ? v["steps"] : [];
+      const unknown = raw.filter((x) => isObj(x) && !flow.states.some((s) => s.id === str(x["id"]) && !s.final)).map((x) => str(x["id"]));
+      if (unknown.length > 0) {
+        errors.push(`proposal ${n + 1}: ${flow.name} has no step ${unknown.map((x) => `"${x}"`).join(", ")} to rename`);
+        return;
+      }
+      const names = flow.states.flatMap((s) => {
+        const x = raw.find((y) => isObj(y) && str(y["id"]) === s.id);
+        if (x === void 0) return [];
+        const title = str(x["title"]).trim() || s.title;
+        const need = str(x["need"]).trim() || s.need;
+        return title !== s.title || need !== s.need ? [{ id: s.id, title, need, was: s.title, wasNeed: s.need }] : [];
+      });
+      if (names.length === 0) {
+        errors.push(`proposal ${n + 1}: none of its steps would change`);
+        return;
+      }
+      if ([...kept, ...added].some((p) => p.kind === "rename" && p.flow === flow.name && p.status === "open")) {
+        errors.push(`proposal ${n + 1}: a renaming of ${flow.name} already waits on the person`);
+        return;
+      }
+      added.push({ id: newId(n), kind: "rename", flow: flow.name, names, why, at, by: "model", status: "open" });
+    } else errors.push(`proposal ${n + 1}: kind must be add-step, new-flow or rename`);
   });
   return { added, errors };
 }
@@ -246,6 +275,13 @@ function skippedSteps(items, flows, kept, window = 5, least = 4) {
 }
 var toState = (s) => ({ id: s.id, title: s.title, need: s.need, final: false, judge: s.judge, prevents: s.prevents, answers: null });
 function applyToFlow(flow, p) {
+  if (p.kind === "rename" && p.names !== void 0) {
+    const names = p.names;
+    return { ...flow, states: flow.states.map((s) => {
+      const n = names.find((x) => x.id === s.id);
+      return n !== void 0 ? { ...s, title: n.title, need: n.need } : s;
+    }) };
+  }
   if (p.kind === "add-step" && p.after !== void 0 && p.step !== void 0) {
     const at = flow.states.findIndex((s) => s.id === p.after);
     const step = toState(p.step);
@@ -308,7 +344,7 @@ function ruleRefusal(rules, item, flows, keys) {
 }
 var PROPOSE_TOOL = {
   name: "propose",
-  description: "Propose a change to how the project's work goes, for the person to accept or decline on the flow tab: a step to add to a flow, when the same thing keeps being done at the same place in that kind of work and it prevents a pitfall; or a new kind of work, when several work items in a row fit none of the flows. Nothing changes until the person accepts.",
+  description: "Propose a change to how the project's work goes, for the person to accept or decline on the flow tab: a step to add to a flow, when the same thing keeps being done at the same place in that kind of work and it prevents a pitfall; or a new kind of work, when several work items in a row fit none of the flows; or new words for a flow's steps, when its titles or requirements are hard to make sense of or are names gemworks has since changed. Nothing changes until the person accepts.",
   inputSchema: {
     type: "object",
     properties: {
@@ -317,15 +353,15 @@ var PROPOSE_TOOL = {
         items: {
           type: "object",
           properties: {
-            kind: { type: "string", enum: ["add-step", "new-flow"] },
-            flow: { type: "string", description: "add-step: the flow, by its name." },
+            kind: { type: "string", enum: ["add-step", "new-flow", "rename"] },
+            flow: { type: "string", description: "add-step, rename: the flow, by its name." },
             after: { type: "string", description: "add-step: the step it comes after, by id." },
             title: { type: "string", description: "add-step: the new step's title; new-flow: the kind of work's title." },
             need: { type: "string", description: "add-step: what it needs to be left, a few words." },
             judge: { type: "string", enum: ["fact", "you", "model"], description: "add-step: who judges that requirement." },
             prevents: { type: "string", description: "add-step: the pitfall it prevents." },
             name: { type: "string", description: "new-flow: a short ascii name for it." },
-            steps: { type: "array", items: { type: "object", properties: { title: { type: "string" }, need: { type: "string" }, judge: { type: "string", enum: ["fact", "you", "model"] }, prevents: { type: "string" } }, required: ["title"], additionalProperties: false }, description: "new-flow: its steps in order, as the work items that fit none actually went." },
+            steps: { type: "array", items: { type: "object", properties: { id: { type: "string", description: "rename: the step's id, which stays." }, title: { type: "string" }, need: { type: "string" }, judge: { type: "string", enum: ["fact", "you", "model"] }, prevents: { type: "string" } }, required: ["title"], additionalProperties: false }, description: "new-flow: its steps in order, as the work items that fit none actually went; rename: the steps to rename, each by its id with its new title and requirement (need), in the person's language." },
             why: { type: "string", description: "What you saw: the work items or the incidents behind it." }
           },
           required: ["kind", "why"],
@@ -337,6 +373,20 @@ var PROPOSE_TOOL = {
     additionalProperties: false
   }
 };
+var RENAMED_STEPS = {
+  confirm: [{ was: "\u4F60\u786E\u8BA4", now: "\u9A8C\u6536" }],
+  settle: [{ was: "\u5B9A\u7A3F", now: "\u9700\u6C42" }],
+  mockup: [{ was: "\u6837\u7A3F", now: "\u65B9\u6848" }],
+  critique: [{ was: "\u4F1A\u5BA1", now: "\u8BC4\u8BBA" }]
+};
+function staleNames(flow) {
+  return flow.states.flatMap((s) => (RENAMED_STEPS[s.id] ?? []).filter((r) => r.was === s.title).map((r) => ({ id: s.id, was: r.was, now: r.now })));
+}
+function renameContext(flows, kept, told = []) {
+  const due = flows.filter((f) => !told.includes(f.name) && staleNames(f).length > 0 && !kept.some((p) => p.kind === "rename" && p.flow === f.name));
+  const lines = due.map((f) => `[gemworks] The project's own flow \xAB${f.title}\xBB (${f.name}) still shows step names gemworks has since changed: ${staleNames(f).map((x) => `${x.id} \xAB${x.was}\xBB (now \xAB${x.now}\xBB)`).join(", ")}. Its steps: ${f.states.filter((s) => !s.final).map((s) => `${s.id} \xAB${s.title}\xBB${s.need !== "" ? ` (${s.need})` : ""}`).join("; ")}. Draft new words for them, these and any title or requirement a reader could not make sense of, and give them to the person with the gemworks propose tool (kind rename, each step by its id); nothing changes until they accept it on the flow tab.`);
+  return { lines, flows: due.map((f) => f.name) };
+}
 var RULE_TOOL = {
   name: "rule",
   description: "Write down the rule the person asked for when they pressed \u6539\u6210\u89C4\u5B9A on a practice: the tool key it holds (as the tool dictionary writes keys, e.g. Bash(node scripts/sync-dev.mjs*)) and the step that must be met first. Only after that press; a rule then refuses matching calls while the step is unmet.",
@@ -438,6 +488,7 @@ export {
   isRulesFile,
   RULES_FILE_HELD,
   ruleRefusal,
+  renameContext,
   RULE_TOOL,
   ruleAsk,
   exportText,

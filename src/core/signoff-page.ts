@@ -38,16 +38,26 @@ export interface SignoffInput {
   picks?: ReadonlyMap<string, TriagePick>;
   /** How big the critique measured the item, which set how many lenses ran. */
   size?: CritiqueSize;
+  /** Where the parts made of those findings stand now (core/work.ts partsOf), by id: their status, and the item they are under. */
+  parts?: ReadonlyMap<string, Pick<WorkItem, "status" | "parent">>;
 }
 
 const SIZE_WORDS: Record<CritiqueSize, string> = { small: "小档", medium: "中档", large: "大档" };
 
 const SEVERITY_WORDS: Record<FindingRecord["severity"], string> = { must: "必须改", should: "建议改", taste: "品味之争" };
 
-/** The person's word on a finding, as the sheet says it: taken or left for later with the item made of it, declined as theirs. */
-function pickWords(p: TriagePick | undefined, t: Say): string {
+/** The words a part's status is said in. */
+const PART_WORDS: Record<WorkItem["status"], string> = { open: "未改", held: "以后再说", done: "已改", dropped: "放弃" };
+
+/**
+ * The person's word on a finding, as the sheet says it: taken or left for later with the part made of it — where that
+ * stands now, and the item it was taken out into — declined as theirs.
+ */
+function pickWords(p: TriagePick | undefined, t: Say, item: string, parts?: SignoffInput["parts"]): string {
   if (p === undefined) return t("待处理");
-  const child = p.child !== undefined ? ` → #${p.child}` : "";
+  const part = p.child !== undefined ? parts?.get(p.child) : undefined;
+  const now = part !== undefined ? ` · ${t(PART_WORDS[part.status])}${part.parent !== undefined && part.parent !== item ? ` ${t("在 #{0}", part.parent)}` : ""}` : "";
+  const child = p.child !== undefined ? ` → #${p.child}${now}` : "";
   return p.verdict === "take" ? `${t("采纳")}${child}` : p.verdict === "later" ? `${t("以后")}${child}` : p.verdict === "fixed" ? t("已改") : t("不采纳（你的决定）");
 }
 
@@ -146,7 +156,7 @@ export function signoffPage(i: SignoffInput): string {
       for (const f of i.findings) {
         const what = f.where !== undefined ? `${literal(f.title)}（${literal(f.where)}）` : literal(f.title);
         const why = f.fix !== undefined ? `${literal(f.why.replace(/[。；;.]+$/u, ""))}${t("；")}${t("怎么改：{0}", literal(f.fix))}` : literal(f.why);
-        out.push(`| ${t(SEVERITY_WORDS[f.severity])} | ${what} | ${why} | ${f.lenses.map(literal).join(" · ")} | ${pickWords(i.picks?.get(f.id), t)} |`);
+        out.push(`| ${t(SEVERITY_WORDS[f.severity])} | ${what} | ${why} | ${f.lenses.map(literal).join(" · ")} | ${pickWords(i.picks?.get(f.id), t, i.item.id, i.parts)} |`);
       }
       out.push("===");
     }

@@ -6,7 +6,7 @@
 import type { Lens } from "./lenses.js";
 import { progressOf } from "./progress.js";
 import type { CritiqueSize, SessionEvent, SessionSummary, TriagePick, Verdict } from "./session-log.js";
-import { backgroundOwed, type CoachFlow, type CoachState, type ItemEvent, type WorkItem } from "./work.js";
+import { backgroundOwed, itemProgress, sentBack, type CoachFlow, type CoachState, type ItemEvent, type WorkItem } from "./work.js";
 
 export type { CritiqueSize, TriagePick, Verdict };
 export const SIZES: readonly CritiqueSize[] = ["small", "medium", "large"];
@@ -41,11 +41,11 @@ export function findingsOf(sessions: readonly SessionSummary[], item: string): F
 /**
  * Whether the item stands where its critique runs: its flow has a critique step not met, and the step just before it
  * is met (照着做一遍: the work is done and tried), on an item on its way or just closed. Its findings handed back, it no
- * longer does.
+ * longer does. A part of another item is not critiqued on its own: its item goes through its check again.
  */
 export function critiqueDue(item: WorkItem, flow: CoachFlow, handedBack: boolean): boolean {
   const step = critiqueStep(flow);
-  if (step === undefined || handedBack || item.unreviewed === true || item.status === "dropped" || item.status === "held") return false;
+  if (step === undefined || handedBack || item.parent !== undefined || item.unreviewed === true || item.status === "dropped" || item.status === "held") return false;
   if (item.met.some((m) => m.step === step.id)) return false;
   const before = flow.states.slice(0, flow.states.indexOf(step)).filter((s) => !s.final && s.background !== true).at(-1);
   return before !== undefined && item.met.some((m) => m.step === before.id) && backgroundOwed(item, flow, step);
@@ -220,8 +220,9 @@ export function unreviewedEvent(item: WorkItem, at: string, turn: number): ItemE
 /**
  * The person's word on findings of an item's critique, as events: one triage event; for each finding taken a work item
  * made of it on the item's own flow (its title the finding's, its goal the fix), for each left for later one put
- * aside; and, once every finding has the person's word, the item with its critique step met. A finding not in the
- * critique, or already triaged, is left as it was.
+ * aside — each a part of the item, listed under it; and, once every finding has the person's word, the item with its
+ * critique step met: sent back to its rework step when it took any (改完再回到验收: the work, then its check again), and
+ * taken up again if it was closed. A finding not in the critique, or already triaged, is left as it was.
  */
 export function triageEvents(item: WorkItem, flow: CoachFlow, critique: FindingsEvent, picks: readonly { finding: string; verdict: Verdict }[], before: ReadonlyMap<string, TriagePick>, at: string, turn: number, newId: (n: number) => string): SessionEvent[] {
   const first = flow.states.find((s) => !s.final && s.background !== true);
@@ -240,8 +241,16 @@ export function triageEvents(item: WorkItem, flow: CoachFlow, critique: Findings
   const triage: TriageEvent = { t: "triage", turn, at, item: item.id, critique: critique.at, picks: made };
   const all = new Map(before);
   for (const m of made) all.set(m.finding, m);
-  const met = untriaged(critique, all).length === 0 ? critiqueMet(item, flow, at, turn) : undefined;
+  const done = untriaged(critique, all).length === 0 ? critiqueMet(item, flow, at, turn) : undefined;
+  const met = done !== undefined && [...all.values()].some((p) => p.verdict === "take") ? backToWork(done, flow) : done;
   return [triage, ...children, ...(met !== undefined ? [met] : [])];
+}
+
+/** The item with findings taken: back at its rework step, its critique still met, and on its way again if it was closed. */
+function backToWork(e: ItemEvent, flow: CoachFlow): ItemEvent {
+  const met = sentBack(e.met ?? [], flow);
+  const p = itemProgress({ met, ...(e.owes !== undefined ? { owes: e.owes } : {}) }, flow);
+  return { ...e, met, state: p.here ?? e.state, status: e.status === "done" ? "open" : e.status };
 }
 
 /** A work item's critique with findings still waiting on the person's word. */

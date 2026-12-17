@@ -10,7 +10,7 @@ import type { BoardData, ShellStatus } from "../../shell/protocol.js";
 import type { Asked } from "../../core/ask-tool.js";
 import type { Proposal } from "../../core/growth.js";
 import type { Practice } from "../../core/practices.js";
-import type { CoachFlow, WorkItem } from "../../core/work.js";
+import { type CoachFlow, type WorkItem } from "../../core/work.js";
 /** One session under supervision, as the plugin keeps it. */
 export interface Supervision {
     sc: Statechart;

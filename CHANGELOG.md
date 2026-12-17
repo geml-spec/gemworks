@@ -1,5 +1,50 @@
 # Changelog
 
+## [0.4.67] — 2026-12-17
+
+- **A press sends its words again.** In Claude Code, a button on the band or
+  the board (an answer, 好，做吧, coming back to a work item, splitting or
+  removing turns, closing a merged item) sends its words in your name, as it
+  did before 0.4.56; the transcript shows them as yours. Where Claude Code will
+  not send them, over a remote connection for one, they wait in the prompt box.
+  A draft you add to (continuing from a session, a brief) and
+  `/reload-plugins` still go in the prompt box. On Antigravity, words written
+  by the model are shown to you first and go only when you press 说出去.
+
+- **A critique's findings belong to their work item.** Triage no longer turns
+  each finding into a work item of its own. The ones to fix and the ones for
+  later hang under the item, the board shows them as one line (评论 N 条：要改 ·
+  以后再说 · 已改) that unfolds, and the item goes back to its work step until
+  the ones to fix are done. Tick some for later and 拿出来做 makes one new item
+  of them, with one set of requirements. Closing an item that still has ones to
+  fix takes those out into a new item instead of leaving them under a closed
+  one.
+
+- **Steps renamed.** The feature flow's steps are 需求 (Requirements), 方案
+  (Approach) and, like every flow's last step, 验收 (Accept). A project whose
+  own flow files still carry a name gemworks has since changed is asked once:
+  the model drafts new words for the whole flow, and the flow tab shows them
+  old beside new for you to take or turn down. Nothing changes until you take
+  them. A flow file edited by hand is read again at once.
+
+- **A press is not undone by a report made from an old read.** When you press
+  on the board of one session while another session reports on the same work
+  item, the report no longer puts the item back the way it was; and a report
+  that leaves out the status keeps a finished item finished.
+
+- **A rule reads the work item the session was last about.** With several
+  items in a session, an older one about something else no longer holds a call
+  the rule's step has nothing to do with.
+
+- **The upgrade dialog spares a changed folder.** On Antigravity, the update
+  command is given only for a plugin folder cloned from the `plugin` branch,
+  and it keeps local changes (`git reset --keep`).
+
+- **The plugin directory's terms.** The README says which settings and
+  instructions files the plugin edits and how what it reads leaves the
+  machine, and the `plugin` branch carries what the Antigravity Marketplace
+  asks of it.
+
 ## [0.4.56] — 2026-12-15
 
 - **Antigravity gets the same board as Claude Code.** Installed as a plugin

@@ -36,7 +36,7 @@ export declare function findingsOf(sessions: readonly SessionSummary[], item: st
 /**
  * Whether the item stands where its critique runs: its flow has a critique step not met, and the step just before it
  * is met (照着做一遍: the work is done and tried), on an item on its way or just closed. Its findings handed back, it no
- * longer does.
+ * longer does. A part of another item is not critiqued on its own: its item goes through its check again.
  */
 export declare function critiqueDue(item: WorkItem, flow: CoachFlow, handedBack: boolean): boolean;
 /** How a critique subagent's description begins, so gemworks can tell which item's critique its run belongs to. */
@@ -160,8 +160,9 @@ export declare function unreviewedEvent(item: WorkItem, at: string, turn: number
 /**
  * The person's word on findings of an item's critique, as events: one triage event; for each finding taken a work item
  * made of it on the item's own flow (its title the finding's, its goal the fix), for each left for later one put
- * aside; and, once every finding has the person's word, the item with its critique step met. A finding not in the
- * critique, or already triaged, is left as it was.
+ * aside — each a part of the item, listed under it; and, once every finding has the person's word, the item with its
+ * critique step met: sent back to its rework step when it took any (改完再回到验收: the work, then its check again), and
+ * taken up again if it was closed. A finding not in the critique, or already triaged, is left as it was.
  */
 export declare function triageEvents(item: WorkItem, flow: CoachFlow, critique: FindingsEvent, picks: readonly {
     finding: string;
