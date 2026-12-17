@@ -567,3 +567,13 @@ export function takeOutEvents(parts: readonly WorkItem[], flow: CoachFlow, made:
 export function turnItem(items: readonly WorkItem[], session: string): WorkItem | undefined {
   return ownItems(items).find((x) => x.status === "open" && x.session === session);
 }
+
+/**
+ * The work item a rule reads for a call of this session: the one it was last about, open or not, and only while that
+ * one is open. Not the last one on the way (turnItem): with the item just finished, an older one about something
+ * else would hold the call.
+ */
+export function ruleItem(items: readonly WorkItem[], session: string): WorkItem | undefined {
+  const last = ownItems(items).find((x) => x.session === session);
+  return last?.status === "open" ? last : undefined;
+}

@@ -25,7 +25,7 @@ import { askedElsewhere, askedElsewhereContext, readMark, sessionsDirIn } from '
 import { processGaps } from '../dist/core/audit.js'
 import { FINDINGS_TOOL } from '../dist/core/critique.js'
 import type { PendingTriage, Verdict } from '../dist/core/critique.js'
-import { COACH_FLOWS, coachBand, flowsIn, goneOnAfterTurn, goneOnSent, itemProgress, readCoachFlow, turnItem, turnWords, WORK_REMINDER, WORK_TOOL, workContext, workEvents, workItemsOf, workPrompt } from '../dist/shell/coach.js'
+import { COACH_FLOWS, coachBand, flowsIn, goneOnAfterTurn, goneOnSent, itemProgress, readCoachFlow, ruleItem, turnItem, turnWords, WORK_REMINDER, WORK_TOOL, workContext, workEvents, workItemsOf, workPrompt } from '../dist/shell/coach.js'
 import type { CoachFlow, CoachFocus, Doing, GoneOn, WorkGroup, WorkItem } from '../dist/shell/coach.js'
 import { memoryMoveContext, PRACTICE_PROMPT, PRACTICE_TOOL, practiceAnswer, practiceContext } from '../dist/hosts/claude-code/practice.js'
 import { isNew, newPractices, type Practice } from '../dist/core/practices.js'
@@ -1996,7 +1996,8 @@ async function ruleHold($: EngineInterface, tool: string, input: Record<string, 
   const target = typeof input['file_path'] === 'string' ? input['file_path'] : typeof input['notebook_path'] === 'string' ? input['notebook_path'] : ''
   if (writes && isRulesFile(target)) return RULES_FILE_HELD
   const session = await $.session.id().catch(() => '')
-  const item = turnItem(await workItems(hostOf($)), session)
+  // The item this session was last about: one it just finished holds nothing, and lets no older item hold the call.
+  const item = ruleItem(await workItems(hostOf($)), session)
   if (item === undefined) return undefined
   const flows = await coachFlowsKept(hostOf($))
   const rules = await rulesKept(hostOf($))

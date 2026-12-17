@@ -298,6 +298,24 @@ test("a rule of the light flows holds a call on a Node host, workflow or none: i
   ruledProject(patched, "s1", "Edit(dist/*)");
   assert.match(ruleHold(patched, "s1", "apply_patch", { files: ["src/a.ts", "dist/a.js"] }, CODEX_TOOLS) ?? "", HELD, "a patch: one key for each file");
   assert.equal(ruleHold(patched, "s1", "apply_patch", { files: ["src/a.ts"] }, CODEX_TOOLS), undefined);
+  // The item the session was last about is the one read: a bugfix it just finished holds nothing, and lets the older
+  // feature item it is not on hold no call; a feature item it takes up next holds again.
+  const { recordWork } = await import("../dist/loop.js");
+  const tick = () => new Promise((r) => setTimeout(r, 5));
+  const several = gitRepo();
+  ruledProject(several, "s1");
+  assert.match(ruleHold(several, "s1", "Bash", { command: "npm publish" }) ?? "", HELD);
+  await tick();
+  const fix = recordWork(several, "test", "s1", { items: [{ title: "修一处", flow: "bugfix" }] });
+  const fixId = /#(\w+)/.exec(fix.text)?.[1];
+  assert.ok(fixId, fix.text);
+  await tick();
+  assert.ok(recordWork(several, "test", "s1", { items: [{ id: fixId, title: "修一处", flow: "bugfix", status: "done" }] }).ok);
+  assert.equal(ruleHold(several, "s1", "Bash", { command: "npm publish" }), undefined, "the item just finished holds nothing; the older one is not read");
+  await tick();
+  const feature = /#(\w+)/.exec(recordWork(several, "test", "s1", { items: [{ title: "发布", flow: "feature" }] }).text)?.[1];
+  assert.ok(feature);
+  assert.match(ruleHold(several, "s1", "Bash", { command: "npm publish" }) ?? "", HELD, "a feature item it takes up next holds again");
 });
 
 test("a team rule holds as well and is not rewritten; once the step it requires is met, the call goes through", async () => {

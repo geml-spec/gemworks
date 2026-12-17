@@ -23,7 +23,7 @@ import { GEML_DIR } from "./core/layout.js";
 import { PRACTICE_PROMPT, PRACTICE_TOOL, practiceAnswer, practiceContext } from "./core/practice-tool.js";
 import { newPractices } from "./core/practices.js";
 import { currentTurn, type SessionEvent } from "./core/session-log.js";
-import { COACH_FLOWS, readCoachFlow, turnItem, WORK_TOOL, workContext, workEvents, workItemsOf, workPrompt, type CoachFlow, type WorkItem } from "./core/work.js";
+import { COACH_FLOWS, readCoachFlow, ruleItem, turnItem, WORK_TOOL, workContext, workEvents, workItemsOf, workPrompt, type CoachFlow, type WorkItem } from "./core/work.js";
 import { handleRequest } from "./bridge.js";
 import { journalBaseOf } from "./host-git.js";
 import { readPractices, writePractices } from "./store/practices.js";
@@ -110,7 +110,8 @@ export function ruleHold(root: string, session: string, tool: string, input: Rea
     const rules = [...project, ...parseRules(readAt(join(root, ".gemworks", "rules.geml")) ?? "", "team")];
     if (rules.length === 0) return undefined;
     const flows = coachFlowsAt(root);
-    const item = turnItem(workItemsAt(root, flows), session);
+    // The item this session was last about: one it just finished holds nothing, and lets no older item hold the call.
+    const item = ruleItem(workItemsAt(root, flows), session);
     if (item === undefined) return undefined;
     const name = tools.run.includes(tool) ? "Bash" : writes ? (tool.toLowerCase() === "write" ? "Write" : "Edit") : tool;
     const keys = paths.length > 0 ? paths.map((p) => `${name}(${p.replace(/\\/g, "/")})`) : keysOf(name, input, CLAUDE_CODE_TOOLS.run, CLAUDE_CODE_TOOLS.write);

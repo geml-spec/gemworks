@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { ANYWHERE_FOLDED, closeEvent, COACH_FLOWS, coachBand, doingNote, flowsIn, goneOnAfterTurn, goneOnSent, growthDays, GROWTH_SHOWN, goneOnNote, holdEvent, itemHistory, ledgerCardRows, manualRows, turnWords, itemProgress, metOf, pressEvent, readCoachFlow, stripText, takeOutEvents, turnItem, WORK_SHOWN, workContext, workEvents, workItemsOf, workPrompt, workRows } from "../../dist/shell/coach.js";
+import { ANYWHERE_FOLDED, closeEvent, COACH_FLOWS, coachBand, doingNote, flowsIn, goneOnAfterTurn, goneOnSent, growthDays, GROWTH_SHOWN, goneOnNote, holdEvent, itemHistory, ledgerCardRows, manualRows, turnWords, itemProgress, metOf, pressEvent, readCoachFlow, stripText, takeOutEvents, turnItem, ruleItem, WORK_SHOWN, workContext, workEvents, workItemsOf, workPrompt, workRows } from "../../dist/shell/coach.js";
 import { parseLog, summarize } from "../../dist/core/session-log.js";
 import { wordsFor } from "../../dist/shell/text.js";
 
@@ -438,6 +438,10 @@ test("the item the person's own turn took up says 我在做 and offers no 开始
   assert.equal(turnItem([on, other], "s1"), on);
   assert.equal(turnItem([on, other], "s2"), undefined);
   assert.equal(turnItem([item({ status: "done" }), other], "s1"), other);
+  // A rule reads the item the session was last about: one just finished holds nothing, and lets no older one hold.
+  assert.equal(ruleItem([on, other], "s1"), on);
+  assert.equal(ruleItem([item({ status: "done" }), other], "s1"), undefined);
+  assert.equal(ruleItem([on, other], "s2"), undefined);
   const doing = { id: "a1", next: "改一处", at: on.at };
   const band = coachBand([on, other], flows, "s1", t, undefined, [], doing);
   assert.deepEqual([band.note, band.actions], ["进行中：改一处", []], "no button while it is being done");
