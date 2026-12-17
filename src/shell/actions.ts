@@ -125,7 +125,7 @@ export type BoardAction =
   | { op: "work-brief"; id: string }
   /** 标为完成, 放下: a work item closed by the person's word, any session's. */
   | { op: "work-close"; id: string; status: "done" | "dropped" }
-  /** 好，做吧 on a work item's next step: put in the prompt box, and the button gives way to 回车发送, then 排队中/进行中 once sent, while the item stands as it was pressed (`at`, its record then). */
+  /** 好，做吧 on a work item's next step: sent as the person's words, and the button gives way to 排队中 (回车发送 where it waits in the prompt box), then 进行中 once it goes in, while the item stands as it was pressed (`at`, its record then). */
   | { op: "work-go-on"; id: string; next: string; at: string }
   /** A flow of the flow tab opened (its practices listed, or a flow with none on the way shown whole), or folded; `*` the practices for every flow. */
   | { op: "manual-open"; flow: string; open: boolean }

@@ -327,6 +327,8 @@ export const WORDS: Readonly<Record<string, Entry>> = {
   "对话没有滚到那一处：{0}": { en: "the conversation did not scroll there: {0}", ja: "会話がその位置へ移動しませんでした：{0}" },
   "已放进输入框，回车交给模型": { en: "In the prompt box: Enter hands it to the model", ja: "入力欄に入れました。Enter でモデルに渡します" },
   "已放进输入框，回车发出": { en: "In the prompt box: Enter sends it", ja: "入力欄に入れました。Enter で送ります" },
+  "已交给模型，结果看对话": { en: "Handed to the model: the result is in the conversation", ja: "モデルに渡しました。結果は会話に出ます" },
+  "没能直接发出，已放进输入框，回车发出": { en: "Could not send it: it is in the prompt box, Enter sends it", ja: "直接送れませんでした。入力欄に入れました。Enter で送ります" },
   "用 gemworks:split-session skill（脚本 {0}）：先 list，找到 {1} 发的「{2}」那一轮，把它和之后的轮次（最后一轮除外）拆到新会话，标题概括这些轮的内容；拆完再 list 核对，然后汇报。": { en: "Use the gemworks:split-session skill (script {0}): run list first, find the turn of the prompt sent at {1} that begins \"{2}\", move it and the turns after it (all but the last) into a new session, titled after what those turns are about; run list again to check, then report.", ja: "gemworks:split-session skill（スクリプト {0}）を使う：まず list を実行し、{1} に送った「{2}」のターンを見つけ、それ以降のターン（最後のターンを除く）を新しいセッションに移す。タイトルはその内容を要約したもの。終わったら list で確認し、報告する。" },
   // --- dialogs ---
   "同一原因 3 分钟内只提一次": { en: "once per reason every 3 minutes", ja: "同じ理由は 3 分に 1 回" },

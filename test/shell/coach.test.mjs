@@ -397,6 +397,17 @@ test("开始执行 pressed puts the step in the prompt box: 回车发送 until t
   assert.deepEqual(coachBand([doing], flows, "s1", t, undefined, goneOnSent(filled, "先看下日志", false)).actions.map((b) => b.label), ["开始执行", "暂缓"]);
 });
 
+test("开始执行 pressed sends the step itself: 排队中 until it goes in, through any turn's end and anything typed first; gone in, its turn counts", () => {
+  const doing = item({ met: [m("reproduce")], next: "改一处" });
+  const onWay = [{ id: "a1", next: "改一处", at: doing.at, wait: 0, ends: 0, filled: true, sent: true }];
+  const row = (gone) => workRows([doing], flows, t, { own: "s1", gone }).find((r) => r.key === "work-a1");
+  assert.deepEqual([coachBand([doing], flows, "s1", t, undefined, onWay).note, coachBand([doing], flows, "s1", t, undefined, onWay).actions], ["排队中 改一处", []], "no button to send it twice");
+  assert.equal(row(onWay).detail, "排队中 改一处");
+  assert.deepEqual(goneOnAfterTurn(onWay), onWay, "a turn that ends ahead of it is not its own");
+  assert.deepEqual(goneOnSent(onWay, "先看下日志", false), onWay, "a prompt typed first leaves it on its way");
+  assert.deepEqual(goneOnSent(onWay, "改一处", false), [{ id: "a1", next: "改一处", at: doing.at, wait: 0, ends: 0 }]);
+});
+
 test("开始执行 sent gives way to 排队中 behind a running turn, then 进行中 until its own turn ends, on the band and on the row; once the item is reported again it is offered again", () => {
   const doing = item({ met: [m("reproduce")], next: "改一处" });
   const pressedBusy = [{ id: "a1", next: "改一处", at: doing.at, wait: 1, ends: 0 }];

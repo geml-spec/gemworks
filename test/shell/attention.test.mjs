@@ -199,6 +199,12 @@ test("a step already pressed shows what became of it, not its buttons: 回车发
   const waiting = [{ text: "合并 #32", entered: false }, { text: "先不提交，改动先留着。", entered: false }, { text: "推 feat/x", entered: true }];
   assert.deepEqual(queuedSent(waiting, "合并 #32\n"), [{ text: "合并 #32", entered: true }, { text: "推 feat/x", entered: true }]);
   assert.deepEqual(queuedSent(waiting, "合并 #32，顺便删分支"), [{ text: "推 feat/x", entered: true }], "words changed before sending are the person's own");
+  // A press that sent its words itself: 排队中 until they go in; a prompt of the person's ahead of them leaves it on its way.
+  const onWay = nowRows({ reply: "", standing, memory: NO_MEMORY, queued: [{ text: "合并 #32", entered: false, sent: true }] });
+  assert.deepEqual([onWay[1].actions, onWay[1].detail], [[], ["排队中 合并 #32"]]);
+  const sentOne = [{ text: "合并 #32", entered: false, sent: true }];
+  assert.deepEqual(queuedSent(sentOne, "先看下日志"), sentOne, "something else typed first: still on its way");
+  assert.deepEqual(queuedSent(sentOne, "合并 #32"), [{ text: "合并 #32", entered: true, sent: true }]);
   const reload = pressablesFor({ key: "reload", kind: "you", text: "重载插件", options: ["重载插件"] }, ["重载插件"]);
   assert.deepEqual(reload[0].action, { op: "command", command: "reload-plugins" });
   assert.equal(spokenOf(reload[0].action), "/reload-plugins");

@@ -167,22 +167,22 @@ export function triageRows(x: PendingTriage, t: T, view: TriageView = { folded: 
 export const QUIET_MS = 86_400_000;
 
 /**
- * A 好，做吧 the person pressed: the item, the next step it put in the prompt box and the item's record it was pressed on.
+ * A 好，做吧 the person pressed: the item, the next step it said (`sent` by the press, else `filled` into the prompt box) and the item's record it was pressed on.
  * `filled` while the step waits in the box for the person's Enter; once sent, the turn ends to wait for before its own
  * turn starts (1 when a turn was running, 0 when the session was idle), and the ends since.
  */
-export interface GoneOn { id: string; next: string; at: string; wait: number; ends: number; filled?: boolean }
+export interface GoneOn { id: string; next: string; at: string; wait: number; ends: number; filled?: boolean; sent?: boolean }
 
 /**
- * What a pressed 好，做吧 shows in place of its button while the item stands as it was pressed: 回车发送 while the step
- * waits in the prompt box, 排队中 behind the turn that was running, 进行中 until its own turn ends. Nothing once that
- * turn has ended, or once the item was reported again (its record changed): the button is offered again if a next step
- * still is.
+ * What a pressed 好，做吧 shows in place of its button while the item stands as it was pressed: 排队中 while the step it
+ * sent is on its way or waits behind the turn that was running, 回车发送 while it waits in the prompt box, 进行中 until its
+ * own turn ends. Nothing once that turn has ended, or once the item was reported again (its record changed): the button
+ * is offered again if a next step still is.
  */
 export function goneOnNote(i: WorkItem, gone: readonly GoneOn[] | undefined, t: T): string | undefined {
   const g = (gone ?? []).find((x) => x.id === i.id && x.next === i.next && x.at === i.at);
   if (g === undefined) return undefined;
-  if (g.filled === true) return t("回车发送 {0}", i.next);
+  if (g.filled === true) return g.sent === true ? t("排队中 {0}", i.next) : t("回车发送 {0}", i.next);
   if (g.ends > g.wait) return undefined;
   return g.ends < g.wait ? t("排队中 {0}", i.next) : t("进行中 {0}", i.next);
 }
@@ -190,10 +190,10 @@ export function goneOnNote(i: WorkItem, gone: readonly GoneOn[] | undefined, t: 
 /**
  * The pressed 好，做吧 once the person sent a prompt: the step they sent as it stood in the box starts its count, behind
  * the turn that was running (`behind`) or as the turn it opens; one still in the box when they sent something else was
- * left there, and the button comes back.
+ * left there, and the button comes back; one the press sent itself is still on its way.
  */
 export function goneOnSent(gone: readonly GoneOn[], said: string, behind: boolean): GoneOn[] {
-  return gone.flatMap((g) => (g.filled !== true ? [g] : g.next.trim() === said.trim() ? [{ id: g.id, next: g.next, at: g.at, wait: behind ? 1 : 0, ends: 0 }] : []));
+  return gone.flatMap((g) => (g.filled !== true ? [g] : g.next.trim() === said.trim() ? [{ id: g.id, next: g.next, at: g.at, wait: behind ? 1 : 0, ends: 0 }] : g.sent === true ? [g] : []));
 }
 
 /** The presses still on their way after a turn ended: each sent counts the end, and leaves once its own turn has ended; one still in the box waits. */

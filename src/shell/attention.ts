@@ -429,7 +429,7 @@ function isStepButton(s: Standing): boolean {
   return s.options.length > 0 && /^(green|unpushed|uncommitted):|^reload$/.test(s.key);
 }
 
-/** The steps beside the lead as presses: put in the prompt box as the person's words (merging and pushing ask first), a reload as the command. */
+/** The steps beside the lead as presses: sent as the person's words (merging and pushing ask first), a reload put in the prompt box as the command. */
 export function stepPressables(steps: readonly Standing[], t: T = ZH): Pressable[] {
   return steps.map((s): Pressable => {
     if (s.key === "reload") return { key: "step-reload", label: s.short, action: { op: "command", command: "reload-plugins" } };
@@ -446,15 +446,17 @@ export function picksText(asks: readonly string[], picks: readonly (string | nul
   return asks.map((a, i) => `${a}：${picks[i] ?? ""}`).join("\n");
 }
 
-/** A step the person pressed, by what it says (`合并 #32`): in the prompt box until they send it, then entered and being done. */
-export interface Queued { text: string; entered: boolean }
+/** A step the person pressed, by what it says (`合并 #32`): on its way (or in the prompt box until they send it), then entered and being done. */
+/** A press's words on their way: `sent` once the press sent them itself (else they wait in the box for an Enter), `entered` once they reached the conversation. */
+export interface Queued { text: string; entered: boolean; sent?: boolean }
 
 /**
  * The queue once the person sent a prompt: the press whose words they sent as they stood is entered; one still in the
  * box when they sent something else was left there, and gives its card its buttons back.
  */
 export function queuedSent(queued: readonly Queued[], said: string): Queued[] {
-  return queued.flatMap((q) => (q.entered ? [q] : q.text.trim() === said.trim() ? [{ ...q, entered: true }] : []));
+  // One the press sent itself is still on its way when the person sends something else first: it keeps its place.
+  return queued.flatMap((q) => (q.entered ? [q] : q.text.trim() === said.trim() ? [{ ...q, entered: true }] : q.sent === true ? [q] : []));
 }
 
 /** What a press says into the session: the words of a `say`, the typed form of a `command`; nothing for a press that acts on the board. */
@@ -474,7 +476,7 @@ export function pressedOf(actions: readonly Pressable[], queued: readonly Queued
 
 /** What a pressed step shows in place of its buttons. */
 export function pendingNote(q: Queued, t: T = ZH): string {
-  return q.entered ? t("进行中 {0}", q.text) : t("回车发送 {0}", q.text);
+  return q.entered ? t("进行中 {0}", q.text) : q.sent === true ? t("排队中 {0}", q.text) : t("回车发送 {0}", q.text);
 }
 
 /**

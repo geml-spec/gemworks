@@ -526,7 +526,7 @@ function hostOf($: EngineInterface): BoardHost {
     plugin: { root: $.plugin.root, 'update': [claudeUpdate($.plugin.root)] },
     session: { id: () => $.session.id() },
     store: { get: (key) => $.store.get(key), set: (key, value) => $.store.set(key, value), delete: (key) => $.store.delete(key) },
-    prompt: { fill: (o) => $.prompt.fill({ text: o.text, mode: o.mode }) },
+    prompt: { fill: (o) => $.prompt.fill({ text: o.text, mode: o.mode }), submit: (o) => $.prompt.submit({ text: o.text, asUser: true, consent: o.consent }) },
     process: { run: (argv, o) => $.process.run(argv, o) },
     model: { complete: (o) => $.model.complete(o) },
     ui: {
@@ -1875,10 +1875,18 @@ async function sessionsOnPrompt($: EngineInterface, text: string): Promise<strin
 }
 
 /**
- * The person sent a prompt: the press whose words it is, as they stood in the box, if one is (pressSay). Its card says
- * 进行中 and its 好，做吧 counts its turn; a press still in the box when they sent something else was left there, and its
- * card gets its buttons back. `behind`: a turn was running when it was sent.
+ * A prompt this module sent for a press entered the conversation: the press is settled as sent (pressSent: its card says
+ * 进行中, its 好，做吧 counts this turn) and its words go into this session's log as the person's, with what it decided.
  */
+async function pressEntered($: EngineInterface, text: string, uuid: string): Promise<void> {
+  // It enters as its own turn starts: nothing runs ahead of it now.
+  const press = await pressSent(hostOf($), text, false)
+  const at = await nowIso(hostOf($))
+  const events = await appendOwn(hostOf($), (so) => pressedPrompt(so, text, at, press?.decisions ?? [], uuid))
+  if (events.length > 0) await loadProjectSessions(hostOf($))
+}
+
+/** What a press decided, into this session's log as the person's, under the prompt of theirs it filled, just recorded (pressedPrompt: not twice). */
 async function pressDecided($: EngineInterface, text: string, decisions: readonly string[]): Promise<void> {
   const at = await nowIso(hostOf($))
   const events = await appendOwn(hostOf($), (so) => pressedPrompt(so, text, at, decisions))
@@ -3195,6 +3203,21 @@ export const register: Register = (on) => {
         }
         return was
       })
+    }
+    // A press this module sent as the person's (handOn): its own prompt hook never sees it, so the press is settled and
+    // its words go into the record, with what it decided, as they enter.
+    const own = e.origin as { kind: string; name?: string; asUser?: boolean }
+    if (e.agentId === undefined && e.message.role === 'user' && e.message.isMeta !== true && own.kind === 'plugin' && own.name === 'gemworks' && own.asUser === true) {
+      const first = e.message.content.find((b) => b.type === 'text') as { text?: unknown } | undefined
+      const text = typeof first?.text === 'string' ? promptShown(first.text) : ''
+      const uuid = e.uuid
+      if (text !== '') {
+        // Its turn starts here: what the prompt hook sets for a turn of the person's, set for this one.
+        setTurnBusy(true)
+        turnActed = false
+        turnReported = false
+        $.clock.after(0, () => { void pressEntered($, text, uuid).catch(() => undefined) })
+      }
     }
     return next(e)
   }).catch(async ($, e, next) => { await noteEngineGap($, next.error); return next(e) })

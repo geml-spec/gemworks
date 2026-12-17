@@ -161,16 +161,53 @@ export function told($: BoardHost, t: T, inBox: string, text: string, draft = fa
   return draft ? t('已交给模型，你发下一条消息时它会看到') : t('已在对话里替你说：「{0}」', promptLine(text, 30))
 }
 
+/** How a press's words went: sent by the press itself, put in the prompt box for an Enter, or said where there is no box. */
+export type Handed = 'sent' | 'filled' | 'said'
+
+/** What a press keeps of its words as they go (handOn): `none` takes it back, for words that went nowhere after all. */
+export type Keep = (how: Handed | 'none') => Promise<void>
+
+/** The consent a press's own prompt is sent under: the person's press on the board (never stored, never shown to a model). */
+export const PRESS_CONSENT = 'Pressed an option on the gemworks board'
+
 /**
- * Words handed on as the person's own. Where a prompt box holds them, they wait there for the person's Enter; where
- * there is none they would go out at once, so the person first reads them whole and says them, or not: nothing the
- * model wrote (a next step, a practice, a title) reaches the conversation as theirs unread. False when they went
- * nowhere: declined (nothing said, nothing to toast) or not taken by the box (the toast says so).
+ * Words handed on as the person's own, the press being theirs. Where the host sends a prompt for a press, they go at
+ * once; where it does not but a prompt box holds them, they wait there for the person's Enter; where there is none
+ * they would go out unseen, so the person first reads them whole and says them, or not: nothing the model wrote (a
+ * next step, a practice, a title) reaches the conversation as theirs unread. `before` runs before they go, so what
+ * the press keeps is there when they arrive. False when they went nowhere: declined (nothing said, nothing to toast)
+ * or not taken by the box (the toast says so).
  */
-export async function handOn($: BoardHost, t: T, text: string): Promise<boolean> {
-  if (!$.can.fill && !(await readFirst($, t, text))) return false
+export async function handOn($: BoardHost, t: T, text: string, before?: Keep): Promise<Handed | false> {
+  if (!$.can.fill) {
+    if (!(await readFirst($, t, text))) return false
+    if (!(await fillPrompt($, text))) { $.ui.toast(t('放不进输入框')); return false }
+    await before?.('said')
+    return 'said'
+  }
+  const submit = $.prompt.submit
+  if (submit !== undefined) {
+    await before?.('sent')
+    // It resolves as the prompt enters, after any turn under way. Refused (over a remote connection, say), the words
+    // wait in the box for the person's Enter after all.
+    try {
+      await submit({ text, consent: PRESS_CONSENT })
+      return 'sent'
+    } catch {
+      if (await fillPrompt($, text)) { await before?.('filled'); $.ui.toast(t('没能直接发出，已放进输入框，回车发出')); return 'filled' }
+      await before?.('none')
+      $.ui.toast(t('放不进输入框'))
+      return false
+    }
+  }
   if (!(await fillPrompt($, text))) { $.ui.toast(t('放不进输入框')); return false }
-  return true
+  await before?.('filled')
+  return 'filled'
+}
+
+/** What the toast says of a task handed to the model: on its way, waiting in the box, or said where there is no box. */
+export function handedToast($: BoardHost, t: T, how: Handed, text: string): string {
+  return how === 'sent' ? t('已交给模型，结果看对话') : told($, t, '已放进输入框，回车交给模型', text)
 }
 
 /** The person's read of words about to be said for them where nothing holds them for an Enter: yes only on 说出去. */
@@ -182,15 +219,17 @@ async function readFirst($: BoardHost, t: T, text: string): Promise<boolean> {
 }
 
 /**
- * A press said in the person's words: put in the prompt box, and kept with what it decided until they send it
- * (pressSent). Answers whether the box took them; where it did not, the toast says so.
+ * A press said in the person's words (handOn), kept with what it decided until the words arrive (pressSent); `before`
+ * keeps what the caller shows of it, before they go. Answers how they went, or false where they went nowhere.
  */
-export async function pressSay($: BoardHost, t: T, text: string, decided: readonly string[] = []): Promise<boolean> {
-  if (!(await handOn($, t, text))) return false
+export async function pressSay($: BoardHost, t: T, text: string, decided: readonly string[] = [], before?: Keep): Promise<Handed | false> {
+  const how = await handOn($, t, text, async (h) => {
+    await update($, pressedSlot, (was) => [...(was ?? []).filter((p) => p.text !== text), ...(h === 'sent' || h === 'filled' ? [{ text, decisions: [...decided], ...(h === 'sent' ? { sent: true } : {}) }] : [])])
+    await before?.(h)
+  })
   // Said once read where there is no box: nothing waits for an Enter, and the toast says what was said.
-  if (!$.can.fill) { $.ui.toast(told($, t, '', text)); return true }
-  await update($, pressedSlot, (was) => [...(was ?? []).filter((p) => p.text !== text), { text, decisions: [...decided] }])
-  return true
+  if (how === 'said') $.ui.toast(told($, t, '', text))
+  return how
 }
 
 /** How long a region capture may stay open: the longest a command may run (the engine's ten minutes). */
@@ -272,11 +311,13 @@ export async function act($: BoardHost, action: BoardAction, surface?: string): 
       signoffAfter($, [action.item])
       return
     }
-    // 好，做吧: the step goes in the prompt box, and the button gives way to 回车发送, so a second press does not put it in
-    // twice; sent, it counts its turn (pressSent).
+    // 好，做吧: the step is sent (or, where the host sends nothing, put in the prompt box), and the button gives way to
+    // 排队中 (回车发送), so a second press does not send it twice; arrived, it counts its turn (pressSent).
     case 'work-go-on': {
-      if (!(await pressSay($, await wordsNow($), action.next))) return
-      await update($, goneOnSlot, (was) => [...(((was as unknown) as GoneOn[] | null) ?? []).filter((g) => g.id !== action.id), { id: action.id, next: action.next, at: action.at, wait: 0, ends: 0, filled: $.can.fill }] as unknown as GemworksJson)
+      await pressSay($, await wordsNow($), action.next, [], async (how) => {
+        const kept = how === 'none' ? [] : [{ id: action.id, next: action.next, at: action.at, wait: 0, ends: 0, filled: how !== 'said', ...(how === 'sent' ? { sent: true } : {}) }]
+        await update($, goneOnSlot, (was) => [...(((was as unknown) as GoneOn[] | null) ?? []).filter((g) => g.id !== action.id), ...kept] as unknown as GemworksJson)
+      })
       return
     }
     case 'manual-open': {
@@ -641,7 +682,7 @@ export async function act($: BoardHost, action: BoardAction, surface?: string): 
       const res = await $.request({ op: 'advance', to: action.to }, BRIDGE_TIMEOUT_MS, action.file)
       if (res !== undefined && !res.ok) $.ui.toast(`gemworks：${res.error.replace(/^gemworks: /, '')}`)
       await loadBoard($)
-      if (res?.ok === true && action.say !== undefined && (await pressSay($, t, action.say)) && $.can.fill) $.ui.toast(t('已放进输入框，回车发出'))
+      if (res?.ok === true && action.say !== undefined && (await pressSay($, t, action.say)) === 'filled') $.ui.toast(t('已放进输入框，回车发出'))
       return
     }
     case 'mark': await through({ op: 'mark', variable: action.variable, checked: action.checked }); await loadBoard($); return
@@ -789,9 +830,13 @@ export async function act($: BoardHost, action: BoardAction, surface?: string): 
       // A card put away goes first, so it leaves at once rather than showing the press under way.
       if (action.dismiss !== undefined) await act($, { op: 'dismiss', key: action.dismiss }, surface)
       if (action.toast !== undefined) $.ui.toast(action.toast)
-      if (!(await pressSay($, t, action.text, action.decisions ?? []))) return
-      // Until it is sent the card says 回车发送 in place of its buttons; a press whose card was put away leaves nothing to show.
-      if (action.dismiss === undefined && $.can.fill) await setQueued($, (q) => [...q.filter((x) => x.text !== action.text), { text: action.text, entered: false }])
+      // Until it enters, the card says 排队中 (回车发送, where it waits in the box) in place of its buttons; a press whose
+      // card was put away leaves nothing to show.
+      const how = await pressSay($, t, action.text, action.decisions ?? [], async (h) => {
+        if (action.dismiss !== undefined || h === 'said') return
+        await setQueued($, (q) => [...q.filter((x) => x.text !== action.text), ...(h === 'none' ? [] : [{ text: action.text, entered: false, ...(h === 'sent' ? { sent: true } : {}) }])])
+      })
+      if (how === false) return
       await attentionOnPrompt($, action.text, false)
       return
     }
@@ -824,7 +869,7 @@ export async function act($: BoardHost, action: BoardAction, surface?: string): 
       const res = await through({ op: 'status' })
       await loadBoard($)
       // Coming back to a work item is the person's word too: the model hears which one once they send it.
-      if (res?.ok === true && action.say !== undefined && (await pressSay($, t, action.say)) && $.can.fill) $.ui.toast(t('已放进输入框，回车发出'))
+      if (res?.ok === true && action.say !== undefined && (await pressSay($, t, action.say)) === 'filled') $.ui.toast(t('已放进输入框，回车发出'))
       return
     }
     case 'use-decision': {
@@ -908,9 +953,10 @@ export async function act($: BoardHost, action: BoardAction, surface?: string): 
       const text = action.remove
         ? t('用 gemworks:split-session skill（脚本 {0}）：用 remove --uuids {1} 删掉这 {2} 轮：{3}（不建新会话）。先加 --dry-run 核对是这几轮，再删；删完再 list 核对，然后汇报。', script, uuids, n, lines)
         : t('用 gemworks:split-session skill（脚本 {0}）：用 split --uuids {1} 把这 {2} 轮拆到一个新会话：{3}。标题概括这些轮的内容。先加 --dry-run 核对是这几轮，再拆；拆完再 list 核对，然后汇报。', script, uuids, n, lines)
-      if (!(await handOn($, t, text))) return
+      const how = await handOn($, t, text)
+      if (how === false) return
       await update($, pickedSlot, () => [] as string[])
-      $.ui.toast(told($, t, '已放进输入框，回车交给模型', text))
+      $.ui.toast(handedToast($, t, how, text))
       return
     }
     // Moving turns out of the session is the split-session skill's work, done by the model in a turn of its own: the person says yes here, the prompt names the turn by its time and first line and the skill's script by its path.
@@ -928,7 +974,8 @@ export async function act($: BoardHost, action: BoardAction, surface?: string): 
       const text = action.op === 'split'
         ? t('用 gemworks:split-session skill（脚本 {0}）：先 list，找到 {1} 发的「{2}」那一轮，把它和之后的轮次（最后一轮除外）拆到新会话，标题概括这些轮的内容；拆完再 list 核对，然后汇报。', script, hhmm(p.at), line)
         : t('用 gemworks:split-session skill（脚本 {0}）：先 list，找到 {1} 发的「{2}」那一轮，用 remove 只删掉这一轮（不建新会话）；删完再 list 核对，然后汇报。', script, hhmm(p.at), line)
-      if (await handOn($, t, text)) $.ui.toast(told($, t, '已放进输入框，回车交给模型', text))
+      const how = await handOn($, t, text)
+      if (how !== false) $.ui.toast(handedToast($, t, how, text))
       return
     }
     case 'close-item': {
@@ -939,7 +986,8 @@ export async function act($: BoardHost, action: BoardAction, surface?: string): 
       const steps = action.worktree !== undefined
         ? t('收尾工作项 {0}：先用 git branch --merged 确认它的提交都在 main 里；再 git worktree remove {1}（不加 --force，有没提交的改动就停下告诉我）；然后 git branch -d {0}（用 -d，不用 -D）；远端分支不动。做完汇报。', action.id, action.worktree)
         : t('收尾工作项 {0}：先用 git branch --merged 确认它的提交都在 main 里；然后 git branch -d {0}（用 -d，不用 -D）；远端分支不动。做完汇报。', action.id)
-      if (await handOn($, t, steps)) $.ui.toast(told($, t, '已放进输入框，回车交给模型', steps))
+      const how = await handOn($, t, steps)
+      if (how !== false) $.ui.toast(handedToast($, t, how, steps))
       return
     }
     case 'share': await share($, action.what, action.how, action.strip, surface, action.flow); return
@@ -1270,7 +1318,8 @@ export async function loadProjectSessions($: BoardHost): Promise<SessionSummary[
 export async function pressSent($: BoardHost, said: string, behind: boolean): Promise<{ text: string; decisions: string[] } | undefined> {
   const presses = (await read($, pressedSlot)) ?? []
   const press = presses.find((p) => p.text.trim() === said.trim())
-  if (presses.length > 0) await update($, pressedSlot, () => [])
+  // One the press sent itself is still on its way: it stays, for its own prompt to find.
+  if (presses.length > 0) await update($, pressedSlot, () => presses.filter((p) => p !== press && p.sent === true))
   if ((await readQueued($)).some((q) => !q.entered)) await setQueued($, (q) => queuedSent(q, said))
   if ((await goneOnKept($)).some((g) => g.filled === true)) await update($, goneOnSlot, (was) => goneOnSent(((was as unknown) as GoneOn[] | null) ?? [], said, behind) as unknown as GemworksJson)
   return press

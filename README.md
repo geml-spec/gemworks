@@ -186,9 +186,10 @@ module starts them with `process.run`; each item below says which program it is 
   the steps of the project's flows.
 - Reminders before your prompt: the work items on the way, the current step and its practices, a critique that is
   due, a question that was left open, and once per project an offer to move Claude Code's memory onto the steps.
-- A button you press on the band or the board puts its words in the prompt box, such as "continue from session …",
-  the text of a step, or the steps for splitting a session. Nothing is sent until you press Enter, and what you send
-  is your own prompt.
+- A button you press on the band or the board sends its words in your name, such as an answer, the text of a step,
+  or the steps for splitting a session; it shows in the transcript as yours. Where Claude Code will not send it,
+  over a remote connection for one, the words wait in the prompt box for you to press Enter. A draft you add to,
+  such as "continue from session …" or a brief, goes in the prompt box.
 - It runs no slash command itself. After the plugin was updated, the band's or the board's reload button puts
   `/reload-plugins` in the prompt box for you to run.
 - At the end of a turn that changed files and reported no work item, it asks the model once to report one.

@@ -148,7 +148,7 @@ export const browserSlot = slot('browser', null as string | null)
 export const clientsSlot = slot('clients', [] as GemworksJson)
 /** Where the last prompt came from: composer (this machine), bridge (Remote Control), sdk. */
 export const originSlot = slot('origin', null as string | null)
-/** The steps the person pressed: in the prompt box until they send them, then entered and being done until that turn ends. */
+/** The steps the person pressed: on their way (or in the prompt box, waiting for an Enter), then entered and being done until that turn ends. */
 export const queuedSlot = slot('queued', [] as GemworksJson)
 /** The project's shared session logs: where they are, what they hold, the other session unfolded, the decisions already passed on, a commit in this turn. */
 export const sessionsDirSlot = slot('sessionsDir', null as string | null)
@@ -189,8 +189,8 @@ export const coachFocusSlot = slot('coachFocus', null as GemworksJson)
 export const workOpenSlot = slot('workOpen', [] as string[])
 /** Every layer's practices (core/practices.ts) and whether the project's memory was moved in; null until read. */
 export const practicesSlot = slot('practices', null as GemworksJson)
-/** Presses put in the prompt box in the person's words, with what each decided, waiting for them to send it (pressSent). */
-export const pressedSlot = slot('pressed', [] as { text: string; decisions: string[] }[])
+/** Presses said in the person's words, with what each decided, waiting for the words to go in (pressSent); `sent` when the press sent them itself. */
+export const pressedSlot = slot('pressed', [] as { text: string; decisions: string[]; sent?: boolean }[])
 /** The person's ledger of corrections as the flow tab shows it (protocol.ts CorrectionsView); null until read. */
 export const correctionsSlot = slot('corrections', null as GemworksJson)
 /** Whether this session was asked to move the project's memory onto the steps. */
