@@ -18,7 +18,7 @@ This page covers the layout and how to build and test. What each part does, wher
   coach/<name>.geml             the project's own starter flows: a bundled one it changed, one it added
   practices.geml                the project's practices, each on the step of a flow it belongs to
   rules.geml                    the project's rules: practices made rules, each holding calls until its step is met
-  proposals.geml                the steps and kinds of work proposed, waiting for a yes or no
+  proposals.geml                the steps, kinds of work and step names proposed, waiting for a yes or no
   board.geml                    the GEML board page, for the hosts with no panel of their own
   exports/                      what the board exports
   signoffs/<id>.geml            each work item's sign-off sheet: who judged each step, on what, when

@@ -108,9 +108,12 @@ export function waitingOf(flows: readonly CoachFlow[], items: readonly WorkItem[
   for (const p of proposals.filter((x) => x.status === "open")) {
     const what = p.kind === "new-flow"
       ? t("新流程「{0}」：{1}", p.title ?? p.flow, (p.steps ?? []).map((s) => s.title).join(" → "))
-      : p.kind === "add-step" ? t("{0} 加一步「{1}」", p.flow, p.step?.title ?? "") : t("{0} 去掉「{1}」", p.flow, p.remove ?? "");
+      : p.kind === "add-step" ? t("{0} 加一步「{1}」", p.flow, p.step?.title ?? "")
+      : p.kind === "rename" ? t("{0} 改名：{1}", p.flow, (p.names ?? []).map((n) => t("「{0}」→「{1}」", n.was, n.title)).join(t("、")))
+      : t("{0} 去掉「{1}」", p.flow, p.remove ?? "");
     const name = p.title ?? p.step?.title ?? p.remove ?? p.flow;
-    out.push({ kind: "proposal", label: t("提议 {0}", p.id), ask: `${what}${p.why !== "" ? t("（{0}）", p.why) : ""}`, say: [t("加上{0}", name), t("不用{0}", name)] });
+    const say = p.kind === "rename" ? [t("采纳{0}的新名字", p.flow), t("不要{0}的新名字", p.flow)] : [t("加上{0}", name), t("不用{0}", name)];
+    out.push({ kind: "proposal", label: t("提议 {0}", p.id), ask: `${what}${p.why !== "" ? t("（{0}）", p.why) : ""}`, say });
   }
   return out;
 }

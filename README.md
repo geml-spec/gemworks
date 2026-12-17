@@ -108,7 +108,8 @@ As you work, the flows grow, and shrink too:
 1. You correct the model once, or a turn costs you something: a redo, a failed test, you saying it isn't fixed.
 2. It records a **practice**, attached to that step, and brings it up the next time work reaches it.
 3. When the same kind of correction keeps coming, it **proposes** a new step for the flow; when several
-   pieces of work fit no flow, a new kind of work; when a step was skipped in 4 of a flow's last 5, taking
+   pieces of work fit no flow, a new kind of work; when a flow's steps still carry names gemworks has since
+   changed, or names hard to make sense of, new words for them; when a step was skipped in 4 of a flow's last 5, taking
    it out. Nothing changes unless you agree.
 4. When a practice must be kept, press "Make it a rule": until that step is met, the calls it covers are refused.
 

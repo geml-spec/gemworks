@@ -182,6 +182,8 @@ declare module 'claude-code' {
       lenses: GemworksJson
       /** The work items this session told the model to critique (their ids): told once, not at every prompt. */
       critiqueTold: string[]
+      /** The project's own flows this session asked the model to draft new step names for: asked once, not at every prompt. */
+      renameTold: string[]
       /** The critique subagents running, by their id: the work item each critiques (its description's `critique #<id>`). */
       critiqueAgents: GemworksJson
       /** How many critique subagents each work item's critique started, by its id; cleared once its findings are back. */

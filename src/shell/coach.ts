@@ -718,6 +718,16 @@ export function manualRows(items: readonly WorkItem[], flows: readonly CoachFlow
       rows.push({ kind: "card", key: `proposal-${p.id}`, icon: "ask", verb: t("提议"), title: t("在「{0}」后面加一步「{1}」", after, p.step?.title ?? ""), detail: [p.step?.need ?? "", p.why].filter((x) => x !== ""),
         actions: [{ key: `proposal-yes-${p.id}`, label: t("加上"), primary: true, action: { op: "proposal-answer", id: p.id, yes: true } }, { key: `proposal-no-${p.id}`, label: t("不用"), action: { op: "proposal-answer", id: p.id, yes: false } }] });
     }
+    // New words for this flow's steps (the model drafted them): each step's old title and requirement beside the new.
+    for (const p of waiting.filter((x) => x.kind === "rename" && x.flow === f.name)) {
+      const names = p.names ?? [];
+      const lines = names.map((n) => {
+        const title = n.title !== n.was ? t("「{0}」→「{1}」", n.was, n.title) : t("「{0}」", n.title);
+        return n.need !== n.wasNeed ? t("{0}：{1} → {2}", title, n.wasNeed === "" ? t("（无说明）") : n.wasNeed, n.need) : title;
+      });
+      rows.push({ kind: "card", key: `proposal-${p.id}`, icon: "ask", verb: t("提议"), title: t("{0} 个步骤换新名字", names.length), detail: [...lines, p.why].filter((x) => x !== ""),
+        actions: [{ key: `proposal-yes-${p.id}`, label: t("采纳"), primary: true, action: { op: "proposal-answer", id: p.id, yes: true } }, { key: `proposal-no-${p.id}`, label: t("不要"), action: { op: "proposal-answer", id: p.id, yes: false } }] });
+    }
     for (const k of (o.skipped ?? []).filter((x) => x.flow === f.name)) {
       const title = f.states.find((x) => x.id === k.step)?.title ?? k.step;
       rows.push({ kind: "card", key: `skipped-${f.name}-${k.step}`, icon: "ask", verb: t("提议"), title: t("「{0}」在最近 5 项中被跳过 {1} 次，删除这一步吗？", title, k.skipped), detail: [],

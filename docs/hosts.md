@@ -85,7 +85,7 @@ What you get:
 - **The tools the model calls**, listed as `mcp__gemworks__<name>`: `work` (the
   work items a turn was about), `note` (the turn's decisions, for the
   project's other sessions), `practice` (what was learned, on the step it
-  belongs to), `propose` (a step or a new kind of work, for you to accept on
+  belongs to), `propose` (a step, a new kind of work or new names for a flow's steps, for you to accept on
   the flow tab), `ask` (a question the turn ends with, for the band),
   `artifact` (a link or a generated file gemworks cannot see by itself),
   `brief` (a work item's brief for a new session: its goal, its checklist's

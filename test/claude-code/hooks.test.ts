@@ -1459,7 +1459,7 @@ test('the version that runs is the one the board says; one synced and not loaded
   expect(await bandText($), 'the same version: nothing to reload').not.toMatch(/待重载/)
 })
 
-test('a reload as another version reads the light flows again: the session\'s state outlives the code, and the new code may ship other flows', async ($, on) => {
+test('the light flows are read again when the plugin is another version (the session\'s state outlives the code, and the new code may ship other flows) or a file of the project\'s own flows changed', async ($, on) => {
   const w = world(on)
   w.workflow = false
   w.sessionsDir = LOGS
@@ -1478,11 +1478,15 @@ test('a reload as another version reads the light flows again: the session\'s st
   w.files.set(`${ROOT}/.geml/coach/hotfix.geml`, BUGFIX_JUDGED.replaceAll('bugfix', '热修'))
   await $.session.start({ cwd: ROOT, surface: 'terminal', isInteractive: true })
   await clock.settle()
-  expect(await flowTab(), 'a reload as the same version: the flows read once a session').not.toContain('热修')
+  expect(await flowTab(), 'a file of the project\'s own flows added: read again, at the same version').toContain('热修')
+  w.shipped.set('/flows/starter/docs.geml', BUGFIX_JUDGED.replaceAll('bugfix', '新文档'))
+  await $.session.start({ cwd: ROOT, surface: 'terminal', isInteractive: true })
+  await clock.settle()
+  expect(await flowTab(), 'a reload as the same version: the flows it ships read once a session').not.toContain('新文档')
   w.manifest = '0.3.1'
   await $.session.start({ cwd: ROOT, surface: 'terminal', isInteractive: true })
   await clock.settle()
-  expect(await flowTab(), 'a reload as another version: read again').toContain('热修')
+  expect(await flowTab(), 'a reload as another version: read again').toContain('新文档')
 })
 
 test('a reload with the board still up opens it again, so this module draws it and its presses work; a dialog left up is closed', async ($, on) => {
@@ -3678,6 +3682,52 @@ test('n 条提议 on the band is a press: the flow tab opens, the proposal on to
   const words = shown((await pane.drawn()) as unknown as Drawn).join(' ')
   expect(words, 'on the flow tab, the proposal on top').toContain('新流程「写规范」')
   expect(await pane.find({ type: 'Button', key: 'proposal-yes-p1' })).toBeDefined()
+  await pane.unmount()
+})
+
+test('a project\'s own flow still showing a name gemworks has since changed: the model is asked once a session to draft new words; the flow tab offers them with 采纳 and 不要; the flow file changed is read again', async ($, on) => {
+  const w = world(on)
+  w.workflow = false
+  w.sessionsDir = LOGS
+  w.files.set(`${ROOT}/.geml/coach/bugfix.geml`, BUGFIX_JUDGED)
+  let seen: readonly string[] | undefined
+  on('prompt.submit', ($, e) => {
+    seen = e.context
+    return { text: e.text, ...(e.context !== undefined ? { context: e.context } : {}) }
+  })
+  const clock = await start($, on)
+  await clock.settle()
+  const asked = () => (seen ?? []).filter((l) => l.includes('still shows step names'))
+  await send($, '接着做')
+  expect(asked(), 'the old name with what it is now').toHaveLength(1)
+  expect(asked()[0]).toContain('confirm «你确认» (now «验收»)')
+  await send($, '再来')
+  expect(asked(), 'asked once a session').toEqual([])
+
+  const proposed = await $.tool.call({ tool: 'mcp__gemworks__propose', tool_use_id: 'p1', proposals: [{ kind: 'rename', flow: 'bugfix', steps: [{ id: 'confirm', title: '验收' }, { id: 'fix', title: '修', need: '每次只改一处' }], why: '旧名' }] })
+  expect(JSON.stringify(proposed)).toContain('Proposed 1')
+  const id = /"id":"(\w+)","kind":"rename"/.exec(w.files.get(`${ROOT}/.geml/proposals.geml`) ?? '')?.[1] ?? ''
+  expect(id).not.toBe('')
+  const band = await $.ui.mount({ plugin: 'gemworks', surface: 'desktop', component: 'AbovePrompt', props: BAND })
+  await band.press({ key: 'band-proposals' })
+  await band.unmount()
+  let pane = await $.ui.mount({ plugin: 'gemworks', surface: 'desktop', component: 'Pane', requestId: 'gemworks-board', props: PANE })
+  const words = shown((await pane.drawn()) as unknown as Drawn).join(' ')
+  expect(words, 'each step, the old words beside the new').toContain('2 个步骤换新名字')
+  expect(words).toContain('「你确认」→「验收」')
+  expect(words).toContain('「修」：一个猜测一版 → 每次只改一处')
+  await pane.press({ key: `proposal-yes-${id}` })
+  await clock.settle()
+  const flow = w.files.get(`${ROOT}/.geml/coach/bugfix.geml`) ?? ''
+  expect(flow, 'written into the project\'s own flow, the ids kept').toMatch(/"confirm": \{\s*"title": "验收"/)
+  expect(flow).toMatch(/"fix": \{\s*"title": "修",\s*"description": "每次只改一处"/)
+  await pane.unmount()
+
+  // The project's flow changed by hand: the next prompt reads it again, with no new version of the plugin.
+  w.files.set(`${ROOT}/.geml/coach/bugfix.geml`, flow.replace('"title": "修"', '"title": "动手修"'))
+  await send($, '改了流程')
+  pane = await $.ui.mount({ plugin: 'gemworks', surface: 'desktop', component: 'Pane', requestId: 'gemworks-board', props: PANE })
+  expect(shown((await pane.drawn()) as unknown as Drawn).join(' '), 'the name changed by hand').toContain('动手修')
   await pane.unmount()
 })
 

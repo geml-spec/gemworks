@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { logName, parseLog } from "../dist/core/session-log.js";
 import { answerProposal, callLoopTool, coachFlowsAt, gemlHome, isLoopTool, LOOP_TOOLS, loopContext, loopPrompt, proposalsAt, recordArtifact, recordAsk, recordPractices, recordProposals, recordWork, workItemsAt } from "../dist/loop.js";
+import { flowText } from "../dist/core/growth.js";
 import { readArtifactRows } from "../dist/store/artifacts.js";
 import { readPractices } from "../dist/store/practices.js";
 import { updateLedger } from "../dist/store/corrections.js";
@@ -103,6 +104,27 @@ test("propose and answer: a proposal kept open until the person's words answer i
   assert.equal(answerProposal(root, { proposal: open.id, yes: false, said: "不用" }).ok, false, "an answered proposal is not open");
 });
 
+test("a project's own flow still showing a name gemworks has since changed: the model hears it beside each prompt until it proposes new words; a yes renames the steps and keeps their ids", () => {
+  const root = gitRepo();
+  const own = join(gemlHome(root), "coach", "bugfix.geml");
+  mkdirSync(dirname(own), { recursive: true });
+  const shipped = coachFlowsAt(root).find((f) => f.name === "bugfix");
+  writeFileSync(own, flowText({ ...shipped, states: shipped.states.map((s) => (s.id === "confirm" ? { ...s, title: "你确认" } : s)) }), "utf8");
+  const said = () => loopContext(root, "s1").filter((l) => l.includes("still shows step names"));
+  assert.equal(said().length, 1);
+  assert.match(said()[0], /confirm «你确认» \(now «验收»\)/);
+  assert.equal(said().length, 1, "said again on the next prompt while nothing is proposed");
+  const p = recordProposals(root, { proposals: [{ kind: "rename", flow: "bugfix", steps: [{ id: "confirm", title: "验收" }], why: "旧名" }] }, AT);
+  assert.equal(p.ok, true, p.text);
+  assert.deepEqual(said(), [], "not once it is proposed");
+  const [open] = proposalsAt(root);
+  const yes = answerProposal(root, { proposal: open.id, yes: true, said: "采纳" });
+  assert.equal(yes.ok, true, yes.text);
+  const renamed = coachFlowsAt(root).find((f) => f.name === "bugfix");
+  assert.deepEqual(renamed.states.map((s) => s.id), shipped.states.map((s) => s.id));
+  assert.equal(renamed.states.find((s) => s.id === "confirm").title, "验收");
+});
+
 test("ask: the question into the log, the recommended answer first, kept on the session until its next prompt", () => {
   const root = gitRepo();
   recordPrompt(root, "antigravity", "c1", "怎么做", AT);
@@ -172,7 +194,7 @@ test("propose: a call with no list records nothing; a bad proposal beside a good
   assert.deepEqual(recordProposals(root, { proposals: "加一步" }, AT), { ok: false, text: "Nothing recorded: proposals is a list." });
   const r = recordProposals(root, { proposals: [{ kind: "add-step", flow: "feature", after: "mockup", title: "评审样稿", why: "样稿改了三遍" }, { kind: "rename" }] }, AT);
   assert.equal(r.ok, true, r.text);
-  assert.match(r.text, /^Proposed 1 \(q\S+\); the person answers in the conversation\. Left out: proposal 2: kind must be add-step or new-flow\.$/);
+  assert.match(r.text, /^Proposed 1 \(q\S+\); the person answers in the conversation\. Left out: proposal 2: no flow ""\.$/);
 });
 
 test("answer: yes is true or false; a yes to a new step changes the flow as the project's own; a no declines one and leaves the other as it was", () => {

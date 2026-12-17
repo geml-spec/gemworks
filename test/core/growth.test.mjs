@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { COACH_FLOWS, manualRows, readCoachFlow } from "../../dist/shell/coach.js";
-import { applyToFlow, expireEvent, expiring, flowText, isRulesFile, newFlow, newProposals, parseProposals, parseRules, proposalsText, ruleAsk, ruleRefusal, rulesText, skippedSteps, stepId } from "../../dist/shell/growth.js";
+import { applyToFlow, expireEvent, expiring, flowText, isRulesFile, newFlow, newProposals, parseProposals, parseRules, proposalsText, renameContext, ruleAsk, ruleRefusal, rulesText, skippedSteps, staleNames, stepId } from "../../dist/shell/growth.js";
 import { wordsFor } from "../../dist/shell/text.js";
 import { processGaps } from "../../dist/core/audit.js";
 import { signoffPage } from "../../dist/core/signoff-page.js";
@@ -27,7 +27,7 @@ test("the model's proposals are checked: a step after one the flow has, a new ki
     ["q0", "add-step", "feature", "verify", "过三道门", "open", "model"], ["q1", "new-flow", "release", "", "发版", "open", "model"],
   ]);
   assert.deepEqual(r.added[1].steps.map((s) => [s.title, s.judge]), [["升版本", "model"], ["推送", "you"]]);
-  assert.deepEqual(r.errors, ["proposal 3: feature has no step \"done\" to add after", "proposal 4: no flow \"nowhere\"", "proposal 5: a new kind of work needs its title and its steps", "proposal 6: kind must be add-step or new-flow"]);
+  assert.deepEqual(r.errors, ["proposal 3: feature has no step \"done\" to add after", "proposal 4: no flow \"nowhere\"", "proposal 5: a new kind of work needs its title and its steps", "proposal 6: no flow \"\""]);
   assert.deepEqual(newProposals([{ kind: "add-step", flow: "feature", after: "verify", title: "过三道门", why: "" }], flows, r.added, "x", () => "z").errors, ["proposal 1: already proposed"]);
   assert.deepEqual(parseProposals(proposalsText(r.added)), r.added, "the file reads back the same");
   assert.match(stepId("过三道门", []), /^s[0-9a-z]+$/);
@@ -208,4 +208,47 @@ test("the manual offers to share and export each flow, to share a step's practic
   const alone = manualRows([item({})], flows, practices, t, { focus: null, expanded: flows.map((f) => f.name) }).find((r) => r.key === "manual-idle");
   assert.deepEqual([alone.lead, alone.items, alone.icon.glyph], ["", [], "plus"]);
   assert.deepEqual(inputAction("import-reference", "  ../other/.gemworks  "), { op: "import-file", path: "../other/.gemworks" });
+});
+
+test("a project's own flow still showing a name gemworks has since changed: the model is asked to draft new words; they are a proposal, and accepted, the titles change and the ids stay", () => {
+  // A copy made before 0.4.61: 验收 was 你确认 then; 过三道门 is the project's own name, which gemworks cannot tell is old.
+  const old = { ...flow("bugfix"), states: flow("bugfix").states.map((s) => (s.id === "confirm" ? { ...s, title: "你确认" } : s.id === "verify" ? { ...s, title: "过三道门", need: "三项都过" } : s)) };
+  assert.deepEqual(staleNames(old), [{ id: "confirm", was: "你确认", now: "验收" }]);
+  assert.deepEqual(flows.flatMap(staleNames), [], "the shipped flows have the names of now");
+  const asked = renameContext([old, flow("feature")], []);
+  assert.deepEqual(asked.flows, ["bugfix"]);
+  assert.equal(asked.lines.length, 1);
+  assert.match(asked.lines[0], /confirm «你确认» \(now «验收»\)/);
+  assert.match(asked.lines[0], /verify «过三道门» \(三项都过\)/, "every step as it reads, so a name of its own can be drafted too");
+  assert.match(asked.lines[0], /kind rename/);
+  assert.deepEqual(renameContext([old], [], ["bugfix"]).lines, [], "asked once a session");
+
+  const confirmNeed = old.states.find((s) => s.id === "confirm").need;
+  const r = newProposals([
+    { kind: "rename", flow: "bugfix", steps: [{ id: "confirm", title: "验收" }, { id: "verify", title: "验证", need: "构建和测试都过" }, { id: "fix", title: "修" }], why: "旧名" },
+    { kind: "rename", flow: "bugfix", steps: [{ id: "nowhere", title: "x" }], why: "" },
+    { kind: "rename", flow: "bugfix", steps: [{ id: "fix", title: "修" }], why: "" },
+    { kind: "rename", flow: "bugfix", steps: [{ id: "fix", title: "改" }], why: "" },
+  ], [old], [], "2026-12-17T10:00:00Z", (n) => `q${n}`);
+  assert.deepEqual(r.added.map((p) => [p.id, p.kind, p.flow, p.status, p.by]), [["q0", "rename", "bugfix", "open", "model"]]);
+  assert.deepEqual(r.added[0].names, [
+    { id: "verify", title: "验证", need: "构建和测试都过", was: "过三道门", wasNeed: "三项都过" },
+    { id: "confirm", title: "验收", need: confirmNeed, was: "你确认", wasNeed: confirmNeed },
+  ], "in the flow's order; a step whose words stay the same is no change");
+  assert.deepEqual(r.errors, ["proposal 2: bugfix has no step \"nowhere\" to rename", "proposal 3: none of its steps would change", "proposal 4: a renaming of bugfix already waits on the person"]);
+  assert.deepEqual(parseProposals(proposalsText(r.added)), r.added, "the file reads back the same");
+  assert.deepEqual(renameContext([old], r.added).lines, [], "not asked again once proposed");
+  assert.deepEqual(renameContext([old], [{ ...r.added[0], status: "declined" }]).lines, [], "nor once declined");
+
+  const renamed = readCoachFlow("bugfix", flowText(applyToFlow(old, r.added[0])));
+  assert.deepEqual(renamed.states.map((s) => s.id), old.states.map((s) => s.id), "the ids stay, so the items on them stand where they stood");
+  assert.deepEqual(renamed.states.filter((s) => ["verify", "confirm"].includes(s.id)).map((s) => [s.title, s.need]), [["验证", "构建和测试都过"], ["验收", confirmNeed]]);
+  assert.deepEqual(renamed.edges, old.edges);
+  assert.deepEqual(staleNames(renamed), []);
+
+  const rows = manualRows([item({})], [old, ...flows.filter((f) => f.name !== "bugfix")], [], t, { focus: null, expanded: ["bugfix"], proposals: r.added, rules: [], skipped: [] });
+  const card = rows.find((x) => x.key === "proposal-q0");
+  assert.equal(card.title, "2 个步骤换新名字");
+  assert.deepEqual(card.detail, ["「过三道门」→「验证」：三项都过 → 构建和测试都过", "「你确认」→「验收」", "旧名"]);
+  assert.deepEqual(card.actions.map((b) => [b.label, b.action]), [["采纳", { op: "proposal-answer", id: "q0", yes: true }], ["不要", { op: "proposal-answer", id: "q0", yes: false }]]);
 });

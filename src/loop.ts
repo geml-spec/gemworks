@@ -17,7 +17,7 @@ import { BRIEF_TOOL, briefText, decisionsOfItem, NO_BRIEF } from "./core/brief.j
 import { practiceCounts, type PracticeCount } from "./core/corrections.js";
 import { readLedger } from "./store/corrections.js";
 import { keysOf } from "./core/dictionary.js";
-import { ANSWER_TOOL, applyToFlow, flowText, GROWTH_PROMPT_ON_BOARD, isRulesFile, newFlow, newProposals, parseProposals, parseRules, PROPOSE_TOOL_ON_BOARD, proposalsText, ruleRefusal, RULES_FILE_HELD, rulesText, type Proposal } from "./core/growth.js";
+import { ANSWER_TOOL, applyToFlow, renameContext, flowText, GROWTH_PROMPT_ON_BOARD, isRulesFile, newFlow, newProposals, parseProposals, parseRules, PROPOSE_TOOL_ON_BOARD, proposalsText, ruleRefusal, RULES_FILE_HELD, rulesText, type Proposal } from "./core/growth.js";
 import { CLAUDE_CODE_TOOLS, type HostTools } from "./core/host-tools.js";
 import { GEML_DIR } from "./core/layout.js";
 import { PRACTICE_PROMPT, PRACTICE_TOOL, practiceAnswer, practiceContext } from "./core/practice-tool.js";
@@ -286,5 +286,8 @@ export function loopContext(root: string, session: string, flows: readonly Coach
   try { practices = readPractices(root).practices; } catch { /* no reminder this time */ }
   let counts: Record<string, PracticeCount> = {};
   try { counts = practiceCounts(readLedger(), practices.filter((p) => p.deleted !== true)); } catch { /* the why alone */ }
-  return [...workContext(items, flows), ...practiceContext(items, flows, practices, session, counts)];
+  // A project's own flow still showing step names gemworks has since changed: asked on each prompt until a renaming is proposed.
+  let rename: string[] = [];
+  try { rename = renameContext(flows, proposalsAt(root)).lines; } catch { /* asked on a later prompt */ }
+  return [...workContext(items, flows), ...practiceContext(items, flows, practices, session, counts), ...rename];
 }

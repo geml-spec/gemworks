@@ -1278,12 +1278,19 @@ export async function pressSent($: BoardHost, said: string, behind: boolean): Pr
 
 /** What a press decided, into this session's log as the person's, under the prompt of theirs it filled, just recorded (pressedPrompt: not twice). */
 export async function coachFlows($: BoardHost): Promise<CoachFlow[]> {
-  const version = (await read($, versionSlot)) ?? ''
-  const kept = keptFlows(await read($, coachFlowsSlot))
-  // The session's state outlives a reload of the plugin: flows another version read may not be the ones it ships now.
-  if (kept.version === version && kept.flows.length > 0) return kept.flows
   const dir = await read($, sessionsDirSlot)
   const own = dir !== null ? dir.replace(/[\\/]sessions[\\/]?$/, '/coach') : undefined
+  // Read again when the plugin is another version (the session's state outlives a reload: flows another version read may
+  // not be the ones it ships now) or a file of the project's own flows changed, by hand or by another session.
+  const repo = await read($, rootSlot)
+  const files: string[] = []
+  for (const at of [own, repo !== null ? `${repo}/.gemworks/flows` : undefined]) {
+    if (at === undefined) continue
+    try { files.push(...[...(await $.fs.list(at))].filter((en) => en.kind === 'file').map((en) => `${at}/${en.name}:${en.size}:${en.mtimeMs}`)) } catch { /* none there */ }
+  }
+  const version = `${(await read($, versionSlot)) ?? ''}#${files.sort().join('|')}`
+  const kept = keptFlows(await read($, coachFlowsSlot))
+  if (kept.version === version && kept.flows.length > 0) return kept.flows
   const flows: CoachFlow[] = []
   const readAt = async (path: string): Promise<string | undefined> => $.fs.read(path).then(String, () => undefined)
   for (const name of COACH_FLOWS) {
@@ -1291,7 +1298,6 @@ export async function coachFlows($: BoardHost): Promise<CoachFlow[]> {
     const shippedText = await readAt(`${$.plugin.root}/flows/starter/${name}.geml`)
     const shipped = shippedText !== undefined ? readCoachFlow(name, shippedText) : undefined
     const ownText = own !== undefined ? await readAt(`${own}/${name}.geml`) : undefined
-    const repo = await read($, rootSlot)
     const teamText = ownText === undefined && repo !== null ? await readAt(`${repo}/.gemworks/flows/${name}.geml`) : undefined
     const flow = (ownText !== undefined ? readCoachFlow(name, ownText, shipped) : teamText !== undefined ? readCoachFlow(name, teamText, shipped) : undefined) ?? shipped
     if (flow !== undefined) flows.push(flow)

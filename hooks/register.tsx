@@ -29,7 +29,7 @@ import { COACH_FLOWS, coachBand, flowsIn, goneOnAfterTurn, goneOnSent, itemProgr
 import type { CoachFlow, CoachFocus, Doing, GoneOn, WorkGroup, WorkItem } from '../dist/shell/coach.js'
 import { memoryMoveContext, PRACTICE_PROMPT, PRACTICE_TOOL, practiceAnswer, practiceContext } from '../dist/hosts/claude-code/practice.js'
 import { isNew, newPractices, type Practice } from '../dist/core/practices.js'
-import { expireEvent, expiring, exportText as flowExport, flowText, GROWTH_PROMPT, isRulesFile, newProposals, parseProposals, parseRules, PROPOSE_TOOL, proposalsText, RULE_TOOL, RULES_FILE_HELD, ruleRefusal, rulesText, skippedSteps, type Proposal, type Rule } from '../dist/shell/growth.js'
+import { expireEvent, expiring, exportText as flowExport, flowText, GROWTH_PROMPT, isRulesFile, newProposals, parseProposals, parseRules, PROPOSE_TOOL, proposalsText, renameContext, RULE_TOOL, RULES_FILE_HELD, ruleRefusal, rulesText, skippedSteps, type Proposal, type Rule } from '../dist/shell/growth.js'
 import { keysOf } from '../dist/core/dictionary.js'
 import { isVisualTool, visualFileName, visualPage } from '../dist/hosts/claude-code/visual.js'
 import { promptShown, transcriptEvents, type Transcript } from '../dist/core/transcript.js'
@@ -91,7 +91,7 @@ import { BOARD_READ_MS, LATE, LEDGER_MODEL, OWN_HOST, PANE_TITLE, PROMPTS_KEPT, 
 import type { Attention, Header } from '../dist/shell/board-app.js'
 import type { InitState } from '../dist/shell/board-state.js'
 import type { BoardHost } from '../dist/shell/board-host.js'
-import { answeredSlot, artifactMenuSlot, askedSlot, attentionSlot, boardProblemSlot, boardSlot, boundSlot, browserSlot, clientsSlot, coachFlowsSlot, coachFocusSlot, committedSlot, composeCutSlot, composedSlot, correctionsSlot, critiqueAgentsSlot, critiqueHeldSlot, critiqueRunsSlot, critiqueToldSlot, decisionsSeenSlot, decisionsShownSlot, deliveredSlot, dialogSlot, dismissedSlot, docsOpenSlot, doingSlot, doneOpenSlot, droppedOpenSlot, engineGapSlot, engineSlot, evidenceSlot, expandedSlot, expandedTurnSlot, exportedForSlot, exportedSlot, factsAtReplySlot, factsSlot, filterSlot, flowStateSlot, flowSwitchSlot, goneOnSlot, heldOpenSlot, hostSlot, initSlot, judgedSlot, lastFileSlot, leftAsksSlot, lensesSlot, localeSlot, madeAllSlot, madeElsewhereSlot, madeHereSlot, madeOnlineSlot, madeViewSlot, manualAnywhereSlot, manualExpandedSlot, manualMenuSlot, memoryAskedSlot, memoryEditSlot, memoryGroupSlot, memoryMenuSlot, memoryShownSlot, memorySlot, nodeSlot, notMadeSlot, notifiedSlot, notifiedWaitingSlot, openSessionSlot, originSlot, outwardSlot, passesSlot, pendingRuleSlot, pickedSlot, practicesSlot, preferPassedSlot, pressedSlot, problemSlot, projectSessionsSlot, promptsSlot, proposalsSlot, queuedSlot, reloadSlot, rootSlot, rulesSlot, runsSlot, seenInboxSlot, sessionFlowSlot, sessionLineSlot, sessionRunsSlot, sessionsAllSlot, sessionsDirSlot, settingsSlot, setupSlot, shareSlot, sharedTextSlot, shellSlot, startedAtSlot, tabSlot, tidyingSlot, todoSlot, toldSlot, toolMenuSlot, toolNamingSlot, toolQuerySlot, toolsOpenSlot, triageChoicesSlot, triageDetailsSlot, partsOpenSlot, partsChosenSlot, triageFoldedSlot, triageGroupsFoldedSlot, turnsShownSlot, usageBookSlot, usagePendingSlot, versionSlot, workOpenSlot, workUnfoldedSlot, workflowsSlot } from '../dist/shell/board-state.js'
+import { answeredSlot, artifactMenuSlot, askedSlot, attentionSlot, boardProblemSlot, boardSlot, boundSlot, browserSlot, clientsSlot, coachFlowsSlot, coachFocusSlot, committedSlot, composeCutSlot, composedSlot, correctionsSlot, critiqueAgentsSlot, critiqueHeldSlot, critiqueRunsSlot, critiqueToldSlot, renameToldSlot, decisionsSeenSlot, decisionsShownSlot, deliveredSlot, dialogSlot, dismissedSlot, docsOpenSlot, doingSlot, doneOpenSlot, droppedOpenSlot, engineGapSlot, engineSlot, evidenceSlot, expandedSlot, expandedTurnSlot, exportedForSlot, exportedSlot, factsAtReplySlot, factsSlot, filterSlot, flowStateSlot, flowSwitchSlot, goneOnSlot, heldOpenSlot, hostSlot, initSlot, judgedSlot, lastFileSlot, leftAsksSlot, lensesSlot, localeSlot, madeAllSlot, madeElsewhereSlot, madeHereSlot, madeOnlineSlot, madeViewSlot, manualAnywhereSlot, manualExpandedSlot, manualMenuSlot, memoryAskedSlot, memoryEditSlot, memoryGroupSlot, memoryMenuSlot, memoryShownSlot, memorySlot, nodeSlot, notMadeSlot, notifiedSlot, notifiedWaitingSlot, openSessionSlot, originSlot, outwardSlot, passesSlot, pendingRuleSlot, pickedSlot, practicesSlot, preferPassedSlot, pressedSlot, problemSlot, projectSessionsSlot, promptsSlot, proposalsSlot, queuedSlot, reloadSlot, rootSlot, rulesSlot, runsSlot, seenInboxSlot, sessionFlowSlot, sessionLineSlot, sessionRunsSlot, sessionsAllSlot, sessionsDirSlot, settingsSlot, setupSlot, shareSlot, sharedTextSlot, shellSlot, startedAtSlot, tabSlot, tidyingSlot, todoSlot, toldSlot, toolMenuSlot, toolNamingSlot, toolQuerySlot, toolsOpenSlot, triageChoicesSlot, triageDetailsSlot, partsOpenSlot, partsChosenSlot, triageFoldedSlot, triageGroupsFoldedSlot, turnsShownSlot, usageBookSlot, usagePendingSlot, versionSlot, workOpenSlot, workUnfoldedSlot, workflowsSlot } from '../dist/shell/board-state.js'
 import type { Slot } from '../dist/shell/board-state.js'
 
 // Gemworks's Claude Code shell. This module runs with no Node and no DOM: from
@@ -126,6 +126,7 @@ import type { Slot } from '../dist/shell/board-state.js'
 // atom, by key (readSlot, updateSlot).
 const lensesAtom = atom({ plugin: 'gemworks', key: 'lenses' } as const, lensesSlot.initial)
 const critiqueToldAtom = atom({ plugin: 'gemworks', key: 'critiqueTold' } as const, critiqueToldSlot.initial)
+const renameToldAtom = atom({ plugin: 'gemworks', key: 'renameTold' } as const, renameToldSlot.initial)
 const critiqueAgentsAtom = atom({ plugin: 'gemworks', key: 'critiqueAgents' } as const, critiqueAgentsSlot.initial)
 const critiqueRunsAtom = atom({ plugin: 'gemworks', key: 'critiqueRuns' } as const, critiqueRunsSlot.initial)
 const critiqueHeldAtom = atom({ plugin: 'gemworks', key: 'critiqueHeld' } as const, critiqueHeldSlot.initial)
@@ -248,6 +249,7 @@ async function readSlot<T>($: EngineInterface, slot: Slot<T>): Promise<T> {
   switch (slot.ref.key) {
     case 'lenses': return (await read($, lensesAtom)) as T
     case 'critiqueTold': return (await read($, critiqueToldAtom)) as T
+    case 'renameTold': return (await read($, renameToldAtom)) as T
     case 'critiqueAgents': return (await read($, critiqueAgentsAtom)) as T
     case 'critiqueRuns': return (await read($, critiqueRunsAtom)) as T
     case 'critiqueHeld': return (await read($, critiqueHeldAtom)) as T
@@ -373,6 +375,7 @@ async function updateSlot<T>($: EngineInterface, slot: Slot<T>, change: (value: 
   switch (slot.ref.key) {
     case 'lenses': return (await update($, lensesAtom, change as never)) as T
     case 'critiqueTold': return (await update($, critiqueToldAtom, change as never)) as T
+    case 'renameTold': return (await update($, renameToldAtom, change as never)) as T
     case 'critiqueAgents': return (await update($, critiqueAgentsAtom, change as never)) as T
     case 'critiqueRuns': return (await update($, critiqueRunsAtom, change as never)) as T
     case 'critiqueHeld': return (await update($, critiqueHeldAtom, change as never)) as T
@@ -3074,6 +3077,16 @@ export const register: Register = (on) => {
     if (press !== undefined && press.decisions.length > 0) { try { await pressDecided($, heard, press.decisions) } catch { /* its decisions go unrecorded */ } }
     // The work items on the way, by id, so the turn's report updates them rather than reporting them anew.
     try { news.push(...workContext(await workItems(hostOf($)), await coachFlows(hostOf($)))) } catch { /* the model reports them anew */ }
+    // A project's own flow still showing step names gemworks has since changed: the model is asked once a session to draft new ones.
+    try {
+      const told = ((await read($, renameToldAtom)) as string[] | null) ?? []
+      const flows = await coachFlows(hostOf($))
+      if (renameContext(flows, [], told).flows.length > 0) {
+        await loadGrowth(hostOf($))
+        const ask = renameContext(flows, await proposalsKept(hostOf($)), told)
+        if (ask.flows.length > 0) { news.push(...ask.lines); await update($, renameToldAtom, () => [...told, ...ask.flows]) }
+      }
+    } catch { /* asked on a later prompt */ }
     // A question another session has open on one of them: not asked again here.
     try {
       const sessions = ((await read($, projectSessionsAtom)) as unknown as SessionSummary[] | null) ?? []

@@ -38,6 +38,8 @@ export function update<T>($: Pick<BoardHost, "state">, slot: Slot<T>, change: (v
 
 export const lensesSlot = slot('lenses', null as GemworksJson)
 export const critiqueToldSlot = slot('critiqueTold', [] as string[])
+/** The project's own flows the model was asked, in this session, to draft new step names for. */
+export const renameToldSlot = slot('renameTold', [] as string[])
 export const critiqueAgentsSlot = slot('critiqueAgents', null as GemworksJson)
 export const critiqueRunsSlot = slot('critiqueRuns', null as GemworksJson)
 export const critiqueHeldSlot = slot('critiqueHeld', [] as string[])
