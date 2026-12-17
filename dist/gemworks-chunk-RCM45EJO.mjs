@@ -1,16 +1,21 @@
 // src/core/progress.ts
-function progressOf(steps, met, running = /* @__PURE__ */ new Set(), exempt = /* @__PURE__ */ new Set()) {
+function progressOf(steps, met, running = /* @__PURE__ */ new Set(), exempt = /* @__PURE__ */ new Set(), held) {
   const work = steps.filter((s) => !s.final);
+  const hold = held !== void 0 ? work.findIndex((s) => s.id === held) : -1;
+  const index = (id) => work.findIndex((s) => s.id === id);
+  const past = hold >= 0 && [...met].some((id) => index(id) >= hold && work[index(id)]?.background !== true);
+  if (hold >= 0) met = new Set([...met].filter((id) => index(id) < hold || work[index(id)]?.background === true));
   let furthest = -1;
   work.forEach((s, i) => {
     if (met.has(s.id) && s.background !== true) furthest = i;
   });
-  const at = work.findIndex((s, i) => i > furthest && !met.has(s.id) && s.background !== true && !exempt.has(s.id));
+  const behind = past ? Math.max(furthest, hold) : furthest;
+  const at = work.findIndex((s, i) => i > (past ? Math.max(furthest, hold - 1) : furthest) && !met.has(s.id) && s.background !== true && !exempt.has(s.id));
   const here = at < 0 ? null : work[at];
   const cells = steps.map((s) => {
     if (s.final) return { id: s.id, cell: here === null ? "met" : "ahead" };
     const i = work.indexOf(s);
-    const cell = met.has(s.id) ? "met" : i === at ? "here" : i < furthest && s.background !== true && !exempt.has(s.id) ? "skipped" : "ahead";
+    const cell = met.has(s.id) ? "met" : i === at ? "here" : i < behind && s.background !== true && !exempt.has(s.id) ? "skipped" : "ahead";
     return { id: s.id, cell };
   });
   if (here === null) return { cells, here: null, whose: "done" };
@@ -231,7 +236,8 @@ function summarize(events) {
         const before = (s.items ?? []).find((x) => x.id === e.id);
         const answered = mergeAnswered(before?.answered, e.answered), accepted = mergeAccepted(before?.accepted, e.accepted);
         const owes = e.owes ?? before?.owes;
-        s.items = [...(s.items ?? []).filter((x) => x.id !== e.id), { ...e, ...answered.length > 0 ? { answered } : {}, ...accepted.length > 0 ? { accepted } : {}, ...owes !== void 0 ? { owes } : {} }];
+        const parent = e.parent ?? before?.parent, finding = e.parent !== void 0 ? e.finding : e.finding ?? before?.finding;
+        s.items = [...(s.items ?? []).filter((x) => x.id !== e.id), { ...e, ...answered.length > 0 ? { answered } : {}, ...accepted.length > 0 ? { accepted } : {}, ...owes !== void 0 ? { owes } : {}, ...parent !== void 0 ? { parent } : {}, ...finding !== void 0 ? { finding } : {} }];
         const tn = turn(e.turn, e.at);
         const move = { id: e.id, title: e.title, flow: e.flow, state: e.state, met: (e.met ?? []).filter((m) => m.turn === e.turn), status: e.status, at: e.at };
         tn.moved = [...(tn.moved ?? []).filter((x) => x.id !== e.id), move];
@@ -469,7 +475,27 @@ function metOf(e, flow) {
 function itemProgress(item, flow, running) {
   const met = new Set(item.met.map((m) => m.step));
   const exempt = new Set(flow.states.filter((s) => s.since !== void 0 && s.background !== true && !s.final && !met.has(s.id) && !stepOwed(item, flow, s)).map((s) => s.id));
-  return progressOf(flow.states, met, running, exempt);
+  return progressOf(flow.states, met, running, exempt, item.holds);
+}
+function partsOf(items, id) {
+  return items.filter((i) => i.parent === id && i.status !== "dropped");
+}
+function ownItems(items) {
+  const ids = new Set(items.map((i) => i.id));
+  return items.filter((i) => i.parent === void 0 || !ids.has(i.parent));
+}
+function reworkStep(flow) {
+  const critique = flow.states.findIndex((s) => s.background === true && !s.final);
+  const after = critique >= 0 ? flow.states.slice(critique + 1).find((s) => s.background !== true) : void 0;
+  const back = after !== void 0 ? flow.edges.find((e) => e.from === after.id && e.back) : void 0;
+  return back !== void 0 ? flow.states.find((s) => s.id === back.to) : void 0;
+}
+function sentBack(met, flow) {
+  const to = reworkStep(flow);
+  if (to === void 0) return [...met];
+  const order = flow.states.map((s) => s.id);
+  const from = order.indexOf(to.id);
+  return met.filter((m) => order.indexOf(m.step) < from || flow.states.find((s) => s.id === m.step)?.background === true);
 }
 function checklistsOf(item, flow) {
   return flow.states.flatMap((s) => s.final || s.checklist === void 0 ? [] : [{
@@ -511,6 +537,14 @@ function workItemsOf(sessions, flows = []) {
       const answered = mergeAnswered(was?.answered, e.answered), accepted = mergeAccepted(was?.accepted, e.accepted), owes = e.owes ?? was?.owes;
       by.set(e.id, { id: e.id, flow: e.flow, title: e.title, state: e.state, needs: e.needs, goal: e.goal, status: e.status, at: e.at, session: s.id, met, next: e.next ?? "", ...parent !== void 0 ? { parent } : {}, ...finding !== void 0 ? { finding } : {}, ...unreviewed ? { unreviewed: true } : {}, ...answered.length > 0 ? { answered } : {}, ...accepted.length > 0 ? { accepted } : {}, ...owes !== void 0 ? { owes } : {} });
     }
+  }
+  const fixing = new Set([...by.values()].filter((i) => i.status === "open" && i.parent !== void 0).map((i) => i.parent));
+  for (const i of by.values()) {
+    const rework = flows.find((f) => f.name === i.flow);
+    const to = rework !== void 0 ? reworkStep(rework) : void 0;
+    if (!fixing.has(i.id) || i.status !== "open" && i.status !== "held" || rework === void 0 || to === void 0) continue;
+    const held = { ...i, holds: to.id };
+    by.set(i.id, { ...held, state: itemProgress(held, rework).here ?? i.state });
   }
   return [...by.values()].sort((a, b) => a.at < b.at ? 1 : a.at > b.at ? -1 : 0);
 }
@@ -563,7 +597,7 @@ var WORK_TOOL = {
             next: { type: "string", description: "What you will do next for it: one short sentence in the person's language, as it would follow \u300C\u4E0B\u4E00\u6B65\uFF1A\u300D on the board." },
             needs: { type: "string", description: "What it still needs to leave the step it stands at: one short phrase, in the person's language." },
             goal: { type: "string", description: "What it should be at the end: one short sentence, in the person's language." },
-            status: { type: "string", enum: ["open", "done", "dropped"], description: "done once the person said it is; dropped when given up. Default open." }
+            status: { type: "string", enum: ["open", "done", "dropped"], description: "done once the person said it is, or for a part to fix (listed under its item), once it is fixed; dropped when given up; open to take up again one that was closed. Left out: a new item is open, one on record keeps how it stands." }
           },
           required: ["title", "flow"],
           additionalProperties: false
@@ -581,12 +615,14 @@ function workPrompt(flows) {
   return `Gemworks: before a turn ends, report the work items it was about with the gemworks \`work\` tool: the flow each belongs to, every step whose leave requirement is met now (\`met\`), what it still needs, what you will do next, what it should be at the end; update one on the way by its id. A step marked (you) is the person's to judge: name it in \`met\` only with their own words in \`said\`, else leave it for their press. A step marked (fact) is met with what proves it in \`evidence\`: the command as it ran and its result. A step that lists a checklist in [brackets] asks each of those things to be answered before it is left: ask the person about them one at a time, and record each answer in \`answered\` when it is given, with their words in \`said\`. What has to hold for an item to be accepted is reported line by line in \`accepted\`, each line with its own evidence and the environment the check really ran in (unit, stub, local, production): say the weaker one when in doubt. The flows: ${listed2}.`;
 }
 function workContext(items, flows, limit = 8) {
-  const open = items.filter((i) => i.status === "open").slice(0, limit);
+  const going = new Set(items.filter((i) => i.status === "open").map((i) => i.id));
+  const open = items.filter((i) => i.status === "open" && (i.parent === void 0 || !going.has(i.parent))).slice(0, limit);
   if (open.length === 0) return [];
   const where = (i) => {
     const flow = flows.find((f) => f.name === i.flow);
     const here = flow !== void 0 ? itemProgress(i, flow).here ?? i.state : i.state;
-    const met = i.met.length > 0 ? `met ${i.met.map((m) => m.step).join(", ")}; ` : "";
+    const done = flow !== void 0 && i.holds !== void 0 ? sentBack(i.met, flow) : i.met;
+    const met = done.length > 0 ? `met ${done.map((m) => m.step).join(", ")}; ` : "";
     const step = flow?.states.find((s) => s.id === here);
     const open2 = step !== void 0 ? unanswered(i, step) : [];
     const asks = open2.length > 0 ? `, checklist unanswered: ${open2.map((c) => `${c.id} ${c.title}`).join(", ")}` : "";
@@ -597,7 +633,9 @@ function workContext(items, flows, limit = 8) {
       ...lines("weak").length > 0 ? [`${lines("weak").length} below ${acc?.threshold} (${lines("weak").join("; ")})`] : [],
       ...acc !== void 0 && acc.step?.id === here && acc.rows.length === 0 && acc.expected ? ["no lines reported"] : []
     ];
-    return `${met}at ${here} ${step?.title ?? ""}`.trimEnd() + asks + (owed.length > 0 ? `, acceptance: ${owed.join(", ")}` : "");
+    const parts = items.filter((p) => p.parent === i.id && p.status === "open");
+    const fix = parts.length > 0 ? `, parts to fix (report each with status done once fixed): ${parts.map((p) => `#${p.id} \xAB${p.title}\xBB`).join(", ")}` : "";
+    return `${met}at ${here} ${step?.title ?? ""}`.trimEnd() + asks + (owed.length > 0 ? `, acceptance: ${owed.join(", ")}` : "") + fix;
   };
   return [`[gemworks] work items on the way: ${open.map((i) => `#${i.id} \xAB${i.title}\xBB (${i.flow}: ${where(i)}${i.needs !== "" ? `, needs ${i.needs}` : ""})`).join("; ")}`];
 }
@@ -605,6 +643,7 @@ function workEvents(args, flows, items, at, turn, newId, runs = [], prompts) {
   const given = Array.isArray(args["items"]) ? args["items"] : [];
   const events = [];
   const errors = [];
+  const closing = new Set(given.flatMap((x) => isObject(x) && (x["status"] === "done" || x["status"] === "dropped") ? [str(x["id"]).replace(/^#/, "")] : []));
   given.forEach((x, n) => {
     if (!isObject(x)) {
       errors.push(`item ${n + 1} is not an object`);
@@ -666,6 +705,16 @@ function workEvents(args, flows, items, at, turn, newId, runs = [], prompts) {
       ...theirs.some((t) => t.id === s) ? { said, ...prompts !== void 0 ? { heard: saidByPerson(said, prompts) } : {} } : {},
       ...facts.includes(s) && evidence !== "" ? { evidence, ...seen !== void 0 ? { seen } : {} } : {}
     });
+    const rework = was !== void 0 ? reworkStep(flow) : void 0;
+    if (was !== void 0 && rework !== void 0) {
+      const order = flow.states.map((s) => s.id);
+      const left = items.filter((p2) => p2.parent === was.id && p2.status === "open" && !closing.has(p2.id));
+      const past = met.filter((m) => !before.some((b) => b.step === m.step) && order.indexOf(m.step) >= order.indexOf(rework.id) && stepNamed(m.step)?.background !== true);
+      if (left.length > 0 && past.length > 0) {
+        errors.push(`item ${n + 1}: #${was.id} has ${left.length} part(s) still to fix (${left.map((p2) => `#${p2.id} \xAB${p2.title}\xBB`).join(", ")}): report each with status done once it is fixed, then meet ${past.map((m) => stepNamed(m.step)?.title ?? m.step).join("\u3001")}`);
+        return;
+      }
+    }
     const now = [];
     let wrong = "";
     for (const a of Array.isArray(x["answered"]) ? x["answered"] : []) {
@@ -710,7 +759,7 @@ function workEvents(args, flows, items, at, turn, newId, runs = [], prompts) {
     const accepted = mergeAccepted(was?.accepted, lines);
     const owes = was?.flow === flow.name ? was.owes : void 0;
     const p = itemProgress({ met, ...owes !== void 0 ? { owes } : {} }, flow);
-    const status = p.whose === "done" ? "done" : x["status"] === "done" || x["status"] === "dropped" ? x["status"] : was?.status === "held" ? "held" : "open";
+    const status = p.whose === "done" ? "done" : x["status"] === "done" || x["status"] === "dropped" ? x["status"] : was?.status === "held" ? "held" : x["status"] !== "open" && (was?.status === "done" || was?.status === "dropped") ? was.status : "open";
     const next = typeof x["next"] === "string" ? x["next"].trim() : was?.next ?? "";
     events.push({
       t: "item",
@@ -777,8 +826,20 @@ function holdEvent(item, held, at, turn) {
 function closeEvent(item, status, at, turn) {
   return { ...holdEvent(item, false, at, turn), status, ...status !== "open" ? { next: "" } : {} };
 }
+function takeOutEvents(parts, flow, made, at, turn) {
+  const first = flow.states.find((s) => !s.final && s.background !== true);
+  if (first === void 0 || parts.length === 0) return [];
+  return [
+    { t: "item", turn, at, id: made.id, flow: flow.name, title: made.title, state: first.id, needs: "", goal: made.goal, status: "open", met: [] },
+    ...parts.map((p) => ({ ...holdEvent(p, false, at, turn), parent: made.id, ...p.finding !== void 0 ? { finding: p.finding } : {} }))
+  ];
+}
 function turnItem(items, session) {
-  return items.find((x) => x.status === "open" && x.session === session);
+  return ownItems(items).find((x) => x.status === "open" && x.session === session);
+}
+function ruleItem(items, session) {
+  const last = ownItems(items).find((x) => x.session === session);
+  return last?.status === "open" ? last : void 0;
 }
 
 export {
@@ -813,6 +874,10 @@ export {
   readCoachFlow,
   metOf,
   itemProgress,
+  partsOf,
+  ownItems,
+  reworkStep,
+  sentBack,
   checklistsOf,
   DEFAULT_ENVIRONMENT,
   ACCEPTANCE_ITEM,
@@ -830,5 +895,7 @@ export {
   pressEvent,
   holdEvent,
   closeEvent,
-  turnItem
+  takeOutEvents,
+  turnItem,
+  ruleItem
 };

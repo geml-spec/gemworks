@@ -8,13 +8,21 @@ export interface ProposedStep {
     judge: Judge;
     prevents: string;
 }
+/** A step renamed, as a proposal names it: its id, the title and the requirement it would have, and what they were. */
+export interface StepName {
+    id: string;
+    title: string;
+    need: string;
+    was: string;
+    wasNeed: string;
+}
 /**
  * A change to the flows waiting on the person: a step to add after another, a step to take out, a new kind of work
- * with its steps. `by` who saw it; `status` once answered (a declined one is not proposed again).
+ * with its steps, the steps of a flow renamed. `by` who saw it; `status` once answered (a declined one is not proposed again).
  */
 export interface Proposal {
     id: string;
-    kind: "add-step" | "remove-step" | "new-flow";
+    kind: "add-step" | "remove-step" | "new-flow" | "rename";
     flow: string;
     why: string;
     at: string;
@@ -25,6 +33,8 @@ export interface Proposal {
     remove?: string;
     title?: string;
     steps?: ProposedStep[];
+    /** rename: the steps renamed. */
+    names?: StepName[];
     /** A proposal from an imported reference: its name. */
     ref?: string;
 }
@@ -47,8 +57,11 @@ export declare function skippedSteps(items: readonly WorkItem[], flows: readonly
     step: string;
     skipped: number;
 }[];
-/** A flow with a step added after another (the ways on rewired through it) or one taken out (its ways joined around it). */
-export declare function applyToFlow(flow: CoachFlow, p: Pick<Proposal, "kind" | "after" | "step" | "remove">): CoachFlow;
+/**
+ * A flow with a step added after another (the ways on rewired through it), one taken out (its ways joined around it),
+ * or its steps renamed (their ids kept, so the work items on them stay where they stand).
+ */
+export declare function applyToFlow(flow: CoachFlow, p: Pick<Proposal, "kind" | "after" | "step" | "remove" | "names">): CoachFlow;
 /** A new kind of work as a flow: its steps in order, then 完成. */
 export declare function newFlow(p: Pick<Proposal, "flow" | "title" | "steps">): CoachFlow;
 /** A flow written as the project's own geml-statechart/v1 document. */
@@ -87,7 +100,7 @@ export declare function expiring(item: WorkItem, flow: CoachFlow): string[];
 /** The tool the model proposes a change to the flows with; nothing changes until the person nods on the flow tab. */
 export declare const PROPOSE_TOOL: {
     readonly name: "propose";
-    readonly description: "Propose a change to how the project's work goes, for the person to accept or decline on the flow tab: a step to add to a flow, when the same thing keeps being done at the same place in that kind of work and it prevents a pitfall; or a new kind of work, when several work items in a row fit none of the flows. Nothing changes until the person accepts.";
+    readonly description: "Propose a change to how the project's work goes, for the person to accept or decline on the flow tab: a step to add to a flow, when the same thing keeps being done at the same place in that kind of work and it prevents a pitfall; or a new kind of work, when several work items in a row fit none of the flows; or new words for a flow's steps, when its titles or requirements are hard to make sense of or are names gemworks has since changed. Nothing changes until the person accepts.";
     readonly inputSchema: {
         readonly type: "object";
         readonly properties: {
@@ -98,11 +111,11 @@ export declare const PROPOSE_TOOL: {
                     readonly properties: {
                         readonly kind: {
                             readonly type: "string";
-                            readonly enum: readonly ["add-step", "new-flow"];
+                            readonly enum: readonly ["add-step", "new-flow", "rename"];
                         };
                         readonly flow: {
                             readonly type: "string";
-                            readonly description: "add-step: the flow, by its name.";
+                            readonly description: "add-step, rename: the flow, by its name.";
                         };
                         readonly after: {
                             readonly type: "string";
@@ -134,6 +147,10 @@ export declare const PROPOSE_TOOL: {
                             readonly items: {
                                 readonly type: "object";
                                 readonly properties: {
+                                    readonly id: {
+                                        readonly type: "string";
+                                        readonly description: "rename: the step's id, which stays.";
+                                    };
                                     readonly title: {
                                         readonly type: "string";
                                     };
@@ -151,7 +168,7 @@ export declare const PROPOSE_TOOL: {
                                 readonly required: readonly ["title"];
                                 readonly additionalProperties: false;
                             };
-                            readonly description: "new-flow: its steps in order, as the work items that fit none actually went.";
+                            readonly description: "new-flow: its steps in order, as the work items that fit none actually went; rename: the steps to rename, each by its id with its new title and requirement (need), in the person's language.";
                         };
                         readonly why: {
                             readonly type: "string";
@@ -166,6 +183,29 @@ export declare const PROPOSE_TOOL: {
         readonly required: readonly ["proposals"];
         readonly additionalProperties: false;
     };
+};
+/**
+ * The step names gemworks's own flows had before it changed them, by step id, with the name each has now: a project's
+ * copy of a flow made before still shows the old one, and only the person changes the project's own flow.
+ */
+export declare const RENAMED_STEPS: Readonly<Record<string, readonly {
+    was: string;
+    now: string;
+}[]>>;
+/** A flow's steps that still show a name gemworks has since changed, each with the name it has now. */
+export declare function staleNames(flow: Pick<CoachFlow, "states">): {
+    id: string;
+    was: string;
+    now: string;
+}[];
+/**
+ * The line beside a prompt that asks the model to draft new words for a flow still showing names gemworks has since
+ * changed: the old ones with what they are now, and every step as it reads, so names a reader could not make sense of
+ * are drafted too. None once a renaming of that flow was proposed, whatever the person answered, or for a flow `told`.
+ */
+export declare function renameContext(flows: readonly CoachFlow[], kept: readonly Proposal[], told?: readonly string[]): {
+    lines: string[];
+    flows: string[];
 };
 /** The tool the model writes a rule with, only once the person pressed 改成规定 on a practice. */
 export declare const RULE_TOOL: {
@@ -234,11 +274,11 @@ export declare const PROPOSE_TOOL_ON_BOARD: {
                     readonly properties: {
                         readonly kind: {
                             readonly type: "string";
-                            readonly enum: readonly ["add-step", "new-flow"];
+                            readonly enum: readonly ["add-step", "new-flow", "rename"];
                         };
                         readonly flow: {
                             readonly type: "string";
-                            readonly description: "add-step: the flow, by its name.";
+                            readonly description: "add-step, rename: the flow, by its name.";
                         };
                         readonly after: {
                             readonly type: "string";
@@ -270,6 +310,10 @@ export declare const PROPOSE_TOOL_ON_BOARD: {
                             readonly items: {
                                 readonly type: "object";
                                 readonly properties: {
+                                    readonly id: {
+                                        readonly type: "string";
+                                        readonly description: "rename: the step's id, which stays.";
+                                    };
                                     readonly title: {
                                         readonly type: "string";
                                     };
@@ -287,7 +331,7 @@ export declare const PROPOSE_TOOL_ON_BOARD: {
                                 readonly required: readonly ["title"];
                                 readonly additionalProperties: false;
                             };
-                            readonly description: "new-flow: its steps in order, as the work items that fit none actually went.";
+                            readonly description: "new-flow: its steps in order, as the work items that fit none actually went; rename: the steps to rename, each by its id with its new title and requirement (need), in the person's language.";
                         };
                         readonly why: {
                             readonly type: "string";

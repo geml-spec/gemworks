@@ -33,8 +33,10 @@ const isObj = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 const str = (v) => (typeof v === "string" ? v : "");
 const JUDGES = ["fact", "you", "model"];
 const isStep = (v) => isObj(v) && ["id", "title", "need", "prevents"].every((k) => typeof v[k] === "string") && JUDGES.includes(v["judge"]);
+const isName = (v) => isObj(v) && ["id", "title", "need", "was", "wasNeed"].every((k) => typeof v[k] === "string");
 const isProposal = (v) => isObj(v) && ["id", "flow", "why", "at"].every((k) => typeof v[k] === "string")
-    && ["add-step", "remove-step", "new-flow"].includes(v["kind"]) && ["model", "gemworks", "reference"].includes(v["by"]) && ["open", "accepted", "declined"].includes(v["status"])
+    && (v["names"] === undefined || (Array.isArray(v["names"]) && v["names"].every(isName)))
+    && ["add-step", "remove-step", "new-flow", "rename"].includes(v["kind"]) && ["model", "gemworks", "reference"].includes(v["by"]) && ["open", "accepted", "declined"].includes(v["status"])
     && (v["step"] === undefined || isStep(v["step"])) && (v["steps"] === undefined || (Array.isArray(v["steps"]) && v["steps"].every(isStep)));
 export const parseProposals = (text) => parseLines(text, "proposals", isProposal);
 export const proposalsText = (list) => linesText("提议", "proposals", list);
@@ -110,8 +112,39 @@ export function newProposals(given, flows, kept, at, newId) {
             }
             added.push({ id: newId(n), kind: "new-flow", flow: name, title, steps, why, at, by: "model", status: "open" });
         }
+        else if (v["kind"] === "rename") {
+            const flow = flows.find((f) => f.name === str(v["flow"]));
+            if (flow === undefined) {
+                errors.push(`proposal ${n + 1}: no flow "${str(v["flow"])}"`);
+                return;
+            }
+            const raw = Array.isArray(v["steps"]) ? v["steps"] : [];
+            const unknown = raw.filter((x) => isObj(x) && !flow.states.some((s) => s.id === str(x["id"]) && !s.final)).map((x) => str(x["id"]));
+            if (unknown.length > 0) {
+                errors.push(`proposal ${n + 1}: ${flow.name} has no step ${unknown.map((x) => `"${x}"`).join(", ")} to rename`);
+                return;
+            }
+            // Each step named by its id; a title or requirement left out keeps what it has, and a step whose words stay the same is no change.
+            const names = flow.states.flatMap((s) => {
+                const x = raw.find((y) => isObj(y) && str(y["id"]) === s.id);
+                if (x === undefined)
+                    return [];
+                const title = str(x["title"]).trim() || s.title;
+                const need = str(x["need"]).trim() || s.need;
+                return title !== s.title || need !== s.need ? [{ id: s.id, title, need, was: s.title, wasNeed: s.need }] : [];
+            });
+            if (names.length === 0) {
+                errors.push(`proposal ${n + 1}: none of its steps would change`);
+                return;
+            }
+            if ([...kept, ...added].some((p) => p.kind === "rename" && p.flow === flow.name && p.status === "open")) {
+                errors.push(`proposal ${n + 1}: a renaming of ${flow.name} already waits on the person`);
+                return;
+            }
+            added.push({ id: newId(n), kind: "rename", flow: flow.name, names, why, at, by: "model", status: "open" });
+        }
         else
-            errors.push(`proposal ${n + 1}: kind must be add-step or new-flow`);
+            errors.push(`proposal ${n + 1}: kind must be add-step, new-flow or rename`);
     });
     return { added, errors };
 }
@@ -135,8 +168,15 @@ export function skippedSteps(items, flows, kept, window = 5, least = 4) {
     return out;
 }
 const toState = (s) => ({ id: s.id, title: s.title, need: s.need, final: false, judge: s.judge, prevents: s.prevents, answers: null });
-/** A flow with a step added after another (the ways on rewired through it) or one taken out (its ways joined around it). */
+/**
+ * A flow with a step added after another (the ways on rewired through it), one taken out (its ways joined around it),
+ * or its steps renamed (their ids kept, so the work items on them stay where they stand).
+ */
 export function applyToFlow(flow, p) {
+    if (p.kind === "rename" && p.names !== undefined) {
+        const names = p.names;
+        return { ...flow, states: flow.states.map((s) => { const n = names.find((x) => x.id === s.id); return n !== undefined ? { ...s, title: n.title, need: n.need } : s; }) };
+    }
     if (p.kind === "add-step" && p.after !== undefined && p.step !== undefined) {
         const at = flow.states.findIndex((s) => s.id === p.after);
         const step = toState(p.step);
@@ -215,7 +255,7 @@ export function expiring(item, flow) {
 /** The tool the model proposes a change to the flows with; nothing changes until the person nods on the flow tab. */
 export const PROPOSE_TOOL = {
     name: "propose",
-    description: "Propose a change to how the project's work goes, for the person to accept or decline on the flow tab: a step to add to a flow, when the same thing keeps being done at the same place in that kind of work and it prevents a pitfall; or a new kind of work, when several work items in a row fit none of the flows. Nothing changes until the person accepts.",
+    description: "Propose a change to how the project's work goes, for the person to accept or decline on the flow tab: a step to add to a flow, when the same thing keeps being done at the same place in that kind of work and it prevents a pitfall; or a new kind of work, when several work items in a row fit none of the flows; or new words for a flow's steps, when its titles or requirements are hard to make sense of or are names gemworks has since changed. Nothing changes until the person accepts.",
     inputSchema: {
         type: "object",
         properties: {
@@ -224,15 +264,15 @@ export const PROPOSE_TOOL = {
                 items: {
                     type: "object",
                     properties: {
-                        kind: { type: "string", enum: ["add-step", "new-flow"] },
-                        flow: { type: "string", description: "add-step: the flow, by its name." },
+                        kind: { type: "string", enum: ["add-step", "new-flow", "rename"] },
+                        flow: { type: "string", description: "add-step, rename: the flow, by its name." },
                         after: { type: "string", description: "add-step: the step it comes after, by id." },
                         title: { type: "string", description: "add-step: the new step's title; new-flow: the kind of work's title." },
                         need: { type: "string", description: "add-step: what it needs to be left, a few words." },
                         judge: { type: "string", enum: ["fact", "you", "model"], description: "add-step: who judges that requirement." },
                         prevents: { type: "string", description: "add-step: the pitfall it prevents." },
                         name: { type: "string", description: "new-flow: a short ascii name for it." },
-                        steps: { type: "array", items: { type: "object", properties: { title: { type: "string" }, need: { type: "string" }, judge: { type: "string", enum: ["fact", "you", "model"] }, prevents: { type: "string" } }, required: ["title"], additionalProperties: false }, description: "new-flow: its steps in order, as the work items that fit none actually went." },
+                        steps: { type: "array", items: { type: "object", properties: { id: { type: "string", description: "rename: the step's id, which stays." }, title: { type: "string" }, need: { type: "string" }, judge: { type: "string", enum: ["fact", "you", "model"] }, prevents: { type: "string" } }, required: ["title"], additionalProperties: false }, description: "new-flow: its steps in order, as the work items that fit none actually went; rename: the steps to rename, each by its id with its new title and requirement (need), in the person's language." },
                         why: { type: "string", description: "What you saw: the work items or the incidents behind it." },
                     },
                     required: ["kind", "why"],
@@ -244,6 +284,30 @@ export const PROPOSE_TOOL = {
         additionalProperties: false,
     },
 };
+/**
+ * The step names gemworks's own flows had before it changed them, by step id, with the name each has now: a project's
+ * copy of a flow made before still shows the old one, and only the person changes the project's own flow.
+ */
+export const RENAMED_STEPS = {
+    confirm: [{ was: "你确认", now: "验收" }],
+    settle: [{ was: "定稿", now: "需求" }],
+    mockup: [{ was: "样稿", now: "方案" }],
+    critique: [{ was: "会审", now: "评论" }],
+};
+/** A flow's steps that still show a name gemworks has since changed, each with the name it has now. */
+export function staleNames(flow) {
+    return flow.states.flatMap((s) => (RENAMED_STEPS[s.id] ?? []).filter((r) => r.was === s.title).map((r) => ({ id: s.id, was: r.was, now: r.now })));
+}
+/**
+ * The line beside a prompt that asks the model to draft new words for a flow still showing names gemworks has since
+ * changed: the old ones with what they are now, and every step as it reads, so names a reader could not make sense of
+ * are drafted too. None once a renaming of that flow was proposed, whatever the person answered, or for a flow `told`.
+ */
+export function renameContext(flows, kept, told = []) {
+    const due = flows.filter((f) => !told.includes(f.name) && staleNames(f).length > 0 && !kept.some((p) => p.kind === "rename" && p.flow === f.name));
+    const lines = due.map((f) => `[gemworks] The project's own flow «${f.title}» (${f.name}) still shows step names gemworks has since changed: ${staleNames(f).map((x) => `${x.id} «${x.was}» (now «${x.now}»)`).join(", ")}. Its steps: ${f.states.filter((s) => !s.final).map((s) => `${s.id} «${s.title}»${s.need !== "" ? ` (${s.need})` : ""}`).join("; ")}. Draft new words for them, these and any title or requirement a reader could not make sense of, and give them to the person with the gemworks propose tool (kind rename, each step by its id); nothing changes until they accept it on the flow tab.`);
+    return { lines, flows: due.map((f) => f.name) };
+}
 /** The tool the model writes a rule with, only once the person pressed 改成规定 on a practice. */
 export const RULE_TOOL = {
     name: "rule",

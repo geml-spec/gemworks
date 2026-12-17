@@ -23,9 +23,10 @@ import {
   parseRules,
   progIdOf,
   proposalsText,
+  renameContext,
   ruleRefusal,
   rulesText
-} from "./gemworks-chunk-J6ER4FP7.mjs";
+} from "./gemworks-chunk-A3RVICW5.mjs";
 import {
   EMPTY_LEDGER,
   FAILING_AFTER,
@@ -61,7 +62,7 @@ import {
   slugOf,
   transcriptEvents,
   waitsOnPerson
-} from "./gemworks-chunk-BBDEXDVE.mjs";
+} from "./gemworks-chunk-TDCCO2KS.mjs";
 import {
   TODO_CAP,
   closestPractices,
@@ -74,7 +75,7 @@ import {
   practicesText,
   processGaps,
   servedRequest
-} from "./gemworks-chunk-R4BVP54X.mjs";
+} from "./gemworks-chunk-Q4BSIWTH.mjs";
 import {
   COACH_FLOWS,
   ENVIRONMENT_WORDS,
@@ -94,10 +95,12 @@ import {
   logName,
   nextTurn,
   noteEvents,
+  ownItems,
   parseLog,
   personPrompts,
   readCoachFlow,
   readNote,
+  ruleItem,
   stepOwed,
   summarize,
   turnItem,
@@ -106,11 +109,11 @@ import {
   workEvents,
   workItemsOf,
   workPrompt
-} from "./gemworks-chunk-LMRMRRP7.mjs";
+} from "./gemworks-chunk-RCM45EJO.mjs";
 import {
   langOf,
   wordsFor
-} from "./gemworks-chunk-QWGMZXR5.mjs";
+} from "./gemworks-chunk-NCBBG3DF.mjs";
 import {
   blockText,
   canonical,
@@ -1857,9 +1860,10 @@ function waitingOf(flows, items, asks, proposals, t = SAY_ZH) {
     out.push({ kind: "step", item, step: step.title, ask: t("{0}\uFF1A{1}", step.title, step.need), say: step.answers ?? [t("\u597D\u4E86"), t("\u6CA1\u597D")] });
   }
   for (const p of proposals.filter((x) => x.status === "open")) {
-    const what = p.kind === "new-flow" ? t("\u65B0\u6D41\u7A0B\u300C{0}\u300D\uFF1A{1}", p.title ?? p.flow, (p.steps ?? []).map((s) => s.title).join(" \u2192 ")) : p.kind === "add-step" ? t("{0} \u52A0\u4E00\u6B65\u300C{1}\u300D", p.flow, p.step?.title ?? "") : t("{0} \u53BB\u6389\u300C{1}\u300D", p.flow, p.remove ?? "");
+    const what = p.kind === "new-flow" ? t("\u65B0\u6D41\u7A0B\u300C{0}\u300D\uFF1A{1}", p.title ?? p.flow, (p.steps ?? []).map((s) => s.title).join(" \u2192 ")) : p.kind === "add-step" ? t("{0} \u52A0\u4E00\u6B65\u300C{1}\u300D", p.flow, p.step?.title ?? "") : p.kind === "rename" ? t("{0} \u6539\u540D\uFF1A{1}", p.flow, (p.names ?? []).map((n) => t("\u300C{0}\u300D\u2192\u300C{1}\u300D", n.was, n.title)).join(t("\u3001"))) : t("{0} \u53BB\u6389\u300C{1}\u300D", p.flow, p.remove ?? "");
     const name = p.title ?? p.step?.title ?? p.remove ?? p.flow;
-    out.push({ kind: "proposal", label: t("\u63D0\u8BAE {0}", p.id), ask: `${what}${p.why !== "" ? t("\uFF08{0}\uFF09", p.why) : ""}`, say: [t("\u52A0\u4E0A{0}", name), t("\u4E0D\u7528{0}", name)] });
+    const say = p.kind === "rename" ? [t("\u91C7\u7EB3{0}\u7684\u65B0\u540D\u5B57", p.flow), t("\u4E0D\u8981{0}\u7684\u65B0\u540D\u5B57", p.flow)] : [t("\u52A0\u4E0A{0}", name), t("\u4E0D\u7528{0}", name)];
+    out.push({ kind: "proposal", label: t("\u63D0\u8BAE {0}", p.id), ask: `${what}${p.why !== "" ? t("\uFF08{0}\uFF09", p.why) : ""}`, say });
   }
   return out;
 }
@@ -1890,7 +1894,7 @@ function flowPicture2(flow, on, t) {
 }
 function boardPage(i) {
   const t = i.t ?? SAY_ZH;
-  const open = i.items.filter((x) => x.status === "open" || x.status === "held").slice(0, SHOWN.items);
+  const open = ownItems(i.items).filter((x) => x.status === "open" || x.status === "held").slice(0, SHOWN.items);
   const out = [
     "=== meta",
     `title = "${label(t("Gemworks \u770B\u677F \xB7 {0}", i.project))}"`,
@@ -2122,7 +2126,7 @@ function ruleHold(root, session, tool, input, tools = CLAUDE_CODE_TOOLS) {
     const rules = [...project, ...parseRules(readAt(join10(root, ".gemworks", "rules.geml")) ?? "", "team")];
     if (rules.length === 0) return void 0;
     const flows = coachFlowsAt(root);
-    const item = turnItem(workItemsAt(root, flows), session);
+    const item = ruleItem(workItemsAt(root, flows), session);
     if (item === void 0) return void 0;
     const name = tools.run.includes(tool) ? "Bash" : writes ? tool.toLowerCase() === "write" ? "Write" : "Edit" : tool;
     const keys = paths.length > 0 ? paths.map((p) => `${name}(${p.replace(/\\/g, "/")})`) : keysOf(name, input, CLAUDE_CODE_TOOLS.run, CLAUDE_CODE_TOOLS.write);
@@ -2296,7 +2300,12 @@ function loopContext(root, session, flows = coachFlowsAt(root)) {
     counts = practiceCounts(readLedger(), practices.filter((p) => p.deleted !== true));
   } catch {
   }
-  return [...workContext(items, flows), ...practiceContext(items, flows, practices, session, counts)];
+  let rename = [];
+  try {
+    rename = renameContext(flows, proposalsAt(root)).lines;
+  } catch {
+  }
+  return [...workContext(items, flows), ...practiceContext(items, flows, practices, session, counts), ...rename];
 }
 
 // src/store/board.ts
@@ -2429,9 +2438,12 @@ function openBoard(root, platform = process.platform) {
 // src/core/signoff-page.ts
 var SIZE_WORDS = { small: "\u5C0F\u6863", medium: "\u4E2D\u6863", large: "\u5927\u6863" };
 var SEVERITY_WORDS = { must: "\u5FC5\u987B\u6539", should: "\u5EFA\u8BAE\u6539", taste: "\u54C1\u5473\u4E4B\u4E89" };
-function pickWords(p, t) {
+var PART_WORDS = { open: "\u672A\u6539", held: "\u4EE5\u540E\u518D\u8BF4", done: "\u5DF2\u6539", dropped: "\u653E\u5F03" };
+function pickWords(p, t, item, parts) {
   if (p === void 0) return t("\u5F85\u5904\u7406");
-  const child = p.child !== void 0 ? ` \u2192 #${p.child}` : "";
+  const part = p.child !== void 0 ? parts?.get(p.child) : void 0;
+  const now = part !== void 0 ? ` \xB7 ${t(PART_WORDS[part.status])}${part.parent !== void 0 && part.parent !== item ? ` ${t("\u5728 #{0}", part.parent)}` : ""}` : "";
+  const child = p.child !== void 0 ? ` \u2192 #${p.child}${now}` : "";
   return p.verdict === "take" ? `${t("\u91C7\u7EB3")}${child}` : p.verdict === "later" ? `${t("\u4EE5\u540E")}${child}` : p.verdict === "fixed" ? t("\u5DF2\u6539") : t("\u4E0D\u91C7\u7EB3\uFF08\u4F60\u7684\u51B3\u5B9A\uFF09");
 }
 var JUDGE_WORDS2 = { fact: "\u4E8B\u5B9E", you: "\u4F60\u5224", model: "\u6A21\u578B\u5224" };
@@ -2523,7 +2535,7 @@ function signoffPage(i) {
       for (const f of i.findings) {
         const what = f.where !== void 0 ? `${literal(f.title)}\uFF08${literal(f.where)}\uFF09` : literal(f.title);
         const why = f.fix !== void 0 ? `${literal(f.why.replace(/[。；;.]+$/u, ""))}${t("\uFF1B")}${t("\u600E\u4E48\u6539\uFF1A{0}", literal(f.fix))}` : literal(f.why);
-        out.push(`| ${t(SEVERITY_WORDS[f.severity])} | ${what} | ${why} | ${f.lenses.map(literal).join(" \xB7 ")} | ${pickWords(i.picks?.get(f.id), t)} |`);
+        out.push(`| ${t(SEVERITY_WORDS[f.severity])} | ${what} | ${why} | ${f.lenses.map(literal).join(" \xB7 ")} | ${pickWords(i.picks?.get(f.id), t, i.item.id, i.parts)} |`);
       }
       out.push("===");
     }
@@ -2655,14 +2667,19 @@ function writeSignoffs(root, ids, lang = boardLang()) {
   const t = wordsFor(lang);
   const shown = flowsIn(flows, t);
   const self = `${t("\u9A8C\u6536\u5355")}.geml`;
-  for (const id of new Set(ids)) {
+  const own = ids.map((id) => {
+    const p = items.find((x) => x.id === id)?.parent;
+    return p !== void 0 && items.some((x) => x.id === p) ? p : id;
+  });
+  for (const id of new Set(own)) {
     try {
       const item = items.find((x) => x.id === id);
       const flow = item !== void 0 ? shown.find((f) => f.name === item.flow) : void 0;
       if (item === void 0 || flow === void 0) continue;
       const trail = trailOf(logs, id);
       const critique = critiqueIn(logs, id);
-      const text = signoffPage({ item, flow, opened: trail.opened ?? item.at, commits: trail.commits, artifacts: rows, clock: clock2, day: day2, t, self, ...critique !== void 0 ? critique : {} });
+      const parts = new Map(items.filter((x) => critique?.picks !== void 0 && [...critique.picks.values()].some((p) => p.child === x.id)).map((x) => [x.id, { status: x.status, ...x.parent !== void 0 ? { parent: x.parent } : {} }]));
+      const text = signoffPage({ item, flow, opened: trail.opened ?? item.at, commits: trail.commits, artifacts: rows, clock: clock2, day: day2, t, self, ...critique !== void 0 ? critique : {}, ...parts.size > 0 ? { parts } : {} });
       const path = signoffPath(root, id);
       let was = "";
       try {

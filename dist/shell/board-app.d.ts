@@ -51,18 +51,28 @@ export declare function fillPrompt($: BoardHost, text: string, mode?: 'insert' |
  * (`draft`), given to the model with their next message.
  */
 export declare function told($: BoardHost, t: T, inBox: string, text: string, draft?: boolean): string;
+/** How a press's words went: sent by the press itself, put in the prompt box for an Enter, or said where there is no box. */
+export type Handed = 'sent' | 'filled' | 'said';
+/** What a press keeps of its words as they go (handOn): `none` takes it back, for words that went nowhere after all. */
+export type Keep = (how: Handed | 'none') => Promise<void>;
+/** The consent a press's own prompt is sent under: the person's press on the board (never stored, never shown to a model). */
+export declare const PRESS_CONSENT = "Pressed an option on the gemworks board";
 /**
- * Words handed on as the person's own. Where a prompt box holds them, they wait there for the person's Enter; where
- * there is none they would go out at once, so the person first reads them whole and says them, or not: nothing the
- * model wrote (a next step, a practice, a title) reaches the conversation as theirs unread. False when they went
- * nowhere: declined (nothing said, nothing to toast) or not taken by the box (the toast says so).
+ * Words handed on as the person's own, the press being theirs. Where the host sends a prompt for a press, they go at
+ * once; where it does not but a prompt box holds them, they wait there for the person's Enter; where there is none
+ * they would go out unseen, so the person first reads them whole and says them, or not: nothing the model wrote (a
+ * next step, a practice, a title) reaches the conversation as theirs unread. `before` runs before they go, so what
+ * the press keeps is there when they arrive. False when they went nowhere: declined (nothing said, nothing to toast)
+ * or not taken by the box (the toast says so).
  */
-export declare function handOn($: BoardHost, t: T, text: string): Promise<boolean>;
+export declare function handOn($: BoardHost, t: T, text: string, before?: Keep): Promise<Handed | false>;
+/** What the toast says of a task handed to the model: on its way, waiting in the box, or said where there is no box. */
+export declare function handedToast($: BoardHost, t: T, how: Handed, text: string): string;
 /**
- * A press said in the person's words: put in the prompt box, and kept with what it decided until they send it
- * (pressSent). Answers whether the box took them; where it did not, the toast says so.
+ * A press said in the person's words (handOn), kept with what it decided until the words arrive (pressSent); `before`
+ * keeps what the caller shows of it, before they go. Answers how they went, or false where they went nowhere.
  */
-export declare function pressSay($: BoardHost, t: T, text: string, decided?: readonly string[]): Promise<boolean>;
+export declare function pressSay($: BoardHost, t: T, text: string, decided?: readonly string[], before?: Keep): Promise<Handed | false>;
 /** How long a region capture may stay open: the longest a command may run (the engine's ten minutes). */
 export declare const CAPTURE_MS: number;
 /**
@@ -97,6 +107,12 @@ export declare function setQueued($: BoardHost, f: (was: Queued[]) => Queued[]):
 export declare const STORE_SETTINGS = "settings";
 /** The Node an earlier start found (findNode), tried first: finding one runs a shell and each candidate. */
 export declare const reasonOf: (err: unknown) => string;
+/** The new item parts are taken out into: an id no item has, the first part's title (等 N 条 with more), their titles its goal. */
+export declare function takenOut(items: readonly WorkItem[], parts: readonly WorkItem[], at: string, t: T): {
+    id: string;
+    title: string;
+    goal: string;
+};
 export declare function nowIso($: BoardHost): Promise<string>;
 export declare function readShell($: BoardHost): Promise<ShellStatus | null>;
 export declare function readBoard($: BoardHost): Promise<BoardData | null>;
@@ -228,6 +244,12 @@ export declare function coachFlowsKept($: BoardHost): Promise<CoachFlow[]>;
  */
 export declare function openAsks($: BoardHost): Promise<Asked[]>;
 /** The work items the project's sessions reported, as they stand now; those of the sessions this one carries on are its own. */
+/**
+ * The work items as the record stands now, for what is written from them (a press, a report, a pick): read again
+ * first, as another session may have written to it since this one last did, and an event made from what this one
+ * held then would undo it. Never from a drawing: reading again writes the state the board is drawn from.
+ */
+export declare function freshWorkItems($: BoardHost): Promise<WorkItem[]>;
 export declare function workItems($: BoardHost): Promise<WorkItem[]>;
 /**
  * A session the app started from another (a rewind, a fork) carries that one on: its prompts up to where the transcript

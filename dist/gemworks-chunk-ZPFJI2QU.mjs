@@ -23,7 +23,7 @@ import {
   usesSince,
   withLogged,
   withRowIds
-} from "./gemworks-chunk-JXOLJVJ3.mjs";
+} from "./gemworks-chunk-IBQAYQVS.mjs";
 import {
   BROWSER_PROGID_ARGV,
   applyToFlow,
@@ -47,7 +47,7 @@ import {
   ruleAsk,
   rulesText,
   skippedSteps
-} from "./gemworks-chunk-J6ER4FP7.mjs";
+} from "./gemworks-chunk-A3RVICW5.mjs";
 import {
   checkRequest,
   flowRequest,
@@ -76,7 +76,7 @@ import {
   triageEvents,
   truncate,
   turnWords
-} from "./gemworks-chunk-R4BVP54X.mjs";
+} from "./gemworks-chunk-Q4BSIWTH.mjs";
 import {
   COACH_FLOWS,
   SESSIONS_GITIGNORE,
@@ -92,14 +92,15 @@ import {
   pressEvent,
   readCoachFlow,
   summarize,
+  takeOutEvents,
   turnItem,
   workItemsOf
-} from "./gemworks-chunk-LMRMRRP7.mjs";
+} from "./gemworks-chunk-RCM45EJO.mjs";
 import {
   ZH,
   langOf,
   wordsFor
-} from "./gemworks-chunk-QWGMZXR5.mjs";
+} from "./gemworks-chunk-NCBBG3DF.mjs";
 
 // src/hosts/claude-code/command.ts
 function usageText(t = ZH) {
@@ -504,7 +505,7 @@ function picksText(asks, picks) {
   return asks.map((a, i) => `${a}\uFF1A${picks[i] ?? ""}`).join("\n");
 }
 function queuedSent(queued, said) {
-  return queued.flatMap((q) => q.entered ? [q] : q.text.trim() === said.trim() ? [{ ...q, entered: true }] : []);
+  return queued.flatMap((q) => q.entered ? [q] : q.text.trim() === said.trim() ? [{ ...q, entered: true }] : q.sent === true ? [q] : []);
 }
 function spokenOf(action) {
   return action.op === "say" ? action.text : action.op === "command" ? `/${action.command}` : void 0;
@@ -518,7 +519,7 @@ function pressedOf(actions, queued) {
   return void 0;
 }
 function pendingNote(q, t = ZH) {
-  return q.entered ? t("\u8FDB\u884C\u4E2D {0}", q.text) : t("\u56DE\u8F66\u53D1\u9001 {0}", q.text);
+  return q.entered ? t("\u8FDB\u884C\u4E2D {0}", q.text) : q.sent === true ? t("\u6392\u961F\u4E2D {0}", q.text) : t("\u56DE\u8F66\u53D1\u9001 {0}", q.text);
 }
 function nowRows(o) {
   const t = o.t ?? ZH;
@@ -554,6 +555,7 @@ function update($, slot2, change) {
 }
 var lensesSlot = slot("lenses", null);
 var critiqueToldSlot = slot("critiqueTold", []);
+var renameToldSlot = slot("renameTold", []);
 var critiqueAgentsSlot = slot("critiqueAgents", null);
 var critiqueRunsSlot = slot("critiqueRuns", null);
 var critiqueHeldSlot = slot("critiqueHeld", []);
@@ -662,6 +664,8 @@ var triageFoldedSlot = slot("triageFolded", []);
 var triageGroupsFoldedSlot = slot("triageGroupsFolded", []);
 var triageChoicesSlot = slot("triageChoices", null);
 var triageDetailsSlot = slot("triageDetails", []);
+var partsOpenSlot = slot("partsOpen", []);
+var partsChosenSlot = slot("partsChosen", []);
 var goneOnSlot = slot("goneOn", []);
 var doingSlot = slot("doing", null);
 var proposalsSlot = slot("proposals", null);
@@ -845,13 +849,43 @@ function told($, t, inBox, text, draft = false) {
   if ($.can.fill) return t(inBox);
   return draft ? t("\u5DF2\u4EA4\u7ED9\u6A21\u578B\uFF0C\u4F60\u53D1\u4E0B\u4E00\u6761\u6D88\u606F\u65F6\u5B83\u4F1A\u770B\u5230") : t("\u5DF2\u5728\u5BF9\u8BDD\u91CC\u66FF\u4F60\u8BF4\uFF1A\u300C{0}\u300D", promptLine(text, 30));
 }
-async function handOn($, t, text) {
-  if (!$.can.fill && !await readFirst($, t, text)) return false;
+var PRESS_CONSENT = "Pressed an option on the gemworks board";
+async function handOn($, t, text, before) {
+  if (!$.can.fill) {
+    if (!await readFirst($, t, text)) return false;
+    if (!await fillPrompt($, text)) {
+      $.ui.toast(t("\u653E\u4E0D\u8FDB\u8F93\u5165\u6846"));
+      return false;
+    }
+    await before?.("said");
+    return "said";
+  }
+  const submit = $.prompt.submit;
+  if (submit !== void 0) {
+    await before?.("sent");
+    try {
+      await submit({ text, consent: PRESS_CONSENT });
+      return "sent";
+    } catch {
+      if (await fillPrompt($, text)) {
+        await before?.("filled");
+        $.ui.toast(t("\u6CA1\u80FD\u76F4\u63A5\u53D1\u51FA\uFF0C\u5DF2\u653E\u8FDB\u8F93\u5165\u6846\uFF0C\u56DE\u8F66\u53D1\u51FA"));
+        return "filled";
+      }
+      await before?.("none");
+      $.ui.toast(t("\u653E\u4E0D\u8FDB\u8F93\u5165\u6846"));
+      return false;
+    }
+  }
   if (!await fillPrompt($, text)) {
     $.ui.toast(t("\u653E\u4E0D\u8FDB\u8F93\u5165\u6846"));
     return false;
   }
-  return true;
+  await before?.("filled");
+  return "filled";
+}
+function handedToast($, t, how, text) {
+  return how === "sent" ? t("\u5DF2\u4EA4\u7ED9\u6A21\u578B\uFF0C\u7ED3\u679C\u770B\u5BF9\u8BDD") : told($, t, "\u5DF2\u653E\u8FDB\u8F93\u5165\u6846\uFF0C\u56DE\u8F66\u4EA4\u7ED9\u6A21\u578B", text);
 }
 async function readFirst($, t, text) {
   const say = t("\u8BF4\u51FA\u53BB");
@@ -861,14 +895,13 @@ async function readFirst($, t, text) {
     return false;
   }
 }
-async function pressSay($, t, text, decided = []) {
-  if (!await handOn($, t, text)) return false;
-  if (!$.can.fill) {
-    $.ui.toast(told($, t, "", text));
-    return true;
-  }
-  await update($, pressedSlot, (was) => [...(was ?? []).filter((p) => p.text !== text), { text, decisions: [...decided] }]);
-  return true;
+async function pressSay($, t, text, decided = [], before) {
+  const how = await handOn($, t, text, async (h) => {
+    await update($, pressedSlot, (was) => [...(was ?? []).filter((p) => p.text !== text), ...h === "sent" || h === "filled" ? [{ text, decisions: [...decided], ...h === "sent" ? { sent: true } : {} }] : []]);
+    await before?.(h);
+  });
+  if (how === "said") $.ui.toast(told($, t, "", text));
+  return how;
 }
 var CAPTURE_MS = 10 * 60 * 1e3;
 async function capture($, platform) {
@@ -900,15 +933,19 @@ async function act($, action, surface) {
     case "work-hold":
     case "work-take":
     case "work-close": {
-      const item = (await workItems($)).find((i) => i.id === action.id);
+      const items = await freshWorkItems($);
+      const item = items.find((i) => i.id === action.id);
       const flow = (await coachFlowsKept($)).find((f) => f.name === item?.flow);
       if (item === void 0 || flow === void 0 && action.op === "work-meet") return;
       const at = await nowIso($);
+      const fixing = action.op === "work-close" && action.status === "done" && flow !== void 0 ? items.filter((i) => i.parent === item.id && i.status === "open") : [];
+      const made = fixing.length > 0 ? takenOut(items, fixing, at, await wordsNow($)) : void 0;
       await appendOwn($, (so) => [
-        action.op === "work-meet" && flow !== void 0 ? pressEvent(item, flow, action.step, action.yes, at, currentTurn(so), action.label, action.to) : action.op === "work-take" ? closeEvent(item, "open", at, currentTurn(so)) : action.op === "work-close" ? closeEvent(item, action.status, at, currentTurn(so)) : holdEvent(item, action.op === "work-hold" ? action.held : false, at, currentTurn(so))
+        action.op === "work-meet" && flow !== void 0 ? pressEvent(item, flow, action.step, action.yes, at, currentTurn(so), action.label, action.to) : action.op === "work-take" ? closeEvent(item, "open", at, currentTurn(so)) : action.op === "work-close" ? closeEvent(item, action.status, at, currentTurn(so)) : holdEvent(item, action.op === "work-hold" ? action.held : false, at, currentTurn(so)),
+        ...made !== void 0 && flow !== void 0 ? takeOutEvents(fixing, flow, made, at, currentTurn(so)) : []
       ]);
       await loadProjectSessions($);
-      signoffAfter($, [item.id]);
+      signoffAfter($, made !== void 0 ? [item.id, made.id] : [item.id]);
       if (action.op === "work-meet" && item.session === await $.session.id().catch(() => "")) {
         const step = flow?.states.find((s) => s.id === action.step)?.title ?? action.step;
         await act($, { op: "say", text: `${item.title} \xB7 ${step}\uFF1A${action.label}` }, surface);
@@ -918,6 +955,7 @@ async function act($, action, surface) {
     // The person's word on findings of a critique: the items made of those taken or left for later, the critique step
     // met once every finding has it (core/critique.ts triageEvents); the sheet says each word.
     case "critique-pick": {
+      await loadProjectSessions($);
       const waiting = await triageOf($, action.item);
       const flow = (await coachFlowsKept($)).find((f) => f.name === waiting?.item.flow);
       if (waiting === void 0 || flow === void 0 || waiting.critique.at !== action.critique) return;
@@ -929,11 +967,13 @@ async function act($, action, surface) {
       signoffAfter($, [action.item]);
       return;
     }
-    // 好，做吧: the step goes in the prompt box, and the button gives way to 回车发送, so a second press does not put it in
-    // twice; sent, it counts its turn (pressSent).
+    // 好，做吧: the step is sent (or, where the host sends nothing, put in the prompt box), and the button gives way to
+    // 排队中 (回车发送), so a second press does not send it twice; arrived, it counts its turn (pressSent).
     case "work-go-on": {
-      if (!await pressSay($, await wordsNow($), action.next)) return;
-      await update($, goneOnSlot, (was) => [...(was ?? []).filter((g) => g.id !== action.id), { id: action.id, next: action.next, at: action.at, wait: 0, ends: 0, filled: $.can.fill }]);
+      await pressSay($, await wordsNow($), action.next, [], async (how) => {
+        const kept = how === "none" ? [] : [{ id: action.id, next: action.next, at: action.at, wait: 0, ends: 0, filled: how !== "said", ...how === "sent" ? { sent: true } : {} }];
+        await update($, goneOnSlot, (was) => [...(was ?? []).filter((g) => g.id !== action.id), ...kept]);
+      });
       return;
     }
     case "manual-open": {
@@ -1001,6 +1041,40 @@ async function act($, action, surface) {
     case "triage-detail":
       await update($, triageDetailsSlot, (was) => [...(was ?? []).filter((k) => k !== `${action.item}:${action.finding}`), ...action.open ? [`${action.item}:${action.finding}`] : []]);
       return;
+    // An item's parts listed under its row or folded; a part left for later chosen or not.
+    case "parts-open":
+      await update($, partsOpenSlot, (was) => [...(was ?? []).filter((i) => i !== action.id), ...action.open ? [action.id] : []]);
+      return;
+    case "part-choose":
+      await update($, partsChosenSlot, (was) => [...(was ?? []).filter((i) => i !== action.id), ...action.on ? [action.id] : []]);
+      return;
+    // 拿出来做: the chosen parts left for later become the parts of a new item, at its flow's first step, whose questions
+    // are answered once for all of them; its title the first part's, 等 n 条.
+    case "parts-take": {
+      const items = await freshWorkItems($);
+      const parent = items.find((i) => i.id === action.parent);
+      const flow = (await coachFlowsKept($)).find((f) => f.name === parent?.flow);
+      const parts = items.filter((i) => action.parts.includes(i.id) && i.parent === action.parent && i.status === "held");
+      if (parent === void 0 || flow === void 0 || parts.length === 0) return;
+      const at = await nowIso($);
+      const made = takenOut(items, parts, at, await wordsNow($));
+      await appendOwn($, (so) => takeOutEvents(parts, flow, made, at, currentTurn(so)));
+      await update($, partsChosenSlot, (was) => (was ?? []).filter((i) => !action.parts.includes(i)));
+      await loadProjectSessions($);
+      signoffAfter($, [parent.id, made.id]);
+      return;
+    }
+    // 放弃勾中的: the chosen parts given up; their item's sheet says so.
+    case "parts-drop": {
+      const parts = (await freshWorkItems($)).filter((i) => action.parts.includes(i.id) && i.parent !== void 0 && i.status !== "dropped");
+      if (parts.length === 0) return;
+      const at = await nowIso($);
+      await appendOwn($, (so) => parts.map((p) => closeEvent(p, "dropped", at, currentTurn(so))));
+      await update($, partsChosenSlot, (was) => (was ?? []).filter((i) => !action.parts.includes(i)));
+      await loadProjectSessions($);
+      signoffAfter($, [...new Set(parts.map((p) => p.parent))]);
+      return;
+    }
     // A work item's brief: written by the bridge beside the record the session writes to, and named in the prompt box; the press sends nothing.
     case "work-brief": {
       const t2 = await wordsNow($);
@@ -1361,7 +1435,7 @@ async function act($, action, surface) {
       const res = await $.request({ op: "advance", to: action.to }, BRIDGE_TIMEOUT_MS, action.file);
       if (res !== void 0 && !res.ok) $.ui.toast(`gemworks\uFF1A${res.error.replace(/^gemworks: /, "")}`);
       await loadBoard($);
-      if (res?.ok === true && action.say !== void 0 && await pressSay($, t, action.say) && $.can.fill) $.ui.toast(t("\u5DF2\u653E\u8FDB\u8F93\u5165\u6846\uFF0C\u56DE\u8F66\u53D1\u51FA"));
+      if (res?.ok === true && action.say !== void 0 && await pressSay($, t, action.say) === "filled") $.ui.toast(t("\u5DF2\u653E\u8FDB\u8F93\u5165\u6846\uFF0C\u56DE\u8F66\u53D1\u51FA"));
       return;
     }
     case "mark":
@@ -1544,8 +1618,11 @@ async function act($, action, surface) {
     case "say": {
       if (action.dismiss !== void 0) await act($, { op: "dismiss", key: action.dismiss }, surface);
       if (action.toast !== void 0) $.ui.toast(action.toast);
-      if (!await pressSay($, t, action.text, action.decisions ?? [])) return;
-      if (action.dismiss === void 0 && $.can.fill) await setQueued($, (q) => [...q.filter((x) => x.text !== action.text), { text: action.text, entered: false }]);
+      const how = await pressSay($, t, action.text, action.decisions ?? [], async (h) => {
+        if (action.dismiss !== void 0 || h === "said") return;
+        await setQueued($, (q) => [...q.filter((x) => x.text !== action.text), ...h === "none" ? [] : [{ text: action.text, entered: false, ...h === "sent" ? { sent: true } : {} }]]);
+      });
+      if (how === false) return;
       await attentionOnPrompt($, action.text, false);
       return;
     }
@@ -1583,7 +1660,7 @@ async function act($, action, surface) {
       await update($, lastFileSlot, () => action.file);
       const res = await through({ op: "status" });
       await loadBoard($);
-      if (res?.ok === true && action.say !== void 0 && await pressSay($, t, action.say) && $.can.fill) $.ui.toast(t("\u5DF2\u653E\u8FDB\u8F93\u5165\u6846\uFF0C\u56DE\u8F66\u53D1\u51FA"));
+      if (res?.ok === true && action.say !== void 0 && await pressSay($, t, action.say) === "filled") $.ui.toast(t("\u5DF2\u653E\u8FDB\u8F93\u5165\u6846\uFF0C\u56DE\u8F66\u53D1\u51FA"));
       return;
     }
     case "use-decision": {
@@ -1689,9 +1766,10 @@ async function act($, action, surface) {
       const uuids = picked.map((p) => p.uuid).join(",");
       const lines = picked.map((p) => `${hhmm(p.at)}\u300C${promptLine(p.text, 40)}\u300D`).join("\u3001");
       const text = action.remove ? t("\u7528 gemworks:split-session skill\uFF08\u811A\u672C {0}\uFF09\uFF1A\u7528 remove --uuids {1} \u5220\u6389\u8FD9 {2} \u8F6E\uFF1A{3}\uFF08\u4E0D\u5EFA\u65B0\u4F1A\u8BDD\uFF09\u3002\u5148\u52A0 --dry-run \u6838\u5BF9\u662F\u8FD9\u51E0\u8F6E\uFF0C\u518D\u5220\uFF1B\u5220\u5B8C\u518D list \u6838\u5BF9\uFF0C\u7136\u540E\u6C47\u62A5\u3002", script, uuids, n, lines) : t("\u7528 gemworks:split-session skill\uFF08\u811A\u672C {0}\uFF09\uFF1A\u7528 split --uuids {1} \u628A\u8FD9 {2} \u8F6E\u62C6\u5230\u4E00\u4E2A\u65B0\u4F1A\u8BDD\uFF1A{3}\u3002\u6807\u9898\u6982\u62EC\u8FD9\u4E9B\u8F6E\u7684\u5185\u5BB9\u3002\u5148\u52A0 --dry-run \u6838\u5BF9\u662F\u8FD9\u51E0\u8F6E\uFF0C\u518D\u62C6\uFF1B\u62C6\u5B8C\u518D list \u6838\u5BF9\uFF0C\u7136\u540E\u6C47\u62A5\u3002", script, uuids, n, lines);
-      if (!await handOn($, t, text)) return;
+      const how = await handOn($, t, text);
+      if (how === false) return;
       await update($, pickedSlot, () => []);
-      $.ui.toast(told($, t, "\u5DF2\u653E\u8FDB\u8F93\u5165\u6846\uFF0C\u56DE\u8F66\u4EA4\u7ED9\u6A21\u578B", text));
+      $.ui.toast(handedToast($, t, how, text));
       return;
     }
     // Moving turns out of the session is the split-session skill's work, done by the model in a turn of its own: the person says yes here, the prompt names the turn by its time and first line and the skill's script by its path.
@@ -1711,7 +1789,8 @@ async function act($, action, surface) {
       const script = `${$.plugin.root}/skills/split-session/split-session.mjs`;
       const line = promptLine(p.text, 60);
       const text = action.op === "split" ? t("\u7528 gemworks:split-session skill\uFF08\u811A\u672C {0}\uFF09\uFF1A\u5148 list\uFF0C\u627E\u5230 {1} \u53D1\u7684\u300C{2}\u300D\u90A3\u4E00\u8F6E\uFF0C\u628A\u5B83\u548C\u4E4B\u540E\u7684\u8F6E\u6B21\uFF08\u6700\u540E\u4E00\u8F6E\u9664\u5916\uFF09\u62C6\u5230\u65B0\u4F1A\u8BDD\uFF0C\u6807\u9898\u6982\u62EC\u8FD9\u4E9B\u8F6E\u7684\u5185\u5BB9\uFF1B\u62C6\u5B8C\u518D list \u6838\u5BF9\uFF0C\u7136\u540E\u6C47\u62A5\u3002", script, hhmm(p.at), line) : t("\u7528 gemworks:split-session skill\uFF08\u811A\u672C {0}\uFF09\uFF1A\u5148 list\uFF0C\u627E\u5230 {1} \u53D1\u7684\u300C{2}\u300D\u90A3\u4E00\u8F6E\uFF0C\u7528 remove \u53EA\u5220\u6389\u8FD9\u4E00\u8F6E\uFF08\u4E0D\u5EFA\u65B0\u4F1A\u8BDD\uFF09\uFF1B\u5220\u5B8C\u518D list \u6838\u5BF9\uFF0C\u7136\u540E\u6C47\u62A5\u3002", script, hhmm(p.at), line);
-      if (await handOn($, t, text)) $.ui.toast(told($, t, "\u5DF2\u653E\u8FDB\u8F93\u5165\u6846\uFF0C\u56DE\u8F66\u4EA4\u7ED9\u6A21\u578B", text));
+      const how = await handOn($, t, text);
+      if (how !== false) $.ui.toast(handedToast($, t, how, text));
       return;
     }
     case "close-item": {
@@ -1724,7 +1803,8 @@ async function act($, action, surface) {
       }
       if (answer !== t("\u6536\u5C3E")) return;
       const steps = action.worktree !== void 0 ? t("\u6536\u5C3E\u5DE5\u4F5C\u9879 {0}\uFF1A\u5148\u7528 git branch --merged \u786E\u8BA4\u5B83\u7684\u63D0\u4EA4\u90FD\u5728 main \u91CC\uFF1B\u518D git worktree remove {1}\uFF08\u4E0D\u52A0 --force\uFF0C\u6709\u6CA1\u63D0\u4EA4\u7684\u6539\u52A8\u5C31\u505C\u4E0B\u544A\u8BC9\u6211\uFF09\uFF1B\u7136\u540E git branch -d {0}\uFF08\u7528 -d\uFF0C\u4E0D\u7528 -D\uFF09\uFF1B\u8FDC\u7AEF\u5206\u652F\u4E0D\u52A8\u3002\u505A\u5B8C\u6C47\u62A5\u3002", action.id, action.worktree) : t("\u6536\u5C3E\u5DE5\u4F5C\u9879 {0}\uFF1A\u5148\u7528 git branch --merged \u786E\u8BA4\u5B83\u7684\u63D0\u4EA4\u90FD\u5728 main \u91CC\uFF1B\u7136\u540E git branch -d {0}\uFF08\u7528 -d\uFF0C\u4E0D\u7528 -D\uFF09\uFF1B\u8FDC\u7AEF\u5206\u652F\u4E0D\u52A8\u3002\u505A\u5B8C\u6C47\u62A5\u3002", action.id);
-      if (await handOn($, t, steps)) $.ui.toast(told($, t, "\u5DF2\u653E\u8FDB\u8F93\u5165\u6846\uFF0C\u56DE\u8F66\u4EA4\u7ED9\u6A21\u578B", steps));
+      const how = await handOn($, t, steps);
+      if (how !== false) $.ui.toast(handedToast($, t, how, steps));
       return;
     }
     case "share":
@@ -1763,6 +1843,13 @@ async function setQueued($, f) {
 }
 var STORE_SETTINGS = "settings";
 var reasonOf = (err) => (err instanceof Error ? err.message : String(err)).replace(/^gemworks: /, "");
+function takenOut(items, parts, at, t) {
+  const stamp = Date.parse(at).toString(36).slice(-6);
+  let n = 0;
+  while (items.some((i) => i.id === `${stamp}${n}`)) n++;
+  const first = parts[0]?.title ?? "";
+  return { id: `${stamp}${n}`, title: parts.length > 1 ? t("{0} \u7B49 {1} \u6761", first, parts.length) : first, goal: parts.map((p) => p.title).join(t("\u3001")) };
+}
 async function nowIso($) {
   return new Date(await $.clock.now()).toISOString();
 }
@@ -1972,24 +2059,32 @@ async function loadProjectSessions($) {
 async function pressSent($, said, behind) {
   const presses = await read($, pressedSlot) ?? [];
   const press = presses.find((p) => p.text.trim() === said.trim());
-  if (presses.length > 0) await update($, pressedSlot, () => []);
+  if (presses.length > 0) await update($, pressedSlot, () => presses.filter((p) => p !== press && p.sent === true));
   if ((await readQueued($)).some((q) => !q.entered)) await setQueued($, (q) => queuedSent(q, said));
   if ((await goneOnKept($)).some((g) => g.filled === true)) await update($, goneOnSlot, (was) => goneOnSent(was ?? [], said, behind));
   return press;
 }
 async function coachFlows($) {
-  const version = await read($, versionSlot) ?? "";
-  const kept = keptFlows(await read($, coachFlowsSlot));
-  if (kept.version === version && kept.flows.length > 0) return kept.flows;
   const dir = await read($, sessionsDirSlot);
   const own = dir !== null ? dir.replace(/[\\/]sessions[\\/]?$/, "/coach") : void 0;
+  const repo = await read($, rootSlot);
+  const files = [];
+  for (const at of [own, repo !== null ? `${repo}/.gemworks/flows` : void 0]) {
+    if (at === void 0) continue;
+    try {
+      files.push(...[...await $.fs.list(at)].filter((en) => en.kind === "file").map((en) => `${at}/${en.name}:${en.size}:${en.mtimeMs}`));
+    } catch {
+    }
+  }
+  const version = `${await read($, versionSlot) ?? ""}#${files.sort().join("|")}`;
+  const kept = keptFlows(await read($, coachFlowsSlot));
+  if (kept.version === version && kept.flows.length > 0) return kept.flows;
   const flows = [];
   const readAt = async (path) => $.fs.read(path).then(String, () => void 0);
   for (const name of COACH_FLOWS) {
     const shippedText = await readAt(`${$.plugin.root}/flows/starter/${name}.geml`);
     const shipped = shippedText !== void 0 ? readCoachFlow(name, shippedText) : void 0;
     const ownText = own !== void 0 ? await readAt(`${own}/${name}.geml`) : void 0;
-    const repo = await read($, rootSlot);
     const teamText = ownText === void 0 && repo !== null ? await readAt(`${repo}/.gemworks/flows/${name}.geml`) : void 0;
     const flow = (ownText !== void 0 ? readCoachFlow(name, ownText, shipped) : teamText !== void 0 ? readCoachFlow(name, teamText, shipped) : void 0) ?? shipped;
     if (flow !== void 0) flows.push(flow);
@@ -2024,6 +2119,10 @@ async function openAsks($) {
   const a = await readAttention($);
   if (a !== null && !a.consumed) return (a.asks ?? []).filter((_, i) => (a.picks?.[i] ?? null) === null);
   return await read($, leftAsksSlot) ?? [];
+}
+async function freshWorkItems($) {
+  await loadProjectSessions($);
+  return workItems($);
 }
 async function workItems($) {
   const items = workItemsOf(await read($, projectSessionsSlot) ?? [], await coachFlowsKept($));
@@ -2593,6 +2692,7 @@ async function tabRows($, e, t, tab) {
       skipped: skippedSteps(await workItems($), await coachFlowsKept($), await proposalsKept($)),
       gone: await goneOnKept($),
       doing: await doingKept($),
+      parts: { open: await read($, partsOpenSlot) ?? [], chosen: await read($, partsChosenSlot) ?? [] },
       ...tab === "flow" ? { ledger: await ledgerKept($) } : {}
     } } : {},
     exportedFor,
@@ -2972,7 +3072,9 @@ export {
   carryOn,
   fillPrompt,
   told,
+  PRESS_CONSENT,
   handOn,
+  handedToast,
   pressSay,
   CAPTURE_MS,
   capture,
@@ -2987,6 +3089,7 @@ export {
   setQueued,
   STORE_SETTINGS,
   reasonOf,
+  takenOut,
   nowIso,
   readShell,
   readBoard,
@@ -3017,6 +3120,7 @@ export {
   keptFlows,
   coachFlowsKept,
   openAsks,
+  freshWorkItems,
   workItems,
   movedOf,
   briefFor,

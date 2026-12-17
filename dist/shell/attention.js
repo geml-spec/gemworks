@@ -384,7 +384,7 @@ export function asksAfterTurn(fresh, carried, answered, item) {
 function isStepButton(s) {
     return s.options.length > 0 && /^(green|unpushed|uncommitted):|^reload$/.test(s.key);
 }
-/** The steps beside the lead as presses: put in the prompt box as the person's words (merging and pushing ask first), a reload as the command. */
+/** The steps beside the lead as presses: sent as the person's words (merging and pushing ask first), a reload put in the prompt box as the command. */
 export function stepPressables(steps, t = ZH) {
     return steps.map((s) => {
         if (s.key === "reload")
@@ -405,7 +405,8 @@ export function picksText(asks, picks) {
  * box when they sent something else was left there, and gives its card its buttons back.
  */
 export function queuedSent(queued, said) {
-    return queued.flatMap((q) => (q.entered ? [q] : q.text.trim() === said.trim() ? [{ ...q, entered: true }] : []));
+    // One the press sent itself is still on its way when the person sends something else first: it keeps its place.
+    return queued.flatMap((q) => (q.entered ? [q] : q.text.trim() === said.trim() ? [{ ...q, entered: true }] : q.sent === true ? [q] : []));
 }
 /** What a press says into the session: the words of a `say`, the typed form of a `command`; nothing for a press that acts on the board. */
 export function spokenOf(action) {
@@ -423,7 +424,7 @@ export function pressedOf(actions, queued) {
 }
 /** What a pressed step shows in place of its buttons. */
 export function pendingNote(q, t = ZH) {
-    return q.entered ? t("进行中 {0}", q.text) : t("回车发送 {0}", q.text);
+    return q.entered ? t("进行中 {0}", q.text) : q.sent === true ? t("排队中 {0}", q.text) : t("回车发送 {0}", q.text);
 }
 /**
  * The board's 此刻 rows, at the top of the work items: everything the band has

@@ -10,7 +10,7 @@
 // conversation. Pure: the caller reads the record and writes the file.
 import { practicesAt } from "./practices.js";
 import { artifactsOfItem } from "./artifacts.js";
-import { itemProgress } from "./work.js";
+import { itemProgress, ownItems } from "./work.js";
 /** Chinese, the words' own language: each key as written, its holes filled. */
 export const SAY_ZH = (key, ...args) => key.replace(/\{(\d+)\}/g, (hole, n) => (args[Number(n)] !== undefined ? String(args[Number(n)]) : hole));
 /** The most rows of each part: a page is read at a glance. */
@@ -56,9 +56,12 @@ export function waitingOf(flows, items, asks, proposals, t = SAY_ZH) {
     for (const p of proposals.filter((x) => x.status === "open")) {
         const what = p.kind === "new-flow"
             ? t("新流程「{0}」：{1}", p.title ?? p.flow, (p.steps ?? []).map((s) => s.title).join(" → "))
-            : p.kind === "add-step" ? t("{0} 加一步「{1}」", p.flow, p.step?.title ?? "") : t("{0} 去掉「{1}」", p.flow, p.remove ?? "");
+            : p.kind === "add-step" ? t("{0} 加一步「{1}」", p.flow, p.step?.title ?? "")
+                : p.kind === "rename" ? t("{0} 改名：{1}", p.flow, (p.names ?? []).map((n) => t("「{0}」→「{1}」", n.was, n.title)).join(t("、")))
+                    : t("{0} 去掉「{1}」", p.flow, p.remove ?? "");
         const name = p.title ?? p.step?.title ?? p.remove ?? p.flow;
-        out.push({ kind: "proposal", label: t("提议 {0}", p.id), ask: `${what}${p.why !== "" ? t("（{0}）", p.why) : ""}`, say: [t("加上{0}", name), t("不用{0}", name)] });
+        const say = p.kind === "rename" ? [t("采纳{0}的新名字", p.flow), t("不要{0}的新名字", p.flow)] : [t("加上{0}", name), t("不用{0}", name)];
+        out.push({ kind: "proposal", label: t("提议 {0}", p.id), ask: `${what}${p.why !== "" ? t("（{0}）", p.why) : ""}`, say });
     }
     return out;
 }
@@ -95,7 +98,7 @@ function flowPicture(flow, on, t) {
 /** The page. */
 export function boardPage(i) {
     const t = i.t ?? SAY_ZH;
-    const open = i.items.filter((x) => x.status === "open" || x.status === "held").slice(0, SHOWN.items);
+    const open = ownItems(i.items).filter((x) => x.status === "open" || x.status === "held").slice(0, SHOWN.items);
     const out = [
         "=== meta",
         `title = "${label(t("Gemworks 看板 · {0}", i.project))}"`,

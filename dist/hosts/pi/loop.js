@@ -2,7 +2,7 @@ import { waitingOf } from "../../core/board-page.js";
 import { PI_TOOLS } from "../../core/host-tools.js";
 import { practicesAt } from "../../core/practices.js";
 import { currentTurn, decisionsContext, NOTE_TOOL, noteReply, SESSIONS_PROMPT } from "../../core/session-log.js";
-import { itemProgress, turnItem, WORK_REMINDER } from "../../core/work.js";
+import { itemProgress, ownItems, turnItem, WORK_REMINDER } from "../../core/work.js";
 import { callLoopTool, coachFlowsAt, LOOP_TOOLS, loopContext, loopPrompt, proposalsAt, ruleHold, workItemsAt } from "../../loop.js";
 import { readPractices } from "../../store/practices.js";
 import { labelPrompt } from "./ledger-run.js";
@@ -50,7 +50,7 @@ const sayOf = (w) => w.say.map((s) => `「${s}」`).join("或");
  * way), the first thing that waits on the person and how many more, the step's first practice.
  */
 export function bandLines(d, session, width = 100) {
-    const own = turnItem(d.items, session) ?? d.items.find((i) => i.status === "open");
+    const own = turnItem(d.items, session) ?? ownItems(d.items).find((i) => i.status === "open");
     const head = own !== undefined ? `gemworks · #${own.id} ${own.title} · ${where(own, d.flows)}` : "gemworks · 没有进行中的工作项";
     const lines = [`${fit(head, Math.max(20, width - 16))}  /gemworks 看板`];
     const first = d.waiting[0];
@@ -72,7 +72,7 @@ export function boardLines(d, width = 100) {
     for (const w of d.waiting)
         out.push(fit(`  ${w.item !== undefined ? `#${w.item.id} ${w.item.title}` : w.label ?? ""}：${w.ask}　在对话里说${sayOf(w)}`, width));
     out.push("", "工作项");
-    const open = d.items.filter((i) => i.status === "open" || i.status === "held").slice(0, 12);
+    const open = ownItems(d.items).filter((i) => i.status === "open" || i.status === "held").slice(0, 12);
     if (open.length === 0)
         out.push("  没有进行中的工作项。");
     for (const item of open) {

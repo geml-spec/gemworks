@@ -78,7 +78,8 @@ export interface WorkItem {
     unreviewed?: true;
     answered?: Answered[];
     accepted?: Accepted[]; /** The steps the person sent it back to that it would not have owed (stepOwed): owed from then on. */
-    owes?: string[];
+    owes?: string[]; /** The step it stands at, at most, while it has parts still to fix (workItemsOf): its rework step. Worked out, never recorded. */
+    holds?: string;
 }
 /**
  * Whether the item owes a background step (the critique). A step the flow gained on a day (`since`, YYYY-MM-DD) is owed
@@ -111,7 +112,21 @@ export declare function readCoachFlow(name: string, text: string, reference?: Co
  */
 export declare function metOf(e: Pick<ItemEvent, "state" | "met" | "at" | "turn">, flow: CoachFlow | undefined): MetStep[];
 /** Where an item stands on its flow (progress.ts); `running` the fact steps a check is under way for. */
-export declare function itemProgress(item: Pick<WorkItem, "met" | "owes">, flow: CoachFlow, running?: ReadonlySet<string>): Progress;
+export declare function itemProgress(item: Pick<WorkItem, "met" | "owes" | "holds">, flow: CoachFlow, running?: ReadonlySet<string>): Progress;
+/**
+ * An item's parts: the work items made of the findings of its critique the person took or left for later, or taken out
+ * together into it (拿出来做) — each still a work item, listed under the item instead of on its own; none given up.
+ */
+export declare function partsOf<I extends Pick<WorkItem, "parent" | "status">>(items: readonly I[], id: string): I[];
+/** The items standing on their own: every one but the parts of an item on the list, which are listed under it. */
+export declare function ownItems<I extends Pick<WorkItem, "id" | "parent">>(items: readonly I[]): I[];
+/**
+ * The step an item with parts still to fix stands at, at most: where the step after its critique goes back to (改完再回到
+ * 验收: the work step, then its check again). None for a flow with no critique, or no way back from the step after it.
+ */
+export declare function reworkStep(flow: Pick<CoachFlow, "states" | "edges">): CoachState | undefined;
+/** The steps still met by an item sent back to its rework step: those before it, and its critique, which is not run again. */
+export declare function sentBack(met: readonly MetStep[], flow: Pick<CoachFlow, "states" | "edges">): MetStep[];
 /** A step's checklist on an item: each thing it asks, with the item's answer where it gave one. */
 export interface ChecklistRow {
     id: string;
@@ -252,7 +267,7 @@ export declare const WORK_TOOL: {
                         readonly status: {
                             readonly type: "string";
                             readonly enum: readonly ["open", "done", "dropped"];
-                            readonly description: "done once the person said it is; dropped when given up. Default open.";
+                            readonly description: "done once the person said it is, or for a part to fix (listed under its item), once it is fixed; dropped when given up; open to take up again one that was closed. Left out: a new item is open, one on record keeps how it stands.";
                         };
                     };
                     readonly required: readonly ["title", "flow"];
@@ -314,5 +329,20 @@ export declare function holdEvent(item: WorkItem, held: boolean, at: string, tur
  * has ended, which would never close it itself.
  */
 export declare function closeEvent(item: WorkItem, status: "open" | "done" | "dropped", at: string, turn: number): ItemEvent;
+/**
+ * 拿出来做: parts left for later made the parts of a new work item (`id`, titled and aimed by the caller) on their
+ * flow, at its first step, so what it asks is answered once for all of them; each part to fix now, under the new item.
+ */
+export declare function takeOutEvents(parts: readonly WorkItem[], flow: CoachFlow, made: {
+    id: string;
+    title: string;
+    goal: string;
+}, at: string, turn: number): ItemEvent[];
 /** The work item a turn of this session is about: its last on the way (the one whose step's practices go beside the prompt). */
 export declare function turnItem(items: readonly WorkItem[], session: string): WorkItem | undefined;
+/**
+ * The work item a rule reads for a call of this session: the one it was last about, open or not, and only while that
+ * one is open. Not the last one on the way (turnItem): with the item just finished, an older one about something
+ * else would hold the call.
+ */
+export declare function ruleItem(items: readonly WorkItem[], session: string): WorkItem | undefined;

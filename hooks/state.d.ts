@@ -67,7 +67,7 @@ declare module 'claude-code' {
       /** The online documents this turn wrote (a Lark doc, a Google sheet): one version each at the turn's end. */
       madeOnline: { url: string; name?: string }[]
       /** Presses said into the conversation as the person's, waiting to enter it: each one's words and the decisions it made. */
-      pressed: { text: string; decisions: string[] }[]
+      pressed: { text: string; decisions: string[]; sent?: boolean }[]
       /** The questions the model registered with the ask tool this turn: the band's at the turn's end. */
       asked: { question: string; options: string[]; recommended?: string; item?: string; at?: string }[]
       /** The questions the person's last prompt left open: the next reply's band asks them again, after its own. */
@@ -182,6 +182,8 @@ declare module 'claude-code' {
       lenses: GemworksJson
       /** The work items this session told the model to critique (their ids): told once, not at every prompt. */
       critiqueTold: string[]
+      /** The project's own flows this session asked the model to draft new step names for: asked once, not at every prompt. */
+      renameTold: string[]
       /** The critique subagents running, by their id: the work item each critiques (its description's `critique #<id>`). */
       critiqueAgents: GemworksJson
       /** How many critique subagents each work item's critique started, by its id; cleared once its findings are back. */
@@ -208,6 +210,9 @@ declare module 'claude-code' {
       triageChoices: GemworksJson
       /** The findings whose why, where and fix are open under them, as `<item>:<finding>`. */
       triageDetails: string[]
+      /** The items whose parts are listed under their row, and the parts left for later the person chose. */
+      partsOpen: string[]
+      partsChosen: string[]
       /** The 好，做吧 the person pressed, on their way until their own turn ends. */
       goneOn: GemworksJson
       /** The work item the person's own turn took up (coach.ts Doing), as it stood then; null when no such turn runs. */

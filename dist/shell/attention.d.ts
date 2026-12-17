@@ -179,14 +179,16 @@ export declare function openAfter(asks: readonly Asked[], picks: readonly (strin
  * asked again is asked once, as now worded; one answered while the turn ran is not asked.
  */
 export declare function asksAfterTurn(fresh: readonly Asked[], carried: readonly Asked[], answered: readonly string[], item?: string): Asked[];
-/** The steps beside the lead as presses: put in the prompt box as the person's words (merging and pushing ask first), a reload as the command. */
+/** The steps beside the lead as presses: sent as the person's words (merging and pushing ask first), a reload put in the prompt box as the command. */
 export declare function stepPressables(steps: readonly Standing[], t?: T): Pressable[];
 /** Several asks' answers as one prompt, one line each: the ask, then what was picked. */
 export declare function picksText(asks: readonly string[], picks: readonly (string | null)[]): string;
-/** A step the person pressed, by what it says (`合并 #32`): in the prompt box until they send it, then entered and being done. */
+/** A step the person pressed, by what it says (`合并 #32`): on its way (or in the prompt box until they send it), then entered and being done. */
+/** A press's words on their way: `sent` once the press sent them itself (else they wait in the box for an Enter), `entered` once they reached the conversation. */
 export interface Queued {
     text: string;
     entered: boolean;
+    sent?: boolean;
 }
 /**
  * The queue once the person sent a prompt: the press whose words they sent as they stood is entered; one still in the

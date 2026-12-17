@@ -25,11 +25,11 @@ import { askedElsewhere, askedElsewhereContext, readMark, sessionsDirIn } from '
 import { processGaps } from '../dist/core/audit.js'
 import { FINDINGS_TOOL } from '../dist/core/critique.js'
 import type { PendingTriage, Verdict } from '../dist/core/critique.js'
-import { COACH_FLOWS, coachBand, flowsIn, goneOnAfterTurn, goneOnSent, itemProgress, readCoachFlow, turnItem, turnWords, WORK_REMINDER, WORK_TOOL, workContext, workEvents, workItemsOf, workPrompt } from '../dist/shell/coach.js'
+import { COACH_FLOWS, coachBand, flowsIn, goneOnAfterTurn, goneOnSent, itemProgress, readCoachFlow, ruleItem, turnItem, turnWords, WORK_REMINDER, WORK_TOOL, workContext, workEvents, workItemsOf, workPrompt } from '../dist/shell/coach.js'
 import type { CoachFlow, CoachFocus, Doing, GoneOn, WorkGroup, WorkItem } from '../dist/shell/coach.js'
 import { memoryMoveContext, PRACTICE_PROMPT, PRACTICE_TOOL, practiceAnswer, practiceContext } from '../dist/hosts/claude-code/practice.js'
 import { isNew, newPractices, type Practice } from '../dist/core/practices.js'
-import { expireEvent, expiring, exportText as flowExport, flowText, GROWTH_PROMPT, isRulesFile, newProposals, parseProposals, parseRules, PROPOSE_TOOL, proposalsText, RULE_TOOL, RULES_FILE_HELD, ruleRefusal, rulesText, skippedSteps, type Proposal, type Rule } from '../dist/shell/growth.js'
+import { expireEvent, expiring, exportText as flowExport, flowText, GROWTH_PROMPT, isRulesFile, newProposals, parseProposals, parseRules, PROPOSE_TOOL, proposalsText, renameContext, RULE_TOOL, RULES_FILE_HELD, ruleRefusal, rulesText, skippedSteps, type Proposal, type Rule } from '../dist/shell/growth.js'
 import { keysOf } from '../dist/core/dictionary.js'
 import { isVisualTool, visualFileName, visualPage } from '../dist/hosts/claude-code/visual.js'
 import { promptShown, transcriptEvents, type Transcript } from '../dist/core/transcript.js'
@@ -87,11 +87,11 @@ import { mayWriteOnlineDoc, onlineDocWrites } from '../dist/core/online-docs.js'
 import type { Judge } from '../dist/core/progress.js'
 import { BRAND_RED } from '../dist/shell/band.js'
 import { inputAction } from '../dist/shell/board.js'
-import { BOARD_READ_MS, LATE, LEDGER_MODEL, OWN_HOST, PANE_TITLE, PROMPTS_KEPT, STORE_SETTINGS, STRICT_FLOW, act, appendOwn, attentionNow, attentionOnPrompt, bandNow, bar, boardView, briefFor, capture, coachFlows, coachFlowsKept, correctionsKept, dialogRows, dismissedOf, doingKept, envNow, gemlDir, goneOnKept, headerRows, inboxOf, loadBoard, loadCorrections, loadFacts, loadGrowth, loadMemory, loadOutward, loadPractices, loadProjectSessions, loadStored, logsRead, marketplaceOf, nowIso, openBoard, ownLogText, practicesKept, pressSay, pressSent, proposalsKept, readAttention, readBoard, readPrompts, readQueued, readSettings, readShell, reasonOf, restoreFromLog, rulesKept, saveProposals, saveRules, setQueued, setTurnBusy, settingsStale, share, shareStatus, signoffAfter, storePrompts, storeUsage, tabRows, takeOption, themeLedger, traceLine, turnBusy, usageDrawn, within, wordsNow, workItems, writeRule } from '../dist/shell/board-app.js'
+import { BOARD_READ_MS, LATE, LEDGER_MODEL, OWN_HOST, PANE_TITLE, PROMPTS_KEPT, STORE_SETTINGS, STRICT_FLOW, act, appendOwn, attentionNow, attentionOnPrompt, bandNow, bar, boardView, briefFor, capture, coachFlows, coachFlowsKept, correctionsKept, dialogRows, dismissedOf, doingKept, envNow, gemlDir, goneOnKept, headerRows, inboxOf, loadBoard, loadCorrections, loadFacts, loadGrowth, loadMemory, loadOutward, loadPractices, loadProjectSessions, loadStored, logsRead, marketplaceOf, nowIso, openBoard, ownLogText, practicesKept, pressSay, pressSent, proposalsKept, readAttention, readBoard, readPrompts, readQueued, readSettings, readShell, reasonOf, restoreFromLog, rulesKept, saveProposals, saveRules, setQueued, setTurnBusy, settingsStale, share, shareStatus, signoffAfter, storePrompts, storeUsage, tabRows, takeOption, themeLedger, traceLine, turnBusy, usageDrawn, within, wordsNow, workItems, freshWorkItems, writeRule } from '../dist/shell/board-app.js'
 import type { Attention, Header } from '../dist/shell/board-app.js'
 import type { InitState } from '../dist/shell/board-state.js'
 import type { BoardHost } from '../dist/shell/board-host.js'
-import { answeredSlot, artifactMenuSlot, askedSlot, attentionSlot, boardProblemSlot, boardSlot, boundSlot, browserSlot, clientsSlot, coachFlowsSlot, coachFocusSlot, committedSlot, composeCutSlot, composedSlot, correctionsSlot, critiqueAgentsSlot, critiqueHeldSlot, critiqueRunsSlot, critiqueToldSlot, decisionsSeenSlot, decisionsShownSlot, deliveredSlot, dialogSlot, dismissedSlot, docsOpenSlot, doingSlot, doneOpenSlot, droppedOpenSlot, engineGapSlot, engineSlot, evidenceSlot, expandedSlot, expandedTurnSlot, exportedForSlot, exportedSlot, factsAtReplySlot, factsSlot, filterSlot, flowStateSlot, flowSwitchSlot, goneOnSlot, heldOpenSlot, hostSlot, initSlot, judgedSlot, lastFileSlot, leftAsksSlot, lensesSlot, localeSlot, madeAllSlot, madeElsewhereSlot, madeHereSlot, madeOnlineSlot, madeViewSlot, manualAnywhereSlot, manualExpandedSlot, manualMenuSlot, memoryAskedSlot, memoryEditSlot, memoryGroupSlot, memoryMenuSlot, memoryShownSlot, memorySlot, nodeSlot, notMadeSlot, notifiedSlot, notifiedWaitingSlot, openSessionSlot, originSlot, outwardSlot, passesSlot, pendingRuleSlot, pickedSlot, practicesSlot, preferPassedSlot, pressedSlot, problemSlot, projectSessionsSlot, promptsSlot, proposalsSlot, queuedSlot, reloadSlot, rootSlot, rulesSlot, runsSlot, seenInboxSlot, sessionFlowSlot, sessionLineSlot, sessionRunsSlot, sessionsAllSlot, sessionsDirSlot, settingsSlot, setupSlot, shareSlot, sharedTextSlot, shellSlot, startedAtSlot, tabSlot, tidyingSlot, todoSlot, toldSlot, toolMenuSlot, toolNamingSlot, toolQuerySlot, toolsOpenSlot, triageChoicesSlot, triageDetailsSlot, triageFoldedSlot, triageGroupsFoldedSlot, turnsShownSlot, usageBookSlot, usagePendingSlot, versionSlot, workOpenSlot, workUnfoldedSlot, workflowsSlot } from '../dist/shell/board-state.js'
+import { answeredSlot, artifactMenuSlot, askedSlot, attentionSlot, boardProblemSlot, boardSlot, boundSlot, browserSlot, clientsSlot, coachFlowsSlot, coachFocusSlot, committedSlot, composeCutSlot, composedSlot, correctionsSlot, critiqueAgentsSlot, critiqueHeldSlot, critiqueRunsSlot, critiqueToldSlot, renameToldSlot, decisionsSeenSlot, decisionsShownSlot, deliveredSlot, dialogSlot, dismissedSlot, docsOpenSlot, doingSlot, doneOpenSlot, droppedOpenSlot, engineGapSlot, engineSlot, evidenceSlot, expandedSlot, expandedTurnSlot, exportedForSlot, exportedSlot, factsAtReplySlot, factsSlot, filterSlot, flowStateSlot, flowSwitchSlot, goneOnSlot, heldOpenSlot, hostSlot, initSlot, judgedSlot, lastFileSlot, leftAsksSlot, lensesSlot, localeSlot, madeAllSlot, madeElsewhereSlot, madeHereSlot, madeOnlineSlot, madeViewSlot, manualAnywhereSlot, manualExpandedSlot, manualMenuSlot, memoryAskedSlot, memoryEditSlot, memoryGroupSlot, memoryMenuSlot, memoryShownSlot, memorySlot, nodeSlot, notMadeSlot, notifiedSlot, notifiedWaitingSlot, openSessionSlot, originSlot, outwardSlot, passesSlot, pendingRuleSlot, pickedSlot, practicesSlot, preferPassedSlot, pressedSlot, problemSlot, projectSessionsSlot, promptsSlot, proposalsSlot, queuedSlot, reloadSlot, rootSlot, rulesSlot, runsSlot, seenInboxSlot, sessionFlowSlot, sessionLineSlot, sessionRunsSlot, sessionsAllSlot, sessionsDirSlot, settingsSlot, setupSlot, shareSlot, sharedTextSlot, shellSlot, startedAtSlot, tabSlot, tidyingSlot, todoSlot, toldSlot, toolMenuSlot, toolNamingSlot, toolQuerySlot, toolsOpenSlot, triageChoicesSlot, triageDetailsSlot, partsOpenSlot, partsChosenSlot, triageFoldedSlot, triageGroupsFoldedSlot, turnsShownSlot, usageBookSlot, usagePendingSlot, versionSlot, workOpenSlot, workUnfoldedSlot, workflowsSlot } from '../dist/shell/board-state.js'
 import type { Slot } from '../dist/shell/board-state.js'
 
 // Gemworks's Claude Code shell. This module runs with no Node and no DOM: from
@@ -126,6 +126,7 @@ import type { Slot } from '../dist/shell/board-state.js'
 // atom, by key (readSlot, updateSlot).
 const lensesAtom = atom({ plugin: 'gemworks', key: 'lenses' } as const, lensesSlot.initial)
 const critiqueToldAtom = atom({ plugin: 'gemworks', key: 'critiqueTold' } as const, critiqueToldSlot.initial)
+const renameToldAtom = atom({ plugin: 'gemworks', key: 'renameTold' } as const, renameToldSlot.initial)
 const critiqueAgentsAtom = atom({ plugin: 'gemworks', key: 'critiqueAgents' } as const, critiqueAgentsSlot.initial)
 const critiqueRunsAtom = atom({ plugin: 'gemworks', key: 'critiqueRuns' } as const, critiqueRunsSlot.initial)
 const critiqueHeldAtom = atom({ plugin: 'gemworks', key: 'critiqueHeld' } as const, critiqueHeldSlot.initial)
@@ -234,6 +235,8 @@ const triageFoldedAtom = atom({ plugin: 'gemworks', key: 'triageFolded' } as con
 const triageGroupsFoldedAtom = atom({ plugin: 'gemworks', key: 'triageGroupsFolded' } as const, triageGroupsFoldedSlot.initial)
 const triageChoicesAtom = atom({ plugin: 'gemworks', key: 'triageChoices' } as const, triageChoicesSlot.initial)
 const triageDetailsAtom = atom({ plugin: 'gemworks', key: 'triageDetails' } as const, triageDetailsSlot.initial)
+const partsOpenAtom = atom({ plugin: 'gemworks', key: 'partsOpen' } as const, partsOpenSlot.initial)
+const partsChosenAtom = atom({ plugin: 'gemworks', key: 'partsChosen' } as const, partsChosenSlot.initial)
 const goneOnAtom = atom({ plugin: 'gemworks', key: 'goneOn' } as const, goneOnSlot.initial)
 const doingAtom = atom({ plugin: 'gemworks', key: 'doing' } as const, doingSlot.initial)
 const proposalsAtom = atom({ plugin: 'gemworks', key: 'proposals' } as const, proposalsSlot.initial)
@@ -246,6 +249,7 @@ async function readSlot<T>($: EngineInterface, slot: Slot<T>): Promise<T> {
   switch (slot.ref.key) {
     case 'lenses': return (await read($, lensesAtom)) as T
     case 'critiqueTold': return (await read($, critiqueToldAtom)) as T
+    case 'renameTold': return (await read($, renameToldAtom)) as T
     case 'critiqueAgents': return (await read($, critiqueAgentsAtom)) as T
     case 'critiqueRuns': return (await read($, critiqueRunsAtom)) as T
     case 'critiqueHeld': return (await read($, critiqueHeldAtom)) as T
@@ -354,6 +358,8 @@ async function readSlot<T>($: EngineInterface, slot: Slot<T>): Promise<T> {
     case 'triageGroupsFolded': return (await read($, triageGroupsFoldedAtom)) as T
     case 'triageChoices': return (await read($, triageChoicesAtom)) as T
     case 'triageDetails': return (await read($, triageDetailsAtom)) as T
+    case 'partsOpen': return (await read($, partsOpenAtom)) as T
+    case 'partsChosen': return (await read($, partsChosenAtom)) as T
     case 'goneOn': return (await read($, goneOnAtom)) as T
     case 'doing': return (await read($, doingAtom)) as T
     case 'proposals': return (await read($, proposalsAtom)) as T
@@ -369,6 +375,7 @@ async function updateSlot<T>($: EngineInterface, slot: Slot<T>, change: (value: 
   switch (slot.ref.key) {
     case 'lenses': return (await update($, lensesAtom, change as never)) as T
     case 'critiqueTold': return (await update($, critiqueToldAtom, change as never)) as T
+    case 'renameTold': return (await update($, renameToldAtom, change as never)) as T
     case 'critiqueAgents': return (await update($, critiqueAgentsAtom, change as never)) as T
     case 'critiqueRuns': return (await update($, critiqueRunsAtom, change as never)) as T
     case 'critiqueHeld': return (await update($, critiqueHeldAtom, change as never)) as T
@@ -477,6 +484,8 @@ async function updateSlot<T>($: EngineInterface, slot: Slot<T>, change: (value: 
     case 'triageGroupsFolded': return (await update($, triageGroupsFoldedAtom, change as never)) as T
     case 'triageChoices': return (await update($, triageChoicesAtom, change as never)) as T
     case 'triageDetails': return (await update($, triageDetailsAtom, change as never)) as T
+    case 'partsOpen': return (await update($, partsOpenAtom, change as never)) as T
+    case 'partsChosen': return (await update($, partsChosenAtom, change as never)) as T
     case 'goneOn': return (await update($, goneOnAtom, change as never)) as T
     case 'doing': return (await update($, doingAtom, change as never)) as T
     case 'proposals': return (await update($, proposalsAtom, change as never)) as T
@@ -517,7 +526,7 @@ function hostOf($: EngineInterface): BoardHost {
     plugin: { root: $.plugin.root, 'update': [claudeUpdate($.plugin.root)] },
     session: { id: () => $.session.id() },
     store: { get: (key) => $.store.get(key), set: (key, value) => $.store.set(key, value), delete: (key) => $.store.delete(key) },
-    prompt: { fill: (o) => $.prompt.fill({ text: o.text, mode: o.mode }) },
+    prompt: { fill: (o) => $.prompt.fill({ text: o.text, mode: o.mode }), submit: (o) => $.prompt.submit({ text: o.text, asUser: true, consent: o.consent }) },
     process: { run: (argv, o) => $.process.run(argv, o) },
     model: { complete: (o) => $.model.complete(o) },
     ui: {
@@ -635,7 +644,7 @@ async function recordFindings($: EngineInterface, event: unknown): Promise<ToolC
   if ((event as { agentId?: string }).agentId !== undefined) return { result: 'Not recorded: the main conversation hands the critique back, once its lenses are merged and checked.' }
   if ((await read($, sessionsDirAtom)) === null) return { result: 'Nothing recorded: this project has no shared session record yet (gemworks has not read the repository).' }
   const flows = await coachFlows(hostOf($))
-  const items = await workItems(hostOf($))
+  const items = await freshWorkItems(hostOf($))
   const at = await nowIso(hostOf($))
   let read_: ReturnType<typeof readFindings> = { errors: [] }
   await appendOwn(hostOf($), (so) => {
@@ -1866,10 +1875,18 @@ async function sessionsOnPrompt($: EngineInterface, text: string): Promise<strin
 }
 
 /**
- * The person sent a prompt: the press whose words it is, as they stood in the box, if one is (pressSay). Its card says
- * 进行中 and its 好，做吧 counts its turn; a press still in the box when they sent something else was left there, and its
- * card gets its buttons back. `behind`: a turn was running when it was sent.
+ * A prompt this module sent for a press entered the conversation: the press is settled as sent (pressSent: its card says
+ * 进行中, its 好，做吧 counts this turn) and its words go into this session's log as the person's, with what it decided.
  */
+async function pressEntered($: EngineInterface, text: string, uuid: string): Promise<void> {
+  // It enters as its own turn starts: nothing runs ahead of it now.
+  const press = await pressSent(hostOf($), text, false)
+  const at = await nowIso(hostOf($))
+  const events = await appendOwn(hostOf($), (so) => pressedPrompt(so, text, at, press?.decisions ?? [], uuid))
+  if (events.length > 0) await loadProjectSessions(hostOf($))
+}
+
+/** What a press decided, into this session's log as the person's, under the prompt of theirs it filled, just recorded (pressedPrompt: not twice). */
 async function pressDecided($: EngineInterface, text: string, decisions: readonly string[]): Promise<void> {
   const at = await nowIso(hostOf($))
   const events = await appendOwn(hostOf($), (so) => pressedPrompt(so, text, at, decisions))
@@ -1979,7 +1996,8 @@ async function ruleHold($: EngineInterface, tool: string, input: Record<string, 
   const target = typeof input['file_path'] === 'string' ? input['file_path'] : typeof input['notebook_path'] === 'string' ? input['notebook_path'] : ''
   if (writes && isRulesFile(target)) return RULES_FILE_HELD
   const session = await $.session.id().catch(() => '')
-  const item = turnItem(await workItems(hostOf($)), session)
+  // The item this session was last about: one it just finished holds nothing, and lets no older item hold the call.
+  const item = ruleItem(await workItems(hostOf($)), session)
   if (item === undefined) return undefined
   const flows = await coachFlowsKept(hostOf($))
   const rules = await rulesKept(hostOf($))
@@ -2057,7 +2075,7 @@ async function recordWork($: EngineInterface, event: unknown): Promise<ToolCallR
   if ((event as { agentId?: string }).agentId !== undefined) return { result: 'Not recorded: only the main conversation reports work items.' }
   if ((await read($, sessionsDirAtom)) === null) return { result: 'Nothing recorded: this project has no shared session record yet (gemworks has not read the repository).' }
   const flows = await coachFlows(hostOf($))
-  const items = await workItems(hostOf($))
+  const items = await freshWorkItems(hostOf($))
   const at = await nowIso(hostOf($))
   const stamp = Date.parse(at).toString(36).slice(-6)
   let errors: string[] = []
@@ -3068,6 +3086,16 @@ export const register: Register = (on) => {
     if (press !== undefined && press.decisions.length > 0) { try { await pressDecided($, heard, press.decisions) } catch { /* its decisions go unrecorded */ } }
     // The work items on the way, by id, so the turn's report updates them rather than reporting them anew.
     try { news.push(...workContext(await workItems(hostOf($)), await coachFlows(hostOf($)))) } catch { /* the model reports them anew */ }
+    // A project's own flow still showing step names gemworks has since changed: the model is asked once a session to draft new ones.
+    try {
+      const told = ((await read($, renameToldAtom)) as string[] | null) ?? []
+      const flows = await coachFlows(hostOf($))
+      if (renameContext(flows, [], told).flows.length > 0) {
+        await loadGrowth(hostOf($))
+        const ask = renameContext(flows, await proposalsKept(hostOf($)), told)
+        if (ask.flows.length > 0) { news.push(...ask.lines); await update($, renameToldAtom, () => [...told, ...ask.flows]) }
+      }
+    } catch { /* asked on a later prompt */ }
     // A question another session has open on one of them: not asked again here.
     try {
       const sessions = ((await read($, projectSessionsAtom)) as unknown as SessionSummary[] | null) ?? []
@@ -3176,6 +3204,21 @@ export const register: Register = (on) => {
         }
         return was
       })
+    }
+    // A press this module sent as the person's (handOn): its own prompt hook never sees it, so the press is settled and
+    // its words go into the record, with what it decided, as they enter.
+    const own = e.origin as { kind: string; name?: string; asUser?: boolean }
+    if (e.agentId === undefined && e.message.role === 'user' && e.message.isMeta !== true && own.kind === 'plugin' && own.name === 'gemworks' && own.asUser === true) {
+      const first = e.message.content.find((b) => b.type === 'text') as { text?: unknown } | undefined
+      const text = typeof first?.text === 'string' ? promptShown(first.text) : ''
+      const uuid = e.uuid
+      if (text !== '') {
+        // Its turn starts here: what the prompt hook sets for a turn of the person's, set for this one.
+        setTurnBusy(true)
+        turnActed = false
+        turnReported = false
+        $.clock.after(0, () => { void pressEntered($, text, uuid).catch(() => undefined) })
+      }
     }
     return next(e)
   }).catch(async ($, e, next) => { await noteEngineGap($, next.error); return next(e) })

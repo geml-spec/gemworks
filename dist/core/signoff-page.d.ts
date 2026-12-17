@@ -30,6 +30,8 @@ export interface SignoffInput {
     picks?: ReadonlyMap<string, TriagePick>;
     /** How big the critique measured the item, which set how many lenses ran. */
     size?: CritiqueSize;
+    /** Where the parts made of those findings stand now (core/work.ts partsOf), by id: their status, and the item they are under. */
+    parts?: ReadonlyMap<string, Pick<WorkItem, "status" | "parent">>;
 }
 /** The page. */
 export declare function signoffPage(i: SignoffInput): string;

@@ -563,6 +563,10 @@ export interface PaneInput {
         doing?: Doing | null;
         ledger?: ManualOptions["ledger"];
         triageView?: TriageView;
+        parts?: {
+            open: readonly string[];
+            chosen: readonly string[];
+        };
     };
     /** Whether the flow tab lists the workflows to switch to; and those workflows, once read. */
     switching: boolean;

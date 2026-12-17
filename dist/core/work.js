@@ -131,7 +131,38 @@ export function itemProgress(item, flow, running) {
     const met = new Set(item.met.map((m) => m.step));
     // A step the flow gained after the item was past its place is not the item's to skip.
     const exempt = new Set(flow.states.filter((s) => s.since !== undefined && s.background !== true && !s.final && !met.has(s.id) && !stepOwed(item, flow, s)).map((s) => s.id));
-    return progressOf(flow.states, met, running, exempt);
+    return progressOf(flow.states, met, running, exempt, item.holds);
+}
+/**
+ * An item's parts: the work items made of the findings of its critique the person took or left for later, or taken out
+ * together into it (拿出来做) — each still a work item, listed under the item instead of on its own; none given up.
+ */
+export function partsOf(items, id) {
+    return items.filter((i) => i.parent === id && i.status !== "dropped");
+}
+/** The items standing on their own: every one but the parts of an item on the list, which are listed under it. */
+export function ownItems(items) {
+    const ids = new Set(items.map((i) => i.id));
+    return items.filter((i) => i.parent === undefined || !ids.has(i.parent));
+}
+/**
+ * The step an item with parts still to fix stands at, at most: where the step after its critique goes back to (改完再回到
+ * 验收: the work step, then its check again). None for a flow with no critique, or no way back from the step after it.
+ */
+export function reworkStep(flow) {
+    const critique = flow.states.findIndex((s) => s.background === true && !s.final);
+    const after = critique >= 0 ? flow.states.slice(critique + 1).find((s) => s.background !== true) : undefined;
+    const back = after !== undefined ? flow.edges.find((e) => e.from === after.id && e.back) : undefined;
+    return back !== undefined ? flow.states.find((s) => s.id === back.to) : undefined;
+}
+/** The steps still met by an item sent back to its rework step: those before it, and its critique, which is not run again. */
+export function sentBack(met, flow) {
+    const to = reworkStep(flow);
+    if (to === undefined)
+        return [...met];
+    const order = flow.states.map((s) => s.id);
+    const from = order.indexOf(to.id);
+    return met.filter((m) => order.indexOf(m.step) < from || flow.states.find((s) => s.id === m.step)?.background === true);
 }
 /** The item's checklists, by step in the flow's order: each step that has one, every thing it asks, answered or not. */
 export function checklistsOf(item, flow) {
@@ -196,6 +227,16 @@ export function workItemsOf(sessions, flows = []) {
             by.set(e.id, { id: e.id, flow: e.flow, title: e.title, state: e.state, needs: e.needs, goal: e.goal, status: e.status, at: e.at, session: s.id, met, next: e.next ?? "", ...(parent !== undefined ? { parent } : {}), ...(finding !== undefined ? { finding } : {}), ...(unreviewed ? { unreviewed: true } : {}), ...(answered.length > 0 ? { answered } : {}), ...(accepted.length > 0 ? { accepted } : {}), ...(owes !== undefined ? { owes } : {}) });
         }
     }
+    // An item with parts still to fix stands no further than its rework step: it is not accepted before they are fixed.
+    const fixing = new Set([...by.values()].filter((i) => i.status === "open" && i.parent !== undefined).map((i) => i.parent));
+    for (const i of by.values()) {
+        const rework = flows.find((f) => f.name === i.flow);
+        const to = rework !== undefined ? reworkStep(rework) : undefined;
+        if (!fixing.has(i.id) || (i.status !== "open" && i.status !== "held") || rework === undefined || to === undefined)
+            continue;
+        const held = { ...i, holds: to.id };
+        by.set(i.id, { ...held, state: itemProgress(held, rework).here ?? i.state });
+    }
     return [...by.values()].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
 }
 /** The tool the model reports a turn's work items with. */
@@ -248,7 +289,7 @@ export const WORK_TOOL = {
                         next: { type: "string", description: "What you will do next for it: one short sentence in the person's language, as it would follow 「下一步：」 on the board." },
                         needs: { type: "string", description: "What it still needs to leave the step it stands at: one short phrase, in the person's language." },
                         goal: { type: "string", description: "What it should be at the end: one short sentence, in the person's language." },
-                        status: { type: "string", enum: ["open", "done", "dropped"], description: "done once the person said it is; dropped when given up. Default open." },
+                        status: { type: "string", enum: ["open", "done", "dropped"], description: "done once the person said it is, or for a part to fix (listed under its item), once it is fixed; dropped when given up; open to take up again one that was closed. Left out: a new item is open, one on record keeps how it stands." },
                     },
                     required: ["title", "flow"],
                     additionalProperties: false,
@@ -270,13 +311,17 @@ export function workPrompt(flows) {
 }
 /** The line beside a prompt: the work items on the way, by id, so the model updates them rather than reporting them anew. */
 export function workContext(items, flows, limit = 8) {
-    const open = items.filter((i) => i.status === "open").slice(0, limit);
+    // A part of an item on the way is listed under it, as one of its parts to fix; any other on its own.
+    const going = new Set(items.filter((i) => i.status === "open").map((i) => i.id));
+    const open = items.filter((i) => i.status === "open" && (i.parent === undefined || !going.has(i.parent))).slice(0, limit);
     if (open.length === 0)
         return [];
     const where = (i) => {
         const flow = flows.find((f) => f.name === i.flow);
         const here = flow !== undefined ? itemProgress(i, flow).here ?? i.state : i.state;
-        const met = i.met.length > 0 ? `met ${i.met.map((m) => m.step).join(", ")}; ` : "";
+        // Held at its rework step (parts still to fix): what it met from there on is to be met again.
+        const done = flow !== undefined && i.holds !== undefined ? sentBack(i.met, flow) : i.met;
+        const met = done.length > 0 ? `met ${done.map((m) => m.step).join(", ")}; ` : "";
         // The step it stands at still asks things: which, by id, so the model asks them next.
         const step = flow?.states.find((s) => s.id === here);
         const open = step !== undefined ? unanswered(i, step) : [];
@@ -289,7 +334,10 @@ export function workContext(items, flows, limit = 8) {
             ...(lines("weak").length > 0 ? [`${lines("weak").length} below ${acc?.threshold} (${lines("weak").join("; ")})`] : []),
             ...(acc !== undefined && acc.step?.id === here && acc.rows.length === 0 && acc.expected ? ["no lines reported"] : []),
         ];
-        return `${met}at ${here} ${step?.title ?? ""}`.trimEnd() + asks + (owed.length > 0 ? `, acceptance: ${owed.join(", ")}` : "");
+        // Its parts still to fix, by id: each reported done once fixed, before the item goes past its rework step.
+        const parts = items.filter((p) => p.parent === i.id && p.status === "open");
+        const fix = parts.length > 0 ? `, parts to fix (report each with status done once fixed): ${parts.map((p) => `#${p.id} «${p.title}»`).join(", ")}` : "";
+        return `${met}at ${here} ${step?.title ?? ""}`.trimEnd() + asks + (owed.length > 0 ? `, acceptance: ${owed.join(", ")}` : "") + fix;
     };
     return [`[gemworks] work items on the way: ${open.map((i) => `#${i.id} «${i.title}» (${i.flow}: ${where(i)}${i.needs !== "" ? `, needs ${i.needs}` : ""})`).join("; ")}`];
 }
@@ -312,6 +360,8 @@ export function workEvents(args, flows, items, at, turn, newId, runs = [], promp
     const given = Array.isArray(args["items"]) ? args["items"] : [];
     const events = [];
     const errors = [];
+    // The items closed in this same call: a part reported done here no longer holds its item back.
+    const closing = new Set(given.flatMap((x) => (isObject(x) && (x["status"] === "done" || x["status"] === "dropped") ? [str(x["id"]).replace(/^#/, "")] : [])));
     given.forEach((x, n) => {
         if (!isObject(x)) {
             errors.push(`item ${n + 1} is not an object`);
@@ -375,6 +425,17 @@ export function workEvents(args, flows, items, at, turn, newId, runs = [], promp
             ...(theirs.some((t) => t.id === s) ? { said, ...(prompts !== undefined ? { heard: saidByPerson(said, prompts) } : {}) } : {}),
             ...(facts.includes(s) && evidence !== "" ? { evidence, ...(seen !== undefined ? { seen } : {}) } : {}),
         });
+        // With parts still to fix, the item does not go past its rework step: each part is reported done first, here or before.
+        const rework = was !== undefined ? reworkStep(flow) : undefined;
+        if (was !== undefined && rework !== undefined) {
+            const order = flow.states.map((s) => s.id);
+            const left = items.filter((p) => p.parent === was.id && p.status === "open" && !closing.has(p.id));
+            const past = met.filter((m) => !before.some((b) => b.step === m.step) && order.indexOf(m.step) >= order.indexOf(rework.id) && stepNamed(m.step)?.background !== true);
+            if (left.length > 0 && past.length > 0) {
+                errors.push(`item ${n + 1}: #${was.id} has ${left.length} part(s) still to fix (${left.map((p) => `#${p.id} «${p.title}»`).join(", ")}): report each with status done once it is fixed, then meet ${past.map((m) => stepNamed(m.step)?.title ?? m.step).join("、")}`);
+                return;
+            }
+        }
         // The checklist answers given now, each under its step's and its item's id; one that names no such item is refused.
         const now = [];
         let wrong = "";
@@ -425,7 +486,9 @@ export function workEvents(args, flows, items, at, turn, newId, runs = [], promp
         const accepted = mergeAccepted(was?.accepted, lines);
         const owes = was?.flow === flow.name ? was.owes : undefined;
         const p = itemProgress({ met, ...(owes !== undefined ? { owes } : {}) }, flow);
-        const status = p.whose === "done" ? "done" : x["status"] === "done" || x["status"] === "dropped" ? x["status"] : was?.status === "held" ? "held" : "open";
+        // A status left out keeps how it stands: a report that names none never takes up again what the person closed or put
+        // aside (only they take an item up from 已暂缓; a closed one is taken up again by an open said outright).
+        const status = p.whose === "done" ? "done" : x["status"] === "done" || x["status"] === "dropped" ? x["status"] : was?.status === "held" ? "held" : x["status"] !== "open" && (was?.status === "done" || was?.status === "dropped") ? was.status : "open";
         const next = typeof x["next"] === "string" ? x["next"].trim() : was?.next ?? "";
         events.push({
             t: "item", turn, at, id: was?.id ?? newId(n), flow: flow.name, title, state: p.here ?? finalOf(flow),
@@ -490,7 +553,29 @@ export function holdEvent(item, held, at, turn) {
 export function closeEvent(item, status, at, turn) {
     return { ...holdEvent(item, false, at, turn), status, ...(status !== "open" ? { next: "" } : {}) };
 }
+/**
+ * 拿出来做: parts left for later made the parts of a new work item (`id`, titled and aimed by the caller) on their
+ * flow, at its first step, so what it asks is answered once for all of them; each part to fix now, under the new item.
+ */
+export function takeOutEvents(parts, flow, made, at, turn) {
+    const first = flow.states.find((s) => !s.final && s.background !== true);
+    if (first === undefined || parts.length === 0)
+        return [];
+    return [
+        { t: "item", turn, at, id: made.id, flow: flow.name, title: made.title, state: first.id, needs: "", goal: made.goal, status: "open", met: [] },
+        ...parts.map((p) => ({ ...holdEvent(p, false, at, turn), parent: made.id, ...(p.finding !== undefined ? { finding: p.finding } : {}) })),
+    ];
+}
 /** The work item a turn of this session is about: its last on the way (the one whose step's practices go beside the prompt). */
 export function turnItem(items, session) {
-    return items.find((x) => x.status === "open" && x.session === session);
+    return ownItems(items).find((x) => x.status === "open" && x.session === session);
+}
+/**
+ * The work item a rule reads for a call of this session: the one it was last about, open or not, and only while that
+ * one is open. Not the last one on the way (turnItem): with the item just finished, an older one about something
+ * else would hold the call.
+ */
+export function ruleItem(items, session) {
+    const last = ownItems(items).find((x) => x.session === session);
+    return last?.status === "open" ? last : undefined;
 }
