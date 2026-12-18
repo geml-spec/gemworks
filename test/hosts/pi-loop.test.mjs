@@ -82,6 +82,7 @@ test("a run that wrote a file and reported nothing is sent back once; a register
   const asked = [];
   const w = await loadedIn(dir, { select: async (title, options) => { asked.push([title, options]); return options[0]; } });
   assert.match(w.widget("gemworks")[0], /^gemworks · 没有进行中的工作项/, "the band from the session's start");
+  assert.equal(w.widgetOptions("gemworks"), undefined, "in the terminal, above the editor as before");
   await w.prompt("改个文件");
   await w.emit("tool_result", { type: "tool_result", toolCallId: "c1", toolName: "write", input: { path: "a.txt" }, content: [], isError: false });
   await w.end([{ role: "assistant", content: [{ type: "text", text: "改好了。" }] }]);
@@ -275,6 +276,7 @@ test("Pi Desktop: its process stays in another folder; each session is recorded 
   const install = mkdtempSync(join(tmpdir(), "gemworks-pi-desktop-"));
   const was = process.cwd();
   const w = fakePi({ dir, tools: ["bash", "powershell", "read"] });
+  w.ctx.mode = "rpc";
   process.chdir(install);
   try {
     gemworks(w.pi);
@@ -282,6 +284,9 @@ test("Pi Desktop: its process stays in another folder; each session is recorded 
     process.chdir(was);
   }
   await w.start();
+  // The band in the input dock, where Pi Desktop keeps it in view (above the editor it is drawn at the top of the conversation).
+  assert.match(w.widget("gemworks")[0], /^gemworks · #\S+ 发布 · /, "the band from the session's folder");
+  assert.deepEqual(w.widgetOptions("gemworks"), { placement: "belowEditor" });
   await w.prompt("在桌面端做");
   assert.ok(readSessions(dir).some((s) => s.id === "s-1"), "the session is in its own folder's record");
   const held = await w.callGlobal("bash", { input: { command: "npm publish" } });

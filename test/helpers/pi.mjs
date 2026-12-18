@@ -30,6 +30,7 @@ export function fakePi({
   const notices = [];
   const commands = new Map();
   const widgets = new Map();
+  const widgetOptions = new Map();
   const userMessages = [];
   const globals = tools.map((name) => ({ name, description: `The ${name} tool.`, parameters: { type: "object" } }));
   let active = globals.map((t) => t.name);
@@ -83,7 +84,7 @@ export function fakePi({
       notify: (message, type) => notices.push({ message, type }),
       select: (title, options) => select(title, options),
       input: async () => undefined,
-      setWidget: (key, lines) => { widgets.set(key, lines); },
+      setWidget: (key, lines, options) => { widgets.set(key, lines); widgetOptions.set(key, options); },
       custom: async () => undefined,
     },
     sessionManager: {
@@ -187,6 +188,8 @@ export function fakePi({
     end: (messages = []) => emit("agent_end", { type: "agent_end", messages }),
     commands,
     widget: (key) => widgets.get(key),
+    /** The options the widget was last set with (where the host places it). */
+    widgetOptions: (key) => widgetOptions.get(key),
     userMessages: () => [...userMessages],
   };
 }

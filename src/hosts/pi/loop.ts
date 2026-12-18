@@ -2,7 +2,7 @@
 // and the note tool as `gemworks_<name>`; each prompt and answer into the
 // project's shared record; the loop's standing instructions, the work items on
 // the way, the step's practices and the other sessions' decisions in the system
-// prompt of each run; a band of a few lines above the editor (a widget); the
+// prompt of each run; a band of a few lines by the editor (a widget); the
 // board as an overlay `/gemworks` opens (a notice where the host draws none); a registered question asked at the
 // run's end with its answers to pick; and a run that changed things and
 // reported no work item sent back once; each typed prompt labelled into the
@@ -195,7 +195,10 @@ export function attachLoop(pi: ExtensionAPI, fallback: string): void {
   const band = (ctx: ExtensionContext): void => {
     if (!ctx.hasUI || session === undefined) return;
     const id = session;
-    safe(() => ctx.ui.setWidget("gemworks", bandLines(piLoopData(rootOf(ctx), id), id)));
+    // Pi Desktop draws a widget placed above the editor at the top of the conversation, where it scrolls away; one
+    // below the editor sits in the input dock, in view. The terminal keeps it above the editor.
+    const placement = ctx.mode === "tui" ? undefined : { placement: "belowEditor" as const };
+    safe(() => ctx.ui.setWidget("gemworks", bandLines(piLoopData(rootOf(ctx), id), id), placement));
   };
 
   pi.on("session_start", (_event, ctx) => {
