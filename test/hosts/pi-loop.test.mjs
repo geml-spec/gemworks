@@ -3,7 +3,7 @@
 // run's end, and a run that changed things and reported nothing sent back once.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fakePi } from "../helpers/pi.mjs";
@@ -225,13 +225,14 @@ test("on Pi the note tool records the turn's decisions and fails a call with non
   assert.match(refused.text, /Nothing recorded: item 1: flow must be one of design/);
 });
 
-test("/gemworks: a UI that is not the terminal's gets the board as a notice; in the terminal it opens as an overlay that Esc, q or Enter closes", async () => {
+test("/gemworks: an overlay wherever the host draws one (the terminal, Pi Desktop's RPC) that Esc, q or Enter closes; a notice where it draws none", async () => {
   const dir = gitRepo();
   const w = await loopIn(dir);
+  // Pi's plain RPC answers custom() without calling the factory: the board as a notice.
   w.ctx.mode = "rpc";
   await w.commands.get("gemworks").handler("", w.ctx);
   assert.match(w.notices().at(-1).message, /^Gemworks 看板/);
-  w.ctx.mode = "tui";
+  const notices = w.notices().length;
   const opened = [];
   w.ctx.ui.custom = async (factory, options) => {
     const closes = [];
@@ -246,12 +247,67 @@ test("/gemworks: a UI that is not the terminal's gets the board as a notice; in 
     }
     opened.push({ options, lines, closes });
   };
+  // The terminal, and Pi Desktop (RPC, but it calls the factory and draws the component).
+  for (const mode of ["tui", "rpc"]) {
+    w.ctx.mode = mode;
+    await w.commands.get("gemworks").handler("", w.ctx);
+  }
+  assert.equal(opened.length, 2);
+  for (const o of opened) {
+    assert.deepEqual(o.options, { overlay: true });
+    assert.ok(o.lines[0].startsWith("Gemworks"));
+    assert.ok(o.lines.every((l) => cells(l) <= 18), "cut to the overlay's width");
+    assert.deepEqual(o.closes, [false, true, true, true]);
+  }
+  assert.equal(w.notices().length, notices, "an overlay drawn is no notice");
+  // No UI at all: a notice, and the host is not asked for an overlay.
+  w.ctx.hasUI = false;
   await w.commands.get("gemworks").handler("", w.ctx);
-  assert.equal(opened.length, 1);
-  assert.deepEqual(opened[0].options, { overlay: true });
-  assert.ok(opened[0].lines[0].startsWith("Gemworks"));
-  assert.ok(opened[0].lines.every((l) => cells(l) <= 18), "cut to the overlay's width");
-  assert.deepEqual(opened[0].closes, [false, true, true, true]);
+  assert.equal(opened.length, 2);
+  assert.match(w.notices().at(-1).message, /^Gemworks 看板/);
+});
+
+test("Pi Desktop: its process stays in another folder; each session is recorded in its own folder, and the rules and the board read that folder", async () => {
+  const { HELD, ruledProject } = await import("../helpers/rules.mjs");
+  const dir = gitRepo();
+  ruledProject(dir, "s-1");
+  // The extension is loaded while the process sits in a folder that is not the project, as Pi Desktop's does.
+  const install = mkdtempSync(join(tmpdir(), "gemworks-pi-desktop-"));
+  const was = process.cwd();
+  const w = fakePi({ dir, tools: ["bash", "powershell", "read"] });
+  process.chdir(install);
+  try {
+    gemworks(w.pi);
+  } finally {
+    process.chdir(was);
+  }
+  await w.start();
+  await w.prompt("在桌面端做");
+  assert.ok(readSessions(dir).some((s) => s.id === "s-1"), "the session is in its own folder's record");
+  const held = await w.callGlobal("bash", { input: { command: "npm publish" } });
+  assert.equal(held.isError, true);
+  assert.match(held.text, HELD, "the rule of the session's folder holds the call");
+  await w.commands.get("gemworks").handler("", w.ctx);
+  assert.ok(w.notices().at(-1).message.includes("发布"), "the board shows the session's folder's work item");
+  assert.equal(existsSync(join(install, ".geml")), false, "nothing written where the process sits");
+});
+
+test("PowerShell, the shell Pi Desktop gives the model on Windows: its call is held by a rule, and a run that only ran one is sent back once", async () => {
+  const { HELD, ruledProject } = await import("../helpers/rules.mjs");
+  const ruled = gitRepo();
+  ruledProject(ruled, "s-1");
+  const w = await loopIn(ruled, { tools: ["powershell", "read"] });
+  const held = await w.callGlobal("powershell", { input: { command: "npm publish" } });
+  assert.equal(held.isError, true);
+  assert.match(held.text, HELD);
+  assert.equal((await w.callGlobal("powershell", { input: { command: "npm test" } })).isError, false);
+
+  const dir = gitRepo();
+  const v = await loadedIn(dir, { tools: ["powershell", "read"] });
+  await v.prompt("改个文件");
+  await v.callGlobal("powershell", { input: { command: "Set-Content a.txt hi" } });
+  await v.end([{ role: "assistant", content: [{ type: "text", text: "改好了。" }] }]);
+  assert.deepEqual(v.messages().map((m) => [m.content, m.options?.triggerTurn]), [[WORK_REMINDER, true]]);
 });
 
 test("a rule of the light flows blocks a call before it runs, with no workflow; a call it does not hold goes on", async () => {

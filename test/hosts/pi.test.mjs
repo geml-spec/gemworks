@@ -329,6 +329,21 @@ test("the gate gets the tool's input: a fenced use and a person's command are re
   assert.deepEqual([last.vars.d, last.state, last.by], [true, "done", "signal"], "a clean result is evidence, and the guard it opened was taken");
 });
 
+test("a PowerShell call (Pi Desktop on Windows) gets the two rules that need no parse; its line is not split, so its result is no evidence", async () => {
+  const w = await loaded({ dir: workdir(SHELLS, SHELLS_TOOLS), tools: ["read", "powershell"] });
+  const mark = await w.callGlobal("powershell", { input: { command: "gemworks mark d" } });
+  assert.equal(mark.isError, true);
+  assert.match(mark.text, /for a person/);
+  const deploy = await w.callGlobal("powershell", { input: { command: "npx wrangler deploy" } });
+  assert.equal(deploy.isError, true);
+  assert.match(deploy.text, /is deploy, which is used only in #ship/);
+  assert.equal((await w.callGlobal("powershell", { input: { command: "npm test" } })).isError, false);
+  await w.callTool("gemworks_move", { to: "ship" });
+  assert.equal((await w.callGlobal("powershell", { input: { command: "wrangler deploy" } })).isError, false);
+  const last = readJournal(readFileSync(w.journalPath, "utf8")).snapshots.at(-1);
+  assert.deepEqual([last.vars.d, last.state], [false, "ship"], "no evidence from a PowerShell line");
+});
+
 test("verbSpecs projects the workflow, not one state", () => {
   const specs = verbSpecs(sc);
   assert.deepEqual(specs.map((s) => s.name), VERBS);

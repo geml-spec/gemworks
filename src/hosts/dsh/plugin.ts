@@ -19,7 +19,7 @@ import z from "@deepseek-ai/schemastery";
 import type { Context } from "@deepseek-ai/cordis";
 import type { Agent } from "@deepseek-ai/dsh-agent";
 import { defineTool, type ToolExecutionResult } from "@deepseek-ai/dsh-tools";
-import { POWERSHELL_TOOLS, powershellFencedRefusal, powershellPersonOnlyRefusal } from "./powershell.js";
+import { POWERSHELL_TOOLS, powershellFencedRefusal, powershellPersonOnlyRefusal } from "../powershell.js";
 import { appendOrCreate, exists, readText, realPath } from "../../host-fs.js";
 import { readDictionaryFile } from "../../store/dictionary.js";
 import { commandOf } from "../../core/command-line.js";
