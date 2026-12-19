@@ -143,8 +143,12 @@ export type BoardAction =
   | { op: "proposal-answer"; id: string; yes: boolean }
   /** gemworks's proposal to take a skipped step out of a flow, answered. */
   | { op: "proposal-skip"; flow: string; step: string; yes: boolean }
-  /** 改成规定 on a practice: the model is asked to write the rule (the rule tool), which only that press lets it. */
-  | { op: "practice-rule"; id: string }
+  /** 改成规定 on a practice: the model is asked to write the rule (the rule tool), which only that press lets it. `watch`: 改成规定，先观察, the rule starts on watch. */
+  | { op: "practice-rule"; id: string; watch?: true }
+  /** 开始拦 on a rule on watch: it holds from the next call. */
+  | { op: "rule-hold"; id: string }
+  /** 删除 on a rule on watch: the project's rule is taken out. */
+  | { op: "rule-delete"; id: string; confirm?: Confirm }
   /** A flow shared with the team: its route (the project's own), its rules and its practices, into the repository's .gemworks/, for the person to commit. */
   | { op: "flow-share"; flow: string }
   /** A flow exported as one GEML file (its route, practices and rules), into the project's .geml/exports/. */

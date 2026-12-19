@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { COACH_FLOWS, manualRows, readCoachFlow } from "../../dist/shell/coach.js";
-import { applyToFlow, expireEvent, expiring, flowText, isRulesFile, newFlow, newProposals, parseProposals, parseRules, proposalsText, renameContext, ruleAsk, ruleRefusal, rulesText, skippedSteps, staleNames, stepId } from "../../dist/shell/growth.js";
+import { applyToFlow, expireEvent, expiring, flowText, hasRulesBlock, holding, isRulesFile, newFlow, newProposals, parseProposals, parseRules, pendingRule, pendingRuleOf, proposalsText, renameContext, ruleAsk, ruleRefusal, rulesText, rulesWatched, SEEN_KEPT, SEEN_WIDTH, sharedRule, skippedSteps, staleNames, stepId } from "../../dist/shell/growth.js";
 import { wordsFor } from "../../dist/shell/text.js";
 import { processGaps } from "../../dist/core/audit.js";
 import { signoffPage } from "../../dist/core/signoff-page.js";
@@ -116,8 +116,89 @@ test("a rule holds a call matching its key while the step it requires is unmet o
   assert.equal(ruleRefusal(rules, item({ flow: "feature" }), flows, ["Bash(node scripts/sync-dev.mjs x)"]), undefined, "another flow's item: through");
   assert.equal(ruleRefusal(rules, undefined, flows, ["Bash(node scripts/sync-dev.mjs x)"]), undefined, "no work item on the way: through");
   for (const p of ["C:\\w\\.geml\\rules.geml", "/w/.gemworks/rules.geml"]) assert.equal(isRulesFile(p), true, p);
+  // Every other spelling the file system takes for the same file: doubled separators, . and .., either case, no folder before it.
+  for (const p of [".geml/rules.geml", "/w/.geml//rules.geml", "/w/.geml/./rules.geml", "/w/.geml/x/../rules.geml", "/w/.GEML/Rules.geml", "C:\\w\\.gemworks\\\\rules.geml", "/w/src/../.gemworks/rules.geml"]) assert.equal(isRulesFile(p), true, p);
+  // What Windows opens as the same file: dots and blanks after the name, a stream after it, a drive before a relative path.
+  for (const p of ["/w/.geml/rules.geml.", "/w/.geml/rules.geml ", "C:\\w\\.geml\\rules.geml::$DATA", "C:.geml\\rules.geml", "\\\\server\\share\\w\\.gemworks\\rules.geml"]) assert.equal(isRulesFile(p), true, p);
   assert.equal(isRulesFile("/w/docs/rules.geml"), false);
+  for (const p of ["/w/.geml/rules.geml.bak", "/w/.geml/coach/rules.geml", "/w/.geml/../rules.geml", "/w/x.geml/rules.geml", ""]) assert.equal(isRulesFile(p), false, p);
   assert.match(ruleAsk({ id: "p1", flow: "bugfix", step: "fix", text: "三道门都过才同步" }, "bugfix", "修"), /改成规定（bugfix · 修，id p1）/);
+});
+
+test("a rule on watch holds nothing: the calls it would have held are counted, with when each came and during which work, until the person lets it hold", () => {
+  const watching = { id: "r1", flow: "bugfix", requires: "verify", key: "Bash(node scripts/sync-dev.mjs*)", text: "三道门都过才同步", why: "", at: "x", layer: "project", watch: true };
+  const other = { id: "r2", flow: "bugfix", requires: "verify", key: "Bash(npm publish*)", text: "验证过了才发布", why: "", at: "x", layer: "project" };
+  const rules = [watching, other];
+  assert.deepEqual(parseRules(rulesText(rules), "project"), rules, "watch is kept in the file");
+  const call = ["Bash(node scripts/sync-dev.mjs ../dev --token abcDEF123456)"];
+  const AT = "2026-12-19T04:00:00.000Z";
+  assert.equal(ruleRefusal(rules, item({}), flows, call), undefined, "on watch: through");
+  const once = rulesWatched(rules, item({}), flows, call, AT);
+  assert.deepEqual(once.counted.map((r) => [r.id, r.would, r.seen]), [["r1", 1, [{ at: AT, item: "导出跳过不留" }]]]);
+  // The call's own words are kept nowhere: a command line can carry a secret, and no reading of it finds every one.
+  assert.doesNotMatch(rulesText(once.rules), /sync-dev\.mjs \.\.|abcDEF|--token/);
+  assert.equal(once.rules[1], other, "a rule the call did not meet is as it was");
+  // The newest first, and no more kept than SEEN_KEPT.
+  let kept = once.rules;
+  for (const n of [2, 3, 4]) kept = rulesWatched(kept, item({ title: `第 ${n} 件` }), flows, call, `2026-12-19T0${n}:00:00.000Z`).rules;
+  assert.equal(kept[0].would, 4);
+  assert.deepEqual(kept[0].seen, [{ at: "2026-12-19T04:00:00.000Z", item: "第 4 件" }, { at: "2026-12-19T03:00:00.000Z", item: "第 3 件" }, { at: "2026-12-19T02:00:00.000Z", item: "第 2 件" }]);
+  assert.equal(kept[0].seen.length, SEEN_KEPT);
+  // A work item's name is the model's words: cut short, with nothing in it that draws nothing or turns the line around.
+  const named = rulesWatched(rules, item({ title: `a\u001b]0;t\u0007 \u202Eb ${"字".repeat(200)}` }), flows, call, AT).counted[0].seen[0].item;
+  assert.deepEqual([[...named].length, /[\u0000-\u001f\u202e]/.test(named), named.startsWith("a ]0;t b 字")], [SEEN_WIDTH, false, true]);
+  // Nothing is counted for a call that would not have been held, or one a holding rule refuses (it did not run).
+  assert.deepEqual(rulesWatched(rules, item({ met: [m("reproduce"), m("fix"), m("verify")] }), flows, call, AT).counted, [], "the step met");
+  assert.deepEqual(rulesWatched(rules, item({}), flows, ["Bash(npm test)"], AT).counted, [], "another call");
+  assert.deepEqual(rulesWatched(rules, undefined, flows, call, AT).counted, [], "no work item on the way");
+  const both = [watching, { ...other, key: "Bash(node scripts/*)" }];
+  assert.equal(ruleRefusal(both, item({}), flows, call).rule.id, "r2", "the rule that holds refuses it, whichever comes first");
+  assert.deepEqual(rulesWatched(both, item({}), flows, call, AT).counted, [], "and the one on watch counts nothing of a call that did not run");
+  // 开始拦: it holds from then on, and what it counted while it watched goes.
+  const now = holding(kept[0]);
+  assert.deepEqual(now, { id: "r1", flow: "bugfix", requires: "verify", key: "Bash(node scripts/sync-dev.mjs*)", text: "三道门都过才同步", why: "", at: "x", layer: "project" });
+  assert.equal(ruleRefusal([now], item({}), flows, call).rule.id, "r1");
+  // A file written by hand: only `"watch": true` watches. A slip there leaves a rule that holds, never a line that is lost.
+  for (const slip of ["yes", "true", 1, false, null]) {
+    const read = parseRules(rulesText([{ ...watching, watch: slip, would: 3, seen: [{ at: AT, item: "x" }] }]), "project");
+    assert.deepEqual(read, [{ id: "r1", flow: "bugfix", requires: "verify", key: "Bash(node scripts/sync-dev.mjs*)", text: "三道门都过才同步", why: "", at: "x", layer: "project" }], String(slip));
+    assert.equal(ruleRefusal(read, item({}), flows, call).rule.id, "r1");
+  }
+  // What it counted is read as this module writes it: a whole number above nothing; a few entries, each short, nothing undrawn in them.
+  const wild = parseRules(rulesText([{ ...watching, would: -5.5, seen: [...Array.from({ length: 500 }, () => ({ at: "y".repeat(5000), item: "x".repeat(5000) })), 7, "Bash(x)", { at: AT }] }]), "project")[0];
+  assert.deepEqual([wild.would, wild.seen.length, [...wild.seen[0].item].length, [...wild.seen[0].at].length], [undefined, SEEN_KEPT, SEEN_WIDTH, SEEN_WIDTH]);
+  assert.deepEqual(parseRules(rulesText([{ ...watching, would: "2", seen: "Bash(x)" }]), "project")[0], watching, "a count or calls of the wrong kind are left out, the rule stays on watch");
+  assert.deepEqual(parseRules(rulesText([{ ...watching, seen: ["Bash(curl -u a:b)", { at: AT, item: "a\u001b]0;t\u0007 \u202Eb" }] }]), "project")[0].seen, [{ at: AT, item: "a ]0;t b" }], "a line of an earlier kind, a call's words, is not read");
+  // The team's file is the repository's: a rule read from it always holds, whatever is written there, and carries no count.
+  const team = parseRules(rulesText([{ ...watching, would: 4, seen: [{ at: AT, item: "x" }] }]), "team");
+  assert.deepEqual(team, [{ id: "r1", flow: "bugfix", requires: "verify", key: "Bash(node scripts/sync-dev.mjs*)", text: "三道门都过才同步", why: "", at: "x", layer: "team" }]);
+  assert.equal(ruleRefusal(team, item({}), flows, call).rule.id, "r1");
+  // A project rule as the team's file takes it: it holds there, with nothing it counted here.
+  assert.deepEqual(sharedRule({ ...watching, watch: false, held: 2, would: 4, seen: [{ at: AT, item: "x" }] }), { id: "r1", flow: "bugfix", requires: "verify", key: "Bash(node scripts/sync-dev.mjs*)", text: "三道门都过才同步", why: "", at: "x", layer: "team" });
+});
+
+test("a rules file's text holds the rules block whole or says nothing about the rules: read as the rules themselves are read", () => {
+  const rules = [{ id: "r1", flow: "bugfix", requires: "verify", key: "Bash(x*)", text: "x", why: "", at: "x", layer: "project" }];
+  const whole = rulesText(rules);
+  // An empty block says there are none; either line ending, blanks around its lines, a mark before its first: all read, as parseRules reads them.
+  for (const text of [whole, rulesText([]), whole.replace(/\n/g, "\r\n"), whole.replace("=== data", "  \t=== data"), `\uFEFF=== data {#rules format=jsonl}\n===\n`]) {
+    assert.equal(hasRulesBlock(text), true, JSON.stringify(text.slice(0, 40)));
+  }
+  assert.equal(parseRules(whole.replace("=== data", "  \t=== data"), "project").length, 1);
+  // No block, or one cut short before the line that closes it (another process is writing it): nothing is known.
+  const cut = whole.slice(0, whole.lastIndexOf("==="));
+  for (const text of ["", "=== meta\ntitle = \"规定\"\n===", cut, cut.slice(0, cut.length - 20), "=== data {#rules format=jsonl}", whole.replace(/\n/g, "\r")]) {
+    assert.equal(hasRulesBlock(text), false, JSON.stringify(text.slice(-40)));
+  }
+});
+
+test("改成规定，先观察: the press's mark says the rule starts on watch, the model's words do not; no id reads as another id with a mode", () => {
+  assert.deepEqual(pendingRuleOf(pendingRule("p1", false)), { id: "p1", watch: false });
+  assert.deepEqual(pendingRuleOf(pendingRule("p1", true)), { id: "p1", watch: true });
+  for (const id of ["p1?watch", `{"id":"p2","watch":true}`, "", "中文 id"]) assert.deepEqual(pendingRuleOf(pendingRule(id, false)), { id, watch: false }, id);
+  // A mark a build before watch left is the practice's id alone.
+  assert.deepEqual(pendingRuleOf("p1"), { id: "p1", watch: false });
+  assert.match(ruleAsk({ id: "p1", flow: "bugfix", step: "fix", text: "三道门都过才同步" }, "bugfix", "修", true), /改成规定，先观察不拦（bugfix · 修，id p1）/);
 });
 
 test("a fact that expires is taken back once the work changes after it; one that does not, stays", () => {
@@ -151,11 +232,12 @@ test("a flow exported is one GEML file: its route reads back as the flow, its pr
     { id: "p2", flow: "bugfix", step: "fix", text: "回复用中文", why: "", at: "x", by: "memory", layer: "personal" },
     { id: "p3", flow: "feature", step: "build", text: "别的流程的", why: "", at: "x", by: "model", layer: "project" },
   ];
-  const rules = [{ id: "r1", flow: "bugfix", requires: "verify", key: "Bash(x*)", text: "过了才同步", why: "", at: "x", layer: "project", held: 3 }];
+  const rules = [{ id: "r1", flow: "bugfix", requires: "verify", key: "Bash(x*)", text: "过了才同步", why: "", at: "x", layer: "project", held: 3 }, { id: "r2", flow: "bugfix", requires: "verify", key: "Bash(y*)", text: "先观察的", why: "", at: "x", layer: "project", watch: true, would: 2, seen: [{ at: "2026-12-02T12:30:00Z", item: "一件事" }] }];
   const text = exportText(flow("bugfix"), practices, rules);
+  assert.deepEqual(parseRules(text, "project").find((r) => r.id === "r2"), { id: "r2", flow: "bugfix", requires: "verify", key: "Bash(y*)", text: "先观察的", why: "", at: "x", layer: "project", watch: true }, "a rule on watch is exported on watch; what it counted here, and the calls it met, stay home");
   assert.deepEqual(readCoachFlow("bugfix", text).states.map((s) => s.id), flow("bugfix").states.map((s) => s.id));
   assert.deepEqual(parsePractices(text, "team").practices.map((p) => [p.id, p.session]), [["p1", undefined]], "the person's own and other flows' stay out; where it was learned stays home");
-  assert.deepEqual(parseRules(text, "team").map((r) => [r.id, r.held]), [["r1", undefined]]);
+  assert.deepEqual(parseRules(text, "team").map((r) => [r.id, r.held]), [["r1", undefined], ["r2", undefined]]);
   assert.equal(referenceName("/x/exports/flow-bugfix.geml", "ref"), "bugfix");
   assert.equal(referenceName("C:\\x\\中文.geml", "ref"), "ref");
 });
@@ -187,6 +269,42 @@ test("practices shared with the team move into the repository's .gemworks/; the 
   assert.deepEqual([r.ok, r.practices.list], [true, []]);
 });
 
+test("a rule on watch is a card on top of the flow tab, whatever its flow and whether that flow is shown: how often it would have held, the last calls it met, 开始拦 and 删除; its step shows no lock", () => {
+  const rules = [
+    { id: "r1", flow: "bugfix", requires: "verify", key: "Bash(x*)", text: "三道门都过才同步", why: "", at: "2026-12-01T12:00:00Z", layer: "project", held: 2 },
+    { id: "r2", flow: "bugfix", requires: "verify", key: "Bash(npm publish*)", text: "验证过了才发布", why: "", at: "2026-12-02T12:00:00Z", layer: "project", watch: true, would: 2, seen: [{ at: "2026-12-02T12:30:00Z", item: "发 0.4.70" }, { at: "不是时间", item: "手写的" }] },
+    { id: "r3", flow: "bugfix", requires: "fix", key: "Bash(git push*)", text: "修好再推", why: "", at: "2026-12-02T12:00:00Z", layer: "project", watch: true },
+    { id: "r5", flow: "feature", requires: "verify", key: "Bash(z*)", text: "别的流程的", why: "", at: "x", layer: "project", watch: true, would: 1 },
+    { id: "r6", flow: "*", requires: "verify", key: "Bash(w*)", text: "每条都管的", why: "", at: "x", layer: "project", watch: true },
+    { id: "r7", flow: "gone", requires: "nowhere", key: "Bash(v*)", text: "流程没了的", why: "", at: "x", layer: "project", watch: true },
+  ];
+  // feature has no item on the way and is not opened: its rule on watch is shown all the same, or nobody could let it hold.
+  const rows = manualRows([item({})], flows, [], t, { focus: null, expanded: ["bugfix"], rules });
+  assert.deepEqual(rows.find((r) => r.key === "step-bugfix-verify").rules, ["规定：三道门都过才同步 · 已拦截 2 次"], "only a rule that holds is a lock on its step");
+  assert.equal(rows.find((r) => r.key === "step-bugfix-fix").rules, undefined);
+  const cards = rows.filter((r) => r.kind === "card");
+  assert.deepEqual(cards.map((r) => r.key), ["rule-watch-r2", "rule-watch-r3", "rule-watch-r5", "rule-watch-r6", "rule-watch-r7"]);
+  assert.ok(rows.indexOf(cards[0]) < rows.findIndex((r) => r.kind === "section"), "before the flows");
+  assert.deepEqual([cards[0].verb, cards[0].title, cards[0].detail], ["观察中", "规定「验证过了才发布」本来会拦的调用：2 次", ["bugfix ·「验证」没满足时拦 Bash(npm publish*)；观察中只记不拦", cards[0].detail[1], "本来会拦：不是时间，在做「手写的」"]]);
+  // When each came, in the person's own day and time, and during which work.
+  assert.match(cards[0].detail[1], /^本来会拦：12-0[23] \d\d:\d\d，在做「发 0\.4\.70」$/);
+  assert.deepEqual(cards[0].actions.map((b) => [b.label, b.primary, b.action.op, b.action.id]), [["开始拦", true, "rule-hold", "r2"], ["删除", undefined, "rule-delete", "r2"]]);
+  assert.deepEqual(cards[0].actions[1].action.confirm, { question: "删除规定「验证过了才发布」？", yes: "删除" });
+  // One that met nothing yet says so, and 开始拦 is not the press put forward.
+  assert.deepEqual([cards[1].title, cards[1].actions.map((b) => b.primary)], ["规定「修好再推」还没遇到会拦的调用", [undefined, undefined]]);
+  // Where each would hold: its flow by its title, every flow, or the names its line has when the project no longer has them.
+  assert.deepEqual(cards.slice(2).map((c) => c.detail[0]), [`${flows.find((f) => f.name === "feature").title} ·「验证」没满足时拦 Bash(z*)；观察中只记不拦`, "每条流程 ·「验证」没满足时拦 Bash(w*)；观察中只记不拦", "gone ·「nowhere」没满足时拦 Bash(v*)；观察中只记不拦"]);
+  // An id a hand-written file repeats: the rows' keys stay apart.
+  const twice = manualRows([item({})], flows, [], t, { focus: null, expanded: ["bugfix"], rules: [rules[1], { ...rules[2], id: "r2" }] }).filter((r) => r.kind === "card");
+  assert.deepEqual([twice.map((r) => r.key), twice.map((r) => r.actions.map((b) => b.key))], [["rule-watch-r2", "rule-watch-r2-1"], [["rule-hold-r2", "rule-delete-r2"], ["rule-hold-r2-1", "rule-delete-r2-1"]]]);
+  // A flow's trend says which of its rules only watch.
+  const trend = rows.filter((r) => r.kind === "text" && /新增规定/.test(r.text)).map((r) => r.text.replace(/^\S+\s+/, ""));
+  assert.deepEqual(trend, ["验证 新增规定（观察中）；修 新增规定（观察中）", "验证 新增规定"]);
+  // Its words in the other languages; one call reads as well as several.
+  const en = manualRows([item({})], flows, [], wordsFor("en"), { focus: null, expanded: ["bugfix"], rules });
+  assert.deepEqual([en.find((r) => r.key === "rule-watch-r2").verb, en.find((r) => r.key === "rule-watch-r2").title, en.find((r) => r.key === "rule-watch-r5").title, en.find((r) => r.key === "rule-watch-r2").actions.map((b) => b.label)], ["On watch", "Calls the rule «验证过了才发布» would have held: 2", "Calls the rule «别的流程的» would have held: 1", ["Let it hold", "Delete"]]);
+});
+
 test("the manual offers to share and export each flow, to share a step's practice or write one for every time into CLAUDE.md, and a field to import a reference", async () => {
   const { inputAction } = await import("../../dist/shell/board.js");
   const practices = [{ id: "p1", flow: "bugfix", step: "fix", text: "先读契约", why: "", at: "x", by: "person", layer: "project" }, { id: "p2", flow: "*", step: "*", text: "回复用中文", why: "", at: "x", by: "person", layer: "personal" }];
@@ -196,7 +314,7 @@ test("the manual offers to share and export each flow, to share a step's practic
   assert.deepEqual(rows.find((r) => r.key === "manual-bugfix").actions.map((b) => b.label), ["⋯"]);
   assert.deepEqual(menu("flow:bugfix", "manual-bugfix"), [["分享给团队", "flow-share"], ["导出", "flow-export"], ["取消", "manual-menu"]]);
   assert.deepEqual(rows.find((r) => r.key === "practice-p1").actions.map((b) => b.label), ["改成规定", "⋯"]);
-  assert.deepEqual(menu("practice:p1", "practice-p1"), [["改成个人", "practice-layer"], ["分享给团队", "practice-share"], ["取消", "manual-menu"]]);
+  assert.deepEqual(menu("practice:p1", "practice-p1"), [["改成个人", "practice-layer"], ["改成规定，先观察", "practice-rule"], ["分享给团队", "practice-share"], ["取消", "manual-menu"]]);
   assert.deepEqual(menu("practice:p2", "practice-p2"), [["改成项目", "practice-layer"], ["写进 CLAUDE.md", "practice-claude-md"], ["取消", "manual-menu"]]);
   // The + last on 没有在走的 opens the field to import a reference under it, and closes it; no field until then.
   assert.deepEqual(rows.find((r) => r.key === "manual-idle").icon, { press: { key: "manual-import", label: "导入参考", action: { op: "manual-menu", key: "import" } }, glyph: "plus", on: false });

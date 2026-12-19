@@ -4,8 +4,10 @@
 // sees it skipped in most of a flow's recent work items). A rule is a practice
 // the person turned into one: a tool call matching its key is refused while
 // the step it requires is unmet on this session's work item; only what the
-// plugin can check, and checked at once. A flow changed or added is written
-// back as a geml-statechart/v1 document, the project's own. Pure.
+// plugin can check, and checked at once. A rule on watch refuses nothing: the
+// calls it would have refused are counted, for the person to read before they
+// let it hold. A flow changed or added is written back as a
+// geml-statechart/v1 document, the project's own. Pure.
 import { stepOwed, type CoachFlow, type CoachState, type WorkItem } from "./work.js";
 import { keyMatches } from "./dictionary.js";
 import type { Judge } from "./progress.js";
@@ -199,39 +201,151 @@ export function flowText(flow: CoachFlow): string {
 
 // ---- rules --------------------------------------------------------------------------------------
 
-/** A rule: a tool key it holds (`Bash(npm run deploy*)`), the step of a flow that must be met first, its words, whose it is, how often it held. */
-export interface Rule { id: string; flow: string; requires: string; key: string; text: string; why: string; at: string; layer: "project" | "team"; from?: string; held?: number }
+/** A call a rule on watch would have held: when, and the work item the session was on. The call itself is not kept: a command line can carry a secret. */
+export interface Seen { at: string; item: string }
+
+/**
+ * A rule: a tool key it holds (`Bash(npm run deploy*)`), the step of a flow that must be met first, its words, whose it
+ * is, how often it held. `watch`: it is on watch and holds nothing; `would` counts the calls it would have held, and
+ * `seen` says when the last of them came and during which work (SEEN_KEPT, newest first), so the person can tell a
+ * right hold from a wrong one before the rule holds anything.
+ */
+export interface Rule { id: string; flow: string; requires: string; key: string; text: string; why: string; at: string; layer: "project" | "team"; from?: string; held?: number; watch?: boolean; would?: number; seen?: Seen[] }
 
 const isRule = (v: unknown): v is Omit<Rule, "layer"> => isObj(v) && ["id", "flow", "requires", "key", "text", "why", "at"].every((k) => typeof v[k] === "string") && v["key"] !== ""
   && (v["held"] === undefined || typeof v["held"] === "number") && (v["from"] === undefined || typeof v["from"] === "string");
 
-export const parseRules = (text: string, layer: Rule["layer"]): Rule[] => parseLines(text, "rules", isRule).map((r) => ({ ...r, layer }));
+/**
+ * A rule as its file's line has it, with the watch fields read safely. Only `"watch": true` puts a rule on watch:
+ * anything else written there (a string, a slip of the hand) leaves a rule that holds, never a line that is dropped.
+ * The count is a whole number above nothing, and what is kept of the calls is as few and as short as this module writes
+ * it. The team's file is the repository's, so a rule read from it always holds: one word added there must not take a
+ * hold off every teammate's machine, and what a rule counted or met on someone's machine has no place in it.
+ */
+function readRule(r: Omit<Rule, "layer">, layer: Rule["layer"]): Rule {
+  const { watch, would, seen, ...kept } = r as Omit<Rule, "layer"> & { watch?: unknown; would?: unknown; seen?: unknown };
+  if (layer === "team" || watch !== true) return { ...kept, layer };
+  const count = typeof would === "number" && Number.isInteger(would) && would > 0 ? would : undefined;
+  const calls = Array.isArray(seen) ? seen.filter((x): x is Seen => isObj(x) && typeof x["at"] === "string" && typeof x["item"] === "string").slice(0, SEEN_KEPT).map((x) => ({ at: clipped(x.at), item: clipped(x.item) })) : [];
+  return { ...kept, layer, watch: true, ...(count !== undefined ? { would: count } : {}), ...(calls.length > 0 ? { seen: calls } : {}) };
+}
+
+export const parseRules = (text: string, layer: Rule["layer"]): Rule[] => parseLines(text, "rules", isRule).map((r) => readRule(r, layer));
 export const rulesText = (list: readonly Rule[]): string => linesText("规定", "rules", list.map(({ layer: _layer, ...r }) => r));
 
-/** Whether a path is one of the files that keep rules: rules are the person's to change, not the model's. */
+/**
+ * Whether a file's text holds the rules block whole: its opening line and, after it, the line that closes it. This
+ * says whether the rules may be WRITTEN BACK: a text that is not whole (empty, cut short while another process writes
+ * it, its closing line lost in a hand edit) may hold more than was read, so nothing is written over it. What a call
+ * is held by is whatever parseRules reads from the text, whole or not, as it always was.
+ */
+export function hasRulesBlock(text: string): boolean {
+  const lines = text.split(/\r?\n/);
+  const open = lines.findIndex((l) => l.trim() === "=== data {#rules format=jsonl}");
+  return open >= 0 && lines.some((l, i) => i > open && l.trim() === "===");
+}
+
+/** A project rule as the team's file takes it: it holds there, and what it counted on this machine stays on it. */
+export function sharedRule(rule: Rule): Rule {
+  const { held: _held, watch: _watch, would: _would, seen: _seen, ...kept } = rule;
+  return { ...kept, layer: "team" };
+}
+
+/**
+ * Whether a path is one of the files that keep rules: rules are the person's to change, not the model's. The path is
+ * read as a file system would take it: either separator, doubled ones, `.` and `..` segments, letters in either case
+ * (a file system that folds case opens the same file), and on Windows a drive letter before a relative path, dots and
+ * blanks after a name, a `:stream` after it. A name with no folder before it (`rules.geml` from inside `.geml`) and a
+ * short 8.3 name cannot be told here, and a shell command that writes the file is not read by this at all.
+ */
 export function isRulesFile(path: string): boolean {
-  return /(^|[\\/])\.(geml|gemworks)[\\/]rules\.geml$/.test(path);
+  const parts: string[] = [];
+  for (const raw of path.replace(/^[A-Za-z]:(?![\\/])/, "").split(/[\\/]+/)) {
+    const seg = raw === "." || raw === ".." ? raw : raw.replace(/:.*$/, "").replace(/[. ]+$/, "");
+    if (seg === "" || seg === ".") continue;
+    if (seg === "..") parts.pop();
+    else parts.push(seg.toLowerCase());
+  }
+  const dir = parts[parts.length - 2];
+  return parts[parts.length - 1] === "rules.geml" && (dir === ".geml" || dir === ".gemworks");
 }
 
 /** What a write to a file that keeps rules is refused with: rules are the person's to change. */
 export const RULES_FILE_HELD = "规定只有定它的人能改：rules.geml 请你自己改。";
 
+/** The rules a call meets: of the flow this session's work item is on (or of every flow), one of the call's keys matching, the step each requires unmet on that item. */
+function rulesMet(rules: readonly Rule[], item: WorkItem | undefined, flows: readonly CoachFlow[], keys: readonly string[]): { rule: Rule; key: string; flow: CoachFlow; item: WorkItem }[] {
+  if (item === undefined || item.status !== "open") return [];
+  const flow = flows.find((f) => f.name === item.flow);
+  if (flow === undefined) return [];
+  return rules.flatMap((rule) => {
+    if (rule.flow !== item.flow && rule.flow !== "*") return [];
+    const key = keys.find((k) => keyMatches(rule.key, k));
+    if (key === undefined || item.met.some((m) => m.step === rule.requires)) return [];
+    return [{ rule, key, flow, item }];
+  });
+}
+
 /**
  * Why a tool call is refused, if a rule holds it: one of its keys matches a rule of the flow this session's work item
- * is on (or of every flow), and the step the rule requires is unmet on that item.
+ * is on (or of every flow), and the step the rule requires is unmet on that item. A rule on watch holds nothing.
  */
 export function ruleRefusal(rules: readonly Rule[], item: WorkItem | undefined, flows: readonly CoachFlow[], keys: readonly string[]): { rule: Rule; reason: string } | undefined {
-  if (item === undefined || item.status !== "open") return undefined;
-  const flow = flows.find((f) => f.name === item.flow);
-  if (flow === undefined) return undefined;
-  for (const r of rules) {
-    if (r.flow !== item.flow && r.flow !== "*") continue;
-    if (!keys.some((k) => keyMatches(r.key, k))) continue;
-    if (item.met.some((m) => m.step === r.requires)) continue;
-    const step = flow.states.find((s) => s.id === r.requires)?.title ?? r.requires;
-    return { rule: r, reason: `规定：${r.text}（「${item.title}」的「${step}」还没满足）` };
-  }
-  return undefined;
+  const met = rulesMet(rules, item, flows, keys).find((x) => x.rule.watch !== true);
+  if (met === undefined) return undefined;
+  const step = met.flow.states.find((s) => s.id === met.rule.requires)?.title ?? met.rule.requires;
+  return { rule: met.rule, reason: `规定：${met.rule.text}（「${met.item.title}」的「${step}」还没满足）` };
+}
+
+/** How many of the calls a rule on watch would have held are kept, and how much of the work item's name each carries. */
+export const SEEN_KEPT = 3;
+export const SEEN_WIDTH = 40;
+
+/** Characters that draw nothing or turn the line around: control characters, the marks that change a line's direction, the ones of no width. */
+const UNDRAWN = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g;
+/** A line no longer than what is kept of a call may be, by characters, with nothing undrawn in it. */
+function clipped(line: string): string {
+  const chars = [...line.replace(UNDRAWN, " ").replace(/\s+/g, " ").trim()];
+  return chars.length > SEEN_WIDTH ? `${chars.slice(0, SEEN_WIDTH - 1).join("")}…` : chars.join("");
+}
+
+/**
+ * The rules on watch a call would have been held by, each counted once more, with when it came (`at`) and the work item
+ * it came during; none while a rule that holds refuses the call, since it did not run. The list is the rules as they
+ * are to be written back. The call's own words are not kept.
+ */
+export function rulesWatched(rules: readonly Rule[], item: WorkItem | undefined, flows: readonly CoachFlow[], keys: readonly string[], at: string): { counted: Rule[]; rules: Rule[] } {
+  const met = rulesMet(rules, item, flows, keys);
+  if (met.length === 0 || met.some((x) => x.rule.watch !== true)) return { counted: [], rules: [...rules] };
+  const counted: Rule[] = [];
+  const next = rules.map((r) => {
+    const hit = met.find((x) => x.rule === r);
+    if (hit === undefined) return r;
+    const one: Rule = { ...r, would: (r.would ?? 0) + 1, seen: [{ at: clipped(at), item: clipped(hit.item.title) }, ...(r.seen ?? [])].slice(0, SEEN_KEPT) };
+    counted.push(one);
+    return one;
+  });
+  return { counted, rules: next };
+}
+
+/** A rule on watch made to hold: what it counted while it watched goes, and it holds from the next call. */
+export function holding(rule: Rule): Rule {
+  const { watch: _watch, would: _would, seen: _seen, ...kept } = rule;
+  return kept;
+}
+
+/**
+ * What the pending-rule mark holds once a press asked for a rule: the practice's id and whether the rule is to start on
+ * watch (改成规定，先观察), as one JSON text, so no id can read as another id with a mode; and that mark read back. A
+ * mark that is no such text is a practice's id alone, as a build before watch wrote it.
+ */
+export const pendingRule = (id: string, watch: boolean): string => JSON.stringify({ id, watch });
+export function pendingRuleOf(mark: string): { id: string; watch: boolean } {
+  try {
+    const v: unknown = JSON.parse(mark);
+    if (isObj(v) && typeof v["id"] === "string" && typeof v["watch"] === "boolean") return { id: v["id"], watch: v["watch"] };
+  } catch { /* an id alone */ }
+  return { id: mark, watch: false };
 }
 
 /** Whether a work item stands past a step (it is met): what a rule reads. */
@@ -324,9 +438,9 @@ export const RULE_TOOL = {
 /** What the model is told once about proposals. */
 export const GROWTH_PROMPT = "Gemworks: the flows grow from what happens here. When the same thing keeps being done at the same place in a kind of work, or several work items in a row fit none of the flows, propose it with the gemworks `propose` tool; the person accepts or declines on the flow tab.";
 
-/** What is said for the person when they press 改成规定: the model writes the rule with the rule tool. */
-export function ruleAsk(practice: { id: string; flow: string; step: string; text: string }, flowTitle: string, stepTitle: string): string {
-  return `把做法「${practice.text}」改成规定（${flowTitle} · ${stepTitle}，id ${practice.id}）：用 gemworks 的 rule 工具写下它要拦的命令（工具键）和必须先满足的那一步。`;
+/** What is said for the person when they press 改成规定: the model writes the rule with the rule tool. `watch`: the rule starts on watch. */
+export function ruleAsk(practice: { id: string; flow: string; step: string; text: string }, flowTitle: string, stepTitle: string, watch = false): string {
+  return `把做法「${practice.text}」改成规定${watch ? "，先观察不拦" : ""}（${flowTitle} · ${stepTitle}，id ${practice.id}）：用 gemworks 的 rule 工具写下它要拦的命令（工具键）和必须先满足的那一步。`;
 }
 
 /** A work item with the facts that expire taken back: the work changed after them, so they are to be met again. */
@@ -339,11 +453,11 @@ export function expireEvent(item: WorkItem, steps: readonly string[], needs: str
 
 /**
  * A flow exported as one GEML document: its route (the flow), its practices with where each came from, its rules —
- * the flow tab's manual for it. The person's own layer stays home.
+ * the flow tab's manual for it. The person's own layer stays home, and so does what a rule counted here.
  */
 export function exportText(flow: CoachFlow, practices: readonly import("./practices.js").Practice[], rules: readonly Rule[]): string {
   const mine = practices.filter((p) => p.flow === flow.name && p.deleted !== true && p.layer !== "personal").map(({ layer: _layer, session: _session, turn: _turn, ...p }) => p);
-  const held = rules.filter((r) => r.flow === flow.name).map(({ layer: _layer, held: _held, ...r }) => r);
+  const held = rules.filter((r) => r.flow === flow.name).map(({ layer: _layer, held: _held, would: _would, seen: _seen, ...r }) => r);
   return `${flowText(flow)}\n=== data {#practices format=jsonl}\n${mine.map((p) => `${JSON.stringify(p)}\n`).join("")}===\n\n=== data {#rules format=jsonl}\n${held.map((r) => `${JSON.stringify(r)}\n`).join("")}===\n`;
 }
 

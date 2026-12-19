@@ -112,6 +112,11 @@ As you work, the flows grow, and shrink too:
    changed, or names hard to make sense of, new words for them; when a step was skipped in 4 of a flow's last 5, taking
    it out. Nothing changes unless you agree.
 4. When a practice must be kept, press "Make it a rule": until that step is met, the calls it covers are refused.
+   When you can't tell yet whether it would hold the wrong calls, press "Make it a rule, on watch first" under the
+   practice's ⋯ instead: a rule on watch holds nothing, and counts the calls it would have held, keeping when the
+   last three came and which work item was under way. The command itself is not kept, since a command line can
+   carry a secret. The rule is a card on top of the flow tab; press "Let it hold" once it reads right, or "Delete".
+   The team's rules (`.gemworks/rules.geml` in the repository) have no watch: whatever is written there holds.
 
 Practices sit in three layers: your **personal** ones follow you into every project, the **project**'s stay
 with this project, and "Share with the team" writes one into the repository's `.gemworks/`, so your teammates

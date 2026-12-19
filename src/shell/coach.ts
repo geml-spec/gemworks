@@ -518,7 +518,7 @@ export function growthDays(f: CoachFlow, practices: readonly Practice[], proposa
       : p.status === "accepted" ? (p.by === "reference" ? t("加回「{0}」", title) : t("加了一步「{0}」", title)) : t("提议加一步「{0}」，已拒绝", title);
     at(p.at).parts.push(words);
   }
-  for (const r of rules.filter((x) => x.flow === f.name)) at(r.at).parts.push(t("{0} 新增规定", stepWords(r.requires)));
+  for (const r of rules.filter((x) => x.flow === f.name)) at(r.at).parts.push(t(r.watch === true ? "{0} 新增规定（观察中）" : "{0} 新增规定", stepWords(r.requires)));
   return [...byDay.entries()].sort(([a], [b]) => (a < b ? 1 : -1)).map(([key, d]) => ({ key, day: d.day, text: [d.parts.join("；"), ...d.why].join(" — ") }));
 }
 
@@ -566,9 +566,37 @@ function practiceRows(p: Practice, t: T, o: ManualOptions, replaced?: Practice):
   return [row, menuRow(key, [
     // Said as what a press does: a layer's name alone read as a fact about the practice, not as a press.
     { key: `practice-layer-${p.id}`, label: p.layer === "personal" ? t("改成项目") : t("改成个人"), action: { op: "practice-layer", id: p.id, layer: p.layer === "personal" ? "project" : "personal" } },
+    // A rule that starts on watch: it counts the calls it would hold and holds none until the person lets it.
+    ...(p.flow !== "*" && p.step !== "*" ? [{ key: `practice-watch-${p.id}`, label: t("改成规定，先观察"), action: { op: "practice-rule" as const, id: p.id, watch: true as const } }] : []),
     // Shared: a step's practice into the team's file in the repository; one for every time, into CLAUDE.md (read every turn), shown to the person first.
     p.flow !== "*" ? { key: `practice-share-${p.id}`, label: t("分享给团队"), action: { op: "practice-share" as const, id: p.id } } : { key: `practice-claude-${p.id}`, label: t("写进 CLAUDE.md"), action: { op: "practice-claude-md" as const, id: p.id } },
   ], t)];
+}
+
+/**
+ * The rules on watch, each a card on top of the flow tab, whatever flow it is of and whether that flow is shown: where
+ * it would hold (its flow, the step it waits on), how often it would have held a call, the last calls it met, and the
+ * person's presses (开始拦, 删除). Only a project rule watches; the team's always hold (growth.ts readRule).
+ */
+export function watchRows(rules: readonly Rule[], flows: readonly CoachFlow[], t: T): BoardRow[] {
+  const watching = rules.filter((r) => r.watch === true && r.layer === "project");
+  return watching.map((r, n): BoardRow => {
+    const flow = flows.find((f) => f.name === r.flow);
+    const where = r.flow === "*" ? t("每条流程") : flow?.title ?? r.flow;
+    const step = (flow ?? flows.find((f) => f.states.some((s) => s.id === r.requires)))?.states.find((s) => s.id === r.requires)?.title ?? r.requires;
+    const would = r.would ?? 0;
+    // A file written by hand can repeat an id: the rows' keys stay apart, and a press reaches every rule on watch that has it.
+    const key = watching.findIndex((x) => x.id === r.id) === n ? r.id : `${r.id}-${n}`;
+    return {
+      kind: "card", key: `rule-watch-${key}`, icon: "ask", verb: t("观察中"),
+      title: would > 0 ? t("规定「{0}」本来会拦的调用：{1} 次", r.text, would) : t("规定「{0}」还没遇到会拦的调用", r.text),
+      detail: [t("{0} ·「{1}」没满足时拦 {2}；观察中只记不拦", where, step, r.key), ...(r.seen ?? []).map((x) => t("本来会拦：{0}，在做「{1}」", Number.isNaN(Date.parse(x.at)) ? x.at : `${localDay(x.at).day} ${hhmm(x.at)}`, x.item))],
+      actions: [
+        { key: `rule-hold-${key}`, label: t("开始拦"), ...(would > 0 ? { primary: true } : {}), action: { op: "rule-hold", id: r.id } },
+        { key: `rule-delete-${key}`, label: t("删除"), action: { op: "rule-delete", id: r.id, confirm: { question: t("删除规定「{0}」？", r.text), yes: t("删除") } } },
+      ],
+    };
+  });
 }
 
 /** The corrections a card quotes, one line a day: `10-28「…」「…」`. */
@@ -638,6 +666,8 @@ export function manualRows(items: readonly WorkItem[], flows: readonly CoachFlow
     // How the flows run, said once for the page: no one picks them, and they hold nothing up but a rule.
     { kind: "text", text: t("这些流程自动套用，不用你选：每轮结束，模型把手上的事归到一条，报它过了哪几步。只提醒、不拦；改成规定的做法（🔒）才拦。"), tone: "dim" },
     ...ledgerCardRows(o.ledger?.cards ?? [], flows, t),
+    // The rules on watch: how often each would have held a call and the last calls it met, for the person to let it hold or take it out.
+    ...watchRows(o.rules ?? [], flows, t),
   ];
   const waiting = (o.proposals ?? []).filter((p) => p.status === "open");
   // A new kind of work proposed: on top, before the flows.
@@ -692,7 +722,7 @@ export function manualRows(items: readonly WorkItem[], flows: readonly CoachFlow
       rows.push({ kind: "step", key: `step-${f.name}-*`, title: t("本流程通用："), need: "", judge: "", judgeKind: "model", prevents: "", here: false, final: false, ...more("*") }, ...own("*"));
     }
     for (const s of f.states) {
-      const held = (o.rules ?? []).filter((r) => (r.flow === f.name || r.flow === "*") && r.requires === s.id).map((r) => t("规定：{0}", r.text) + (r.held !== undefined && r.held > 0 ? ` · ${t("已拦截 {0} 次", r.held)}` : ""));
+      const held = (o.rules ?? []).filter((r) => (r.flow === f.name || r.flow === "*") && r.requires === s.id && r.watch !== true).map((r) => t("规定：{0}", r.text) + (r.held !== undefined && r.held > 0 ? ` · ${t("已拦截 {0} 次", r.held)}` : ""));
       // The work standing at this step: shaded, and said under it (the one by its title, several by how many).
       const standing = going.filter((x) => x.p?.here === s.id);
       const on = standing.length === 1 ? t("← {0} 在此步", (standing[0] as Placed).i.title) : standing.length > 1 ? t("← {0} 项在此步", standing.length) : undefined;

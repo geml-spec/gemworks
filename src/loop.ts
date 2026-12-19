@@ -17,7 +17,7 @@ import { BRIEF_TOOL, briefText, decisionsOfItem, NO_BRIEF } from "./core/brief.j
 import { practiceCounts, type PracticeCount } from "./core/corrections.js";
 import { readLedger } from "./store/corrections.js";
 import { keysOf } from "./core/dictionary.js";
-import { ANSWER_TOOL, applyToFlow, renameContext, flowText, GROWTH_PROMPT_ON_BOARD, isRulesFile, newFlow, newProposals, parseProposals, parseRules, PROPOSE_TOOL_ON_BOARD, proposalsText, ruleRefusal, RULES_FILE_HELD, rulesText, type Proposal } from "./core/growth.js";
+import { ANSWER_TOOL, applyToFlow, renameContext, flowText, GROWTH_PROMPT_ON_BOARD, hasRulesBlock, isRulesFile, newFlow, newProposals, parseProposals, parseRules, PROPOSE_TOOL_ON_BOARD, proposalsText, ruleRefusal, RULES_FILE_HELD, rulesText, rulesWatched, type Proposal, type Rule } from "./core/growth.js";
 import { CLAUDE_CODE_TOOLS, type HostTools } from "./core/host-tools.js";
 import { GEML_DIR } from "./core/layout.js";
 import { PRACTICE_PROMPT, PRACTICE_TOOL, practiceAnswer, practiceContext } from "./core/practice-tool.js";
@@ -25,6 +25,7 @@ import { newPractices } from "./core/practices.js";
 import { currentTurn, type SessionEvent } from "./core/session-log.js";
 import { COACH_FLOWS, readCoachFlow, ruleItem, turnItem, WORK_TOOL, workContext, workEvents, workItemsOf, workPrompt, type CoachFlow, type WorkItem } from "./core/work.js";
 import { handleRequest } from "./bridge.js";
+import { writeAtomic } from "./host-fs.js";
 import { journalBaseOf } from "./host-git.js";
 import { readPractices, writePractices } from "./store/practices.js";
 import { appendSession, readSessions } from "./store/sessions.js";
@@ -93,32 +94,71 @@ function writtenPaths(input: Readonly<Record<string, unknown>>): string[] {
   return one !== undefined ? [one] : [];
 }
 
+/** How often, and how far apart, a rules file that does not read whole is read again: another process may be writing it just then. */
+const RULES_READ_TRIES = 3;
+const RULES_READ_WAIT_MS = 10;
+
+/** A rules file's text; undefined when there is no file, empty when it cannot be read. */
+function rulesTextAt(path: string): string | undefined {
+  try { return readFileSync(path, "utf8"); } catch (e) { return (e as NodeJS.ErrnoException).code === "ENOENT" ? undefined : ""; }
+}
+
+/**
+ * A rules file's rules, as parseRules reads them from whatever text the file gives. No file is no rules. A text that
+ * is not whole (hasRulesBlock) is read again a few times, in case another process is writing it; `known` is false when
+ * it never read whole: the call is judged by the rules that were read, and nothing is written back over the file.
+ */
+function rulesAt(path: string, layer: Rule["layer"]): { rules: Rule[]; known: boolean } {
+  let text = "";
+  for (let n = 0; n < RULES_READ_TRIES; n++) {
+    const read = rulesTextAt(path);
+    if (read === undefined) return { rules: [], known: true };
+    text = read;
+    if (hasRulesBlock(text)) return { rules: parseRules(text, layer), known: true };
+    if (n < RULES_READ_TRIES - 1) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, RULES_READ_WAIT_MS);
+  }
+  return { rules: parseRules(text, layer), known: false };
+}
+
 /**
  * What holds a tool call, as the Claude Code module's ruleHold has it: a write to a file that keeps rules (they are the
  * person's to change), or a rule of the project (`.geml/rules.geml`) or the team (`.gemworks/rules.geml`) whose key the
  * call matches while the step it requires is unmet on this session's work item; a project rule that held counts it.
+ * A rule on watch holds nothing and counts what it would have held, at `now`.
  * The call's keys are read under Claude Code's tool names, as rules are written: the host's shell is `Bash`, its tool
  * named write `Write`, its other write tools `Edit`. Undefined lets the call through, and so does anything that fails.
+ * Nothing is kept here from one call to the next: a rules file that cannot be read at all holds nothing.
  */
-export function ruleHold(root: string, session: string, tool: string, input: Readonly<Record<string, unknown>>, tools: HostTools = CLAUDE_CODE_TOOLS): string | undefined {
+export function ruleHold(root: string, session: string, tool: string, input: Readonly<Record<string, unknown>>, tools: HostTools = CLAUDE_CODE_TOOLS, now: string = new Date().toISOString()): string | undefined {
   try {
     const writes = tools.write.includes(tool);
     const paths = writes ? writtenPaths(input) : [];
     if (paths.some(isRulesFile)) return RULES_FILE_HELD;
     const file = join(gemlHome(root), "rules.geml");
-    const project = parseRules(readAt(file) ?? "", "project");
-    const rules = [...project, ...parseRules(readAt(join(root, ".gemworks", "rules.geml")) ?? "", "team")];
-    if (rules.length === 0) return undefined;
+    const teamFile = join(root, ".gemworks", "rules.geml");
+    // No rule in either file as it reads now: nothing to judge, and none of the slower reads below.
+    if ([[file, "project"] as const, [teamFile, "team"] as const].every(([path, layer]) => parseRules(rulesTextAt(path) ?? "", layer).length === 0)) return undefined;
     const flows = coachFlowsAt(root);
     // The item this session was last about: one it just finished holds nothing, and lets no older item hold the call.
     const item = ruleItem(workItemsAt(root, flows), session);
     if (item === undefined) return undefined;
     const name = tools.run.includes(tool) ? "Bash" : writes ? (tool.toLowerCase() === "write" ? "Write" : "Edit") : tool;
     const keys = paths.length > 0 ? paths.map((p) => `${name}(${p.replace(/\\/g, "/")})`) : keysOf(name, input, CLAUDE_CODE_TOOLS.run, CLAUDE_CODE_TOOLS.write);
-    const held = ruleRefusal(rules, item, flows, keys);
-    if (held === undefined) return undefined;
-    if (held.rule.layer === "project") {
-      try { writeFileSync(file, rulesText(project.map((r) => (r.id === held.rule.id ? { ...r, held: (r.held ?? 0) + 1 } : r))), "utf8"); } catch { /* counted another time */ }
+    // The rules are read here, after the slower reads above and right before the count is written back: a press on a
+    // board in between (开始拦, 删除) is what this call is judged by. The read and the write are not one step, so a press
+    // that lands in the instant between them can still be written over; the file itself is replaced whole, never half.
+    const project = rulesAt(file, "project");
+    const held = ruleRefusal([...project.rules, ...rulesAt(teamFile, "team").rules], item, flows, keys);
+    if (held === undefined) {
+      // A rule on watch holds nothing: a project rule that would have held the call counts it, with when and during which work.
+      const watched = rulesWatched(project.rules, item, flows, keys, now);
+      if (project.known && watched.counted.length > 0) {
+        try { writeAtomic(file, rulesText(watched.rules)); } catch { /* counted another time */ }
+      }
+      return undefined;
+    }
+    if (project.known && held.rule.layer === "project") {
+      try { writeAtomic(file, rulesText(project.rules.map((r) => (r === held.rule ? { ...r, held: (r.held ?? 0) + 1 } : r)))); } catch { /* counted another time */ }
     }
     return held.reason;
   } catch {

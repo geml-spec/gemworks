@@ -36,7 +36,7 @@ import { ANYWHERE_FOLDED, COACH_FLOWS, closeEvent, flowsIn, goneOnSent, holdEven
 import type { CoachFlow, CoachFocus, Doing, GoneOn, WorkGroup, WorkItem } from "./coach.js";
 import { envParts, remoteInPlay } from "./env.js";
 import type { AttachedClient, HostInfo } from "./env.js";
-import { applyToFlow, exportText as flowExport, flowText, newFlow, newProposals, parseProposals, parseRules, proposalsText, referenceName, referenceProposals, ruleAsk, rulesText, skippedSteps } from "./growth.js";
+import { applyToFlow, exportText as flowExport, flowText, hasRulesBlock, holding, newFlow, newProposals, parseProposals, parseRules, pendingRule, pendingRuleOf, proposalsText, referenceName, referenceProposals, ruleAsk, rulesText, sharedRule, skippedSteps } from "./growth.js";
 import type { Proposal, Rule } from "./growth.js";
 import { inboxItems, othersWaiting, pendingList } from "./inbox.js";
 import type { InboxItem } from "./inbox.js";
@@ -257,7 +257,7 @@ export async function capture($: BoardHost, platform: string): Promise<void> {
 /** A press on the band or the board: what it does. */
 export async function act($: BoardHost, action: BoardAction, surface?: string): Promise<void> {
   // An entry of a flow-tab menu closes the menu, whatever it then does.
-  if (['practice-layer', 'practice-share', 'practice-claude-md', 'flow-share', 'flow-export', 'manual-open', 'manual-anywhere'].includes(action.op)) await update($, manualMenuSlot, () => null)
+  if (['practice-layer', 'practice-share', 'practice-claude-md', 'flow-share', 'flow-export', 'manual-open', 'manual-anywhere'].includes(action.op) || (action.op === 'practice-rule' && action.watch === true)) await update($, manualMenuSlot, () => null)
   // A view change first, before anything is read: a tab, a filter, a fold or a menu shows at once.
   switch (action.op) {
     case 'manual-menu': await update($, manualMenuSlot, () => action.key); return
@@ -449,8 +449,9 @@ export async function act($: BoardHost, action: BoardAction, surface?: string): 
       const practice = ((await practicesKept($))?.list ?? []).find((x) => x.id === action.id)
       const flow = (await coachFlowsKept($)).find((f) => f.name === practice?.flow)
       if (practice === undefined || flow === undefined) return
-      await update($, pendingRuleSlot, () => practice.id)
-      await act($, { op: 'say', text: ruleAsk(practice, flow.title, flow.states.find((st) => st.id === practice.step)?.title ?? practice.step) }, surface)
+      const watch = action.watch === true
+      await update($, pendingRuleSlot, () => pendingRule(practice.id, watch))
+      await act($, { op: 'say', text: ruleAsk(practice, flow.title, flow.states.find((st) => st.id === practice.step)?.title ?? practice.step, watch) }, surface)
       return
     }
     // A flow shared with the team: its route (when the project changed it), its rules and its practices, into the repository's .gemworks/; the person commits.
@@ -460,13 +461,19 @@ export async function act($: BoardHost, action: BoardAction, surface?: string): 
       const flow = (await coachFlowsKept($)).find((f) => f.name === action.flow)
       if (repo === null || geml === null || flow === undefined) return
       const t = await wordsNow($)
+      // The rules are read first, the project's and the team's, before anything is written: what is written back must
+      // not undo a press made on another session's board since, and a file that does not read whole is not written over.
+      const fresh = await rulesFresh($)
+      // A rule still on watch stays the project's: the team gets a rule once it holds, and without what it counted here.
+      const mine = fresh.rules.filter((r) => r.flow === flow.name && r.layer === 'project' && r.watch !== true)
+      const teamFile = `${repo}/.gemworks/rules.geml`
+      const teamText = await $.fs.read(teamFile).then(String, () => null)
+      const team = teamText !== null && hasRulesBlock(teamText) ? parseRules(teamText, 'team') : teamText === null && !(await $.fs.exists(teamFile).catch(() => true)) ? [] : null
+      if (mine.length > 0 && (!fresh.read || team === null)) { $.ui.toast(t('规定文件读不全（是空的，或缺结尾的 ===），这次没有分享；修好或删掉它再试')); return }
       if (flow.diff !== undefined) await $.fs.write(`${repo}/.gemworks/flows/${flow.name}.geml`, flowText(flow))
-      const rules = await rulesKept($)
-      const mine = rules.filter((r) => r.flow === flow.name && r.layer === 'project')
-      if (mine.length > 0) {
-        const teamText = await $.fs.read(`${repo}/.gemworks/rules.geml`).then(String, () => '')
-        await $.fs.write(`${repo}/.gemworks/rules.geml`, rulesText([...parseRules(teamText, 'team'), ...mine.map((r) => ({ ...r, layer: 'team' as const }))]))
-        await saveRules($, rules.map((r) => (mine.includes(r) ? { ...r, layer: 'team' as const } : r)))
+      if (mine.length > 0 && team !== null) {
+        await $.fs.write(teamFile, rulesText([...team, ...mine.map(sharedRule)]))
+        await saveRules($, fresh.rules.map((r) => (mine.includes(r) ? sharedRule(r) : r)))
       }
       const ids = ((await practicesKept($))?.list ?? []).filter((p) => p.flow === flow.name && p.layer === 'project' && p.deleted !== true).map((p) => p.id)
       if (ids.length > 0) {
@@ -551,6 +558,8 @@ export async function act($: BoardHost, action: BoardAction, surface?: string): 
       if (filter !== undefined) await update($, filterSlot, () => filter)
       // The outward actions let through, read when the tab that lists them is chosen: no session start pays for them.
       if (action.tab === 'tools') $.clock.after(0, () => { void outwardChanged($, {}).catch(() => undefined) })
+      // The rules, read when the tab that shows them is chosen: a rule on watch counts in whichever session meets its call.
+      if (action.tab === 'flow') $.clock.after(0, () => { void rulesFresh($).catch(() => undefined) })
       if (action.tab === 'sessions') {
         // Chosen anew, the sessions tab's memory and decisions start on their first page: a page kept from before is a tree the desktop may not take.
         await update($, decisionsShownSlot, () => 20)
@@ -677,6 +686,17 @@ export async function act($: BoardHost, action: BoardAction, surface?: string): 
       await saveProposals($, [...(await proposalsKept($)), back])
       return
     }
+    // 开始拦, 删除 (asked first) on a rule on watch: the project's own rule, read again first, since each call it would
+    // have held is counted on disk. Only the rule on watch is changed: one that holds, were it to share the id, stays.
+    case 'rule-hold':
+    case 'rule-delete': {
+      const fresh = await rulesFresh($)
+      const pressed = (r: Rule): boolean => r.id === action.id && r.layer === 'project' && r.watch === true
+      if (!fresh.read) { $.ui.toast(t('规定文件读不全（是空的，或缺结尾的 ===），没有改动；修好或删掉它再试')); return }
+      if (!fresh.rules.some(pressed)) return
+      await saveRules($, action.op === 'rule-hold' ? fresh.rules.map((r) => (pressed(r) ? holding(r) : r)) : fresh.rules.filter((r) => !pressed(r)))
+      return
+    }
     // A person's option: taken on its own work item, then put in the prompt box in their words, so the model hears what they chose once they send it.
     case 'advance': {
       const res = await $.request({ op: 'advance', to: action.to }, BRIDGE_TIMEOUT_MS, action.file)
@@ -800,6 +820,7 @@ export async function act($: BoardHost, action: BoardAction, surface?: string): 
       $.clock.after(0, () => { void loadMemory($) })
       const expand = action.expand
       if (expand !== undefined) await update($, manualExpandedSlot, () => [...expand])
+      if (action.tab === 'flow') $.clock.after(0, () => { void rulesFresh($).catch(() => undefined) })
       const opened = await openBoard($, action.tab)
       if (!opened.isPlaced) $.ui.toast(boardText(opened.reason))
       return
@@ -1451,14 +1472,42 @@ export async function loadGrowth($: BoardHost): Promise<void> {
   if (geml === null) return
   const readAt = async (p: string): Promise<string> => $.fs.read(p).then(String, () => '')
   const proposals = parseProposals(await readAt(`${geml}/proposals.geml`))
-  const root = await read($, rootSlot)
-  const rules = [...parseRules(await readAt(`${geml}/rules.geml`), 'project'), ...(root !== null ? parseRules(await readAt(`${root}/.gemworks/rules.geml`), 'team') : [])]
   await update($, proposalsSlot, () => proposals as unknown as GemworksJson)
-  await update($, rulesSlot, () => rules as unknown as GemworksJson)
+  // The rules as rulesFresh reads them: a file that cannot be read just then leaves the ones kept.
+  await rulesFresh($)
 }
 
 export async function proposalsKept($: BoardHost): Promise<Proposal[]> { return ((await read($, proposalsSlot)) as unknown as Proposal[] | null) ?? [] }
 export async function rulesKept($: BoardHost): Promise<Rule[]> { return ((await read($, rulesSlot)) as unknown as Rule[] | null) ?? [] }
+/**
+ * The rules read again from their files, kept, and given back: what a count or a press is written on, so neither writes
+ * over what another session's board did since this one read them. The rules are whatever parseRules reads from each
+ * file's text, and a file that is not there holds none. `read` says the project's rules may be written back: its file
+ * was read whole (hasRulesBlock) or is not there. A file that is there but cannot be read, or does not read whole
+ * (empty, cut short while another process writes it, its closing line lost), may hold more than was read, so nothing is
+ * written over it. On a host whose kept rules decide what its calls are held by (`can.holds`), such a file takes no hold
+ * off: the rules kept from before stay, unless none were kept. Elsewhere the board shows what the file reads, as the
+ * hooks judge by it.
+ */
+export async function rulesFresh($: BoardHost): Promise<{ rules: Rule[]; read: boolean }> {
+  const kept = await rulesKept($)
+  const geml = await gemlDir($)
+  if (geml === null) return { rules: kept, read: false }
+  const root = await read($, rootSlot)
+  const layer = async (path: string, of: Rule['layer']): Promise<{ rules: Rule[]; read: boolean }> => {
+    const text = await $.fs.read(path).then(String, () => null)
+    if (text !== null && hasRulesBlock(text)) return { rules: parseRules(text, of), read: true }
+    // Said to be gone, it holds no rules; when that could not be asked, it is taken to be there.
+    if (text === null && !(await $.fs.exists(path).catch(() => true))) return { rules: [], read: true }
+    const before = kept.filter((r) => r.layer === of)
+    return { rules: $.can.holds === true && before.length > 0 ? before : parseRules(text ?? '', of), read: false }
+  }
+  const project = await layer(`${geml}/rules.geml`, 'project')
+  const team = root !== null ? (await layer(`${root}/.gemworks/rules.geml`, 'team')).rules : kept.filter((r) => r.layer === 'team')
+  const rules = [...project.rules, ...team]
+  await update($, rulesSlot, () => rules as unknown as GemworksJson)
+  return { rules, read: project.read }
+}
 /** The outward actions let through read again, after `change`. */
 export async function outwardChanged($: BoardHost, change: { forget?: string[] }): Promise<void> { await loadOutward($, change) }
 
@@ -2414,12 +2463,13 @@ export async function bandNow($: BoardHost, t: T, o: { gap: string | null; retry
 
 /**
  * The rule tool: the rule for the practice whose 改成规定 the person pressed on this board, and for no other; what it
- * says back to the model.
+ * says back to the model. Whether the rule starts on watch is the press's to say, never an argument of the tool.
  */
 export async function writeRule($: BoardHost, args: Record<string, unknown>): Promise<string> {
-  const pending = await read($, pendingRuleSlot)
+  const mark = await read($, pendingRuleSlot)
+  const pending = mark !== null ? pendingRuleOf(mark) : null
   const id = typeof args['practice'] === 'string' ? args['practice'] : ''
-  if (pending === null || pending !== id) return 'Not recorded: a rule is written only for the practice whose 改成规定 the person pressed.'
+  if (pending === null || pending.id !== id) return 'Not recorded: a rule is written only for the practice whose 改成规定 the person pressed.'
   const practice = ((await practicesKept($))?.list ?? []).find((p) => p.id === id)
   const flow = (await coachFlows($)).find((f) => f.name === practice?.flow)
   const requires = typeof args['requires'] === 'string' ? args['requires'] : ''
@@ -2427,11 +2477,17 @@ export async function writeRule($: BoardHost, args: Record<string, unknown>): Pr
   if (practice === undefined || flow === undefined) return 'Not recorded: that practice is gone.'
   if (!flow.states.some((st) => st.id === requires && !st.final)) return `Not recorded: ${flow.name} has no step "${requires}" (${flow.states.map((st) => st.id).join(', ')}).`
   if (key === '' || !/^[A-Za-z_][\w.-]*(\(.*\))?$/s.test(key)) return 'Not recorded: key is a tool key, as Bash(npm run deploy*).'
-  await loadGrowth($)
+  // The rules as their file has them now: the new one is written after them, over nothing this session has not read.
+  const fresh = await rulesFresh($)
+  if (!fresh.read) return "Not recorded: the project's rules file (.geml/rules.geml) does not read whole (it is empty, or its rules block is not closed by a === line), so nothing is written over it. Tell the person; it is theirs to mend or delete. Do not call the rule tool again until they have."
   const at = await nowIso($)
   const text = typeof args['text'] === 'string' && args['text'].trim() !== '' ? args['text'].trim() : practice.text
-  const rule: Rule = { id: `r${Date.parse(at).toString(36).slice(-6)}`, flow: flow.name, requires, key, text, why: practice.why, at, layer: 'project', from: `practice:${practice.id}` }
-  await saveRules($, [...(await rulesKept($)), rule])
+  const rule: Rule = { id: `r${Date.parse(at).toString(36).slice(-6)}`, flow: flow.name, requires, key, text, why: practice.why, at, layer: 'project', from: `practice:${practice.id}`, ...(pending.watch ? { watch: true } : {}) }
+  await saveRules($, [...fresh.rules, rule])
   await update($, pendingRuleSlot, () => null)
-  return `Rule written: ${key} is held while «${flow.states.find((st) => st.id === requires)?.title ?? requires}» is unmet.`
+  const step = flow.states.find((st) => st.id === requires)?.title ?? requires
+  // On watch it holds nothing, and whether it ever does is the person's press: the model is told so, not asked to act on it.
+  return pending.watch
+    ? `Rule written, on watch: a call matching ${key} while «${step}» is unmet is counted, not held. It holds only once the person presses 开始拦 on the flow tab.`
+    : `Rule written: ${key} is held while «${step}» is unmet.`
 }

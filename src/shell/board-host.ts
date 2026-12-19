@@ -31,6 +31,12 @@ export interface HostCan {
   readonly critique: boolean;
   /** Split a conversation or take turns out of it (Claude Code's transcripts, through its split-session skill). */
   readonly edit: boolean;
+  /**
+   * The rules this board keeps are the ones its host's calls are held by (the Claude Code module, which judges a call
+   * from what it keeps). Elsewhere a hook reads the rules files at every call and the board only draws them, so the
+   * board shows what the files hold and never rules it kept from before.
+   */
+  readonly holds?: boolean;
 }
 
 export interface BoardHost {

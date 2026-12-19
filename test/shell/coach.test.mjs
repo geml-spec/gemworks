@@ -346,7 +346,8 @@ test("the manual's practices: listed on the flow opened, each on its step, its t
   assert.deepEqual([bug[wide].title, bug[wide + 1].key], ["本流程通用：", "practice-p2"]);
   // ⋯ opens a menu under the row: a practice's layer and sharing; a flow's sharing and exporting. Its ⋯ then closes it.
   const menuOf = (menu, key) => { const r = manualRows(items, flows, practices, t, { focus: null, expanded: ["bugfix", "*"], now: "2026-10-26T00:00:00Z", menu }); const at = r.findIndex((x) => x.key === key); return [r[at + 1].kind, r[at + 1].items.map((b) => [b.label, b.action])]; };
-  assert.deepEqual(menuOf("practice:p1", "practice-p1"), ["menu", [["改成个人", { op: "practice-layer", id: "p1", layer: "personal" }], ["分享给团队", { op: "practice-share", id: "p1" }], ["取消", { op: "manual-menu", key: null }]]]);
+  assert.deepEqual(menuOf("practice:p1", "practice-p1"), ["menu", [["改成个人", { op: "practice-layer", id: "p1", layer: "personal" }], ["改成规定，先观察", { op: "practice-rule", id: "p1", watch: true }], ["分享给团队", { op: "practice-share", id: "p1" }], ["取消", { op: "manual-menu", key: null }]]]);
+  // A practice for every time hangs on no step, so no rule can be made of it, on watch or not.
   assert.deepEqual(menuOf("practice:p4", "practice-p4")[1].map(([l]) => l), ["改成项目", "写进 CLAUDE.md", "取消"]);
   assert.deepEqual(menuOf("flow:bugfix", "manual-bugfix"), ["menu", [["分享给团队", { op: "flow-share", flow: "bugfix" }], ["导出", { op: "flow-export", flow: "bugfix" }], ["取消", { op: "manual-menu", key: null }]]]);
   assert.deepEqual(manualRows(items, flows, practices, t, { focus: null, expanded: ["bugfix"], now: "2026-10-26T00:00:00Z", menu: "practice:p1" }).find((r) => r.key === "practice-p1").actions.at(-1).action, { op: "manual-menu", key: null });

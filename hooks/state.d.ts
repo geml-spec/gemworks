@@ -222,7 +222,7 @@ declare module 'claude-code' {
       rules: GemworksJson
       /** The project dictionary's keys that let a call through in every state (core/outward.ts): null until read. */
       outward: string[] | null
-      /** The practice whose 改成规定 was pressed: the one practice the rule tool may write a rule for. */
+      /** The practice whose 改成规定 was pressed, the one practice the rule tool may write a rule for, and whether its rule starts on watch: growth.ts pendingRule's text, read back with pendingRuleOf, never compared with an id. */
       pendingRule: string | null
     }
   }

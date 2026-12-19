@@ -1283,7 +1283,7 @@ test('新学到 n 条 on the band is a press: the flow tab opens with the flows 
   const again = await $.ui.mount({ plugin: 'gemworks', surface: 'desktop', component: 'Pane', requestId: 'gemworks-board', props: PANE })
   tree = (await again.drawn()) as unknown as Drawn
   const menu = findKey(tree, 'manual-menu-row-practice:p2') as Drawn
-  expect(buttons(menu).map((b) => keyOf(b))).toEqual(['practice-layer-p2', 'practice-share-p2', 'manual-menu-close-practice:p2'])
+  expect(buttons(menu).map((b) => keyOf(b))).toEqual(['practice-layer-p2', 'practice-watch-p2', 'practice-share-p2', 'manual-menu-close-practice:p2'])
   expect(holds(findKey(tree, 'step-bugfix-fix') as Drawn, 'practice-layer-p2')).toBe(true)
   await again.press({ key: 'practice-layer-p2' })
   await again.unmount()
@@ -3902,3 +3902,107 @@ test('what another session did to an item after this one last read the record st
   expect(String(again.text ?? again.result), 'taken up again when said').not.toContain(', done)')
 })
 
+
+test('a rule on watch lets the call it would hold run and counts it in the project\'s rules, with when and during which work and none of the call\'s words; 开始拦 on its card makes it hold', async ($, on) => {
+  const w = world(on)
+  w.workflow = false
+  w.sessionsDir = LOGS
+  const ran: string[] = []
+  on('tool.call', { tool: 'Bash' }, ($, e) => { ran.push(String(e.command)); return { result: { stdout: 'ok', stderr: '', interrupted: false }, text: 'ok' } })
+  on('prompt.submit', ($, e) => ({ text: e.text }))
+  w.files.set(`${ROOT}/.geml/coach/bugfix.geml`, BUGFIX_JUDGED)
+  const RULES = `${ROOT}/.geml/rules.geml`
+  const kept = (): Record<string, unknown>[] => String(w.files.get(RULES) ?? '').split('\n').filter((l) => l.startsWith('{')).map((l) => JSON.parse(l) as Record<string, unknown>)
+  const file = (r: Record<string, unknown>[]) => `=== meta\ntitle = "规定"\n===\n\n=== data {#rules format=jsonl}\n${r.map((x) => `${JSON.stringify(x)}\n`).join('')}===\n`
+  const rule = { id: 'r1', flow: 'bugfix', requires: 'confirm', key: 'Bash(node scripts/sync-dev.mjs*)', text: '三道门都过才同步', why: '', at: '2026-12-01T00:00:00.000Z', watch: true }
+  w.files.set(RULES, file([rule]))
+  const clock = await start($, on)
+  // The rules are read behind the start.
+  await clock.settle()
+  await $.prompt.submit({ text: '导出跳过还是存了', wait: false, origin: COMPOSER })
+  await $.tool.call({ tool: 'mcp__gemworks__work', tool_use_id: 'w1', items: [{ title: '导出跳过不留', flow: 'bugfix', needs: '你按一次跳过' }] })
+  const call = (id: string, command: string) => $.tool.call({ tool: 'Bash', tool_use_id: id, command })
+  expect((await call('b1', 'node scripts/sync-dev.mjs ../dev --token abcDEF123456')).deny, 'on watch: through').toBeUndefined()
+  expect((await call('b2', 'npm test')).deny).toBeUndefined()
+  expect(ran).toEqual(['node scripts/sync-dev.mjs ../dev --token abcDEF123456', 'npm test'])
+  const seen = kept()[0]?.['seen'] as { at: string; item: string }[]
+  expect([kept()[0]?.['would'], seen.map((x) => x.item), kept()[0]?.['held']], 'counted once, with the work it came during').toEqual([1, ['导出跳过不留'], undefined])
+  expect(Number.isNaN(Date.parse(seen[0]!.at)), 'and when').toBe(false)
+  expect(String(w.files.get(RULES)), 'the call\'s own words are written nowhere').not.toMatch(/abcDEF|--token|\.\.\/dev/)
+  // The flow tab's card for it, and 开始拦.
+  const pane = await $.ui.mount({ plugin: 'gemworks', surface: 'desktop', component: 'Pane', requestId: 'gemworks-board', props: PANE })
+  await pane.press({ key: 'tab-flow' })
+  const words = shown((await pane.drawn()) as unknown as Drawn).join(' ')
+  expect(words).toContain('规定「三道门都过才同步」本来会拦的调用：1 次')
+  expect(words).toMatch(/本来会拦：\d\d-\d\d \d\d:\d\d，在做「导出跳过不留」/)
+  await pane.press({ key: 'rule-hold-r1' })
+  await pane.unmount()
+  expect([kept()[0]?.['watch'], kept()[0]?.['would'], kept()[0]?.['seen']], 'it holds, and what it counted goes').toEqual([undefined, undefined, undefined])
+  const held = await call('b3', 'node scripts/sync-dev.mjs ../dev')
+  expect(String(held.deny)).toMatch(/规定：三道门都过才同步（「导出跳过不留」的「你确认」还没满足）/)
+  expect(ran, 'held before it ran').toHaveLength(2)
+  expect(kept()[0]?.['held']).toBe(1)
+  // The rules file is read again before a count is written, so what another session's board did since stands. Put back
+  // on watch there, the rule counts here; let hold there, it holds here, and this session's count does not put it back on watch.
+  w.files.set(RULES, file([rule]))
+  expect((await call('b4', 'node scripts/sync-dev.mjs ../dev')).deny, 'on watch again elsewhere: through, though this session last saw it hold').toBeUndefined()
+  expect(kept()[0]?.['would']).toBe(1)
+  w.files.set(RULES, file([{ ...rule, watch: undefined }]))
+  expect(String((await call('b5', 'node scripts/sync-dev.mjs ../dev')).deny), 'let hold elsewhere: held here at once').toMatch(/规定：三道门都过才同步/)
+  expect([kept()[0]?.['watch'], kept()[0]?.['held']], 'and not put back on watch by this session').toEqual([undefined, 1])
+  // A rules file that cannot be read whole just then (emptied, or cut short while another process writes it) takes no
+  // hold off: the rule stays as this session has it. And nothing is written back over a file whose rules are not known.
+  for (const broken of ['', '=== meta\ntitle = "规定"\n===\n', file([rule]).slice(0, -5)]) {
+    w.files.set(RULES, broken)
+    expect(String((await call('b6', 'node scripts/sync-dev.mjs ../dev')).deny), `held though the file read ${JSON.stringify(broken.slice(-30))}`).toMatch(/规定：三道门都过才同步/)
+    expect(w.files.get(RULES), 'left as it was found').toBe(broken)
+  }
+  // Taken out on another session's board (its file says so): the call goes through, and no count brings the rule back.
+  w.files.set(RULES, file([]))
+  expect((await call('b7', 'node scripts/sync-dev.mjs ../dev')).deny).toBeUndefined()
+  expect(kept()).toEqual([])
+  // A rule made on another session's board is known here from the next prompt on, though this session holds none: it counts.
+  w.files.set(RULES, file([{ ...rule, id: 'r2' }]))
+  await $.prompt.submit({ text: '再同步一次', wait: false, origin: COMPOSER })
+  await clock.settle()
+  expect((await call('b8', 'node scripts/sync-dev.mjs ../dev')).deny).toBeUndefined()
+  expect([kept()[0]?.['id'], kept()[0]?.['would']]).toEqual(['r2', 1])
+  // The file taken away by the person: there are no rules, the call goes through, and no count brings the file back.
+  w.files.delete(RULES)
+  expect((await call('b9', 'node scripts/sync-dev.mjs ../dev')).deny).toBeUndefined()
+  expect(w.files.has(RULES)).toBe(false)
+})
+
+test('a rules file whose closing line is lost still holds what it reads, from the session\'s start, and is not written over; 开始拦 on such a file says why nothing changed', async ($, on) => {
+  const w = world(on)
+  w.workflow = false
+  w.sessionsDir = LOGS
+  const ran: string[] = []
+  on('tool.call', { tool: 'Bash' }, ($, e) => { ran.push(String(e.command)); return { result: { stdout: 'ok', stderr: '', interrupted: false }, text: 'ok' } })
+  on('prompt.submit', ($, e) => ({ text: e.text }))
+  w.files.set(`${ROOT}/.geml/coach/bugfix.geml`, BUGFIX_JUDGED)
+  const RULES = `${ROOT}/.geml/rules.geml`
+  const holds = { id: 'r1', flow: 'bugfix', requires: 'confirm', key: 'Bash(node scripts/sync-dev.mjs*)', text: '三道门都过才同步', why: '', at: '2026-12-01T00:00:00.000Z' }
+  const watches = { id: 'r2', flow: 'bugfix', requires: 'confirm', key: 'Bash(npm publish*)', text: '确认了才发布', why: '', at: '2026-12-01T00:00:00.000Z', watch: true }
+  // As a hand edit leaves it: the block opened, its rules there, the === that closes it gone.
+  const open = `=== meta\ntitle = "规定"\n===\n\n=== data {#rules format=jsonl}\n${JSON.stringify(holds)}\n${JSON.stringify(watches)}\n`
+  w.files.set(RULES, open)
+  const clock = await start($, on)
+  await clock.settle()
+  await $.prompt.submit({ text: '导出跳过还是存了', wait: false, origin: COMPOSER })
+  await $.tool.call({ tool: 'mcp__gemworks__work', tool_use_id: 'w1', items: [{ title: '导出跳过不留', flow: 'bugfix', needs: '你按一次跳过' }] })
+  const call = (id: string, command: string) => $.tool.call({ tool: 'Bash', tool_use_id: id, command })
+  expect(String((await call('b1', 'node scripts/sync-dev.mjs ../dev')).deny), 'held, as before there was any watch').toMatch(/规定：三道门都过才同步/)
+  expect((await call('b2', 'npm publish')).deny, 'the one on watch holds nothing').toBeUndefined()
+  expect(ran).toEqual(['npm publish'])
+  expect(w.files.get(RULES), 'no count is written over a file that may hold more than was read').toBe(open)
+  // Its card is there; 开始拦 changes nothing and says why.
+  const pane = await $.ui.mount({ plugin: 'gemworks', surface: 'desktop', component: 'Pane', requestId: 'gemworks-board', props: PANE })
+  await pane.press({ key: 'tab-flow' })
+  expect(shown((await pane.drawn()) as unknown as Drawn).join(' ')).toContain('规定「确认了才发布」还没遇到会拦的调用')
+  const toasts = w.toasts.length
+  await pane.press({ key: 'rule-hold-r2' })
+  await pane.unmount()
+  expect(w.files.get(RULES)).toBe(open)
+  expect(w.toasts.slice(toasts).join(' ')).toContain('规定文件读不全')
+})

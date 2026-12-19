@@ -3,7 +3,7 @@
 // what the model hears once and beside each prompt.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { logName, parseLog } from "../dist/core/session-log.js";
@@ -316,6 +316,83 @@ test("a rule of the light flows holds a call on a Node host, workflow or none: i
   const feature = /#(\w+)/.exec(recordWork(several, "test", "s1", { items: [{ title: "发布", flow: "feature" }] }).text)?.[1];
   assert.ok(feature);
   assert.match(ruleHold(several, "s1", "Bash", { command: "npm publish" }) ?? "", HELD, "a feature item it takes up next holds again");
+});
+
+test("a rule on watch holds no call on a Node host: a project rule counts each call it would have held, with when and during which work and none of the call's words; the team's file always holds", async () => {
+  const { ruleHold } = await import("../dist/loop.js");
+  const { parseRules, rulesText, holding } = await import("../dist/core/growth.js");
+  const { CLAUDE_CODE_TOOLS, PI_TOOLS } = await import("../dist/core/host-tools.js");
+  const { HELD, RULE_TEXT, ruledProject } = await import("./helpers/rules.mjs");
+  const root = gitRepo();
+  const file = ruledProject(root, "s1");
+  const kept = () => parseRules(readFileSync(file, "utf8"), "project");
+  writeFileSync(file, rulesText(kept().map((r) => ({ ...r, watch: true }))), "utf8");
+  assert.equal(ruleHold(root, "s1", "Bash", { command: "npm publish --tag next" }, CLAUDE_CODE_TOOLS, "2026-12-19T01:00:00.000Z"), undefined, "on watch: through");
+  assert.equal(ruleHold(root, "s1", "bash", { command: "npm publish --token npm_abcDEF123456" }, PI_TOOLS, "2026-12-19T02:00:00.000Z"), undefined);
+  assert.equal(ruleHold(root, "s1", "Bash", { command: "npm test" }), undefined);
+  assert.equal(ruleHold(root, "s2", "Bash", { command: "npm publish" }), undefined, "a session with no work item of its own counts nothing");
+  assert.deepEqual([kept()[0].would, kept()[0].held, kept()[0].seen], [2, undefined, [{ at: "2026-12-19T02:00:00.000Z", item: "发布" }, { at: "2026-12-19T01:00:00.000Z", item: "发布" }]], "counted, the newest first");
+  assert.doesNotMatch(readFileSync(file, "utf8"), /npm_abcDEF|--token|--tag/, "the call's own words are not written anywhere");
+  // The team's file is the repository's: `watch` written there takes no hold off, and the file stays as it is.
+  const team = join(root, ".gemworks", "rules.geml");
+  mkdirSync(dirname(team), { recursive: true });
+  const text = rulesText([{ id: "t1", flow: "*", requires: "verify", key: "Bash(git push*)", text: "团队的", why: "", at: AT, layer: "team", watch: true }]);
+  writeFileSync(team, text, "utf8");
+  assert.match(ruleHold(root, "s1", "Bash", { command: "git push" }) ?? "", /规定：团队的（「发布」的「验证」还没满足）/);
+  assert.equal(readFileSync(team, "utf8"), text);
+  assert.equal(kept().length, 1, "and the team's rule is not written into the project's file");
+  // A count leaves nothing but the rules file behind: it is written whole, beside no temp file.
+  assert.deepEqual(readdirSync(dirname(file)).filter((n) => n.includes("rules")), ["rules.geml"]);
+  // 开始拦: the same call is held from then on, and counted as held.
+  writeFileSync(file, rulesText(kept().map(holding)), "utf8");
+  assert.match(ruleHold(root, "s1", "Bash", { command: "npm publish" }) ?? "", HELD);
+  assert.deepEqual([kept()[0].held, kept()[0].would, kept()[0].text], [1, undefined, RULE_TEXT]);
+});
+
+test("a call is held by whatever a rules file reads; a file that does not read whole is never written over; with no file there are no rules", async () => {
+  const { ruleHold } = await import("../dist/loop.js");
+  const { rulesText } = await import("../dist/core/growth.js");
+  const { HELD, ruledProject } = await import("./helpers/rules.mjs");
+  const root = gitRepo();
+  const file = ruledProject(root, "s1");
+  const whole = readFileSync(file, "utf8");
+  // Its closing line lost, in a hand edit or because another process is writing it: the rule that reads still holds, as
+  // it always did, and no count is written, since the file may hold more than was read.
+  const open = whole.slice(0, whole.lastIndexOf("==="));
+  writeFileSync(file, open, "utf8");
+  assert.match(ruleHold(root, "s1", "Bash", { command: "npm publish" }) ?? "", HELD);
+  assert.equal(readFileSync(file, "utf8"), open, "left as it was found");
+  // On watch in such a file, it counts nothing into it either.
+  writeFileSync(file, open.replace('"at":', '"watch":true,"at":'), "utf8");
+  assert.equal(ruleHold(root, "s1", "Bash", { command: "npm publish" }), undefined);
+  assert.equal(readFileSync(file, "utf8"), open.replace('"at":', '"watch":true,"at":'));
+  // Emptied, or not this kind of file: no rule reads, the call goes through, and the file is left as it was found.
+  for (const broken of ["", "=== meta\ntitle = \"规定\"\n===\n"]) {
+    writeFileSync(file, broken, "utf8");
+    assert.equal(ruleHold(root, "s1", "Bash", { command: "npm publish" }), undefined);
+    assert.equal(readFileSync(file, "utf8"), broken);
+  }
+  // The team's file the same: its closing line lost in a merge, what it reads still holds on everyone's machine.
+  const team = join(root, ".gemworks", "rules.geml");
+  mkdirSync(dirname(team), { recursive: true });
+  const teamText = rulesText([{ id: "t1", flow: "feature", requires: "verify", key: "Bash(npm publish*)", text: "验证过了才发布", why: "", at: AT, layer: "team" }]);
+  writeFileSync(team, teamText.slice(0, teamText.lastIndexOf("===")), "utf8");
+  assert.match(ruleHold(root, "s1", "Bash", { command: "npm publish" }) ?? "", HELD);
+  assert.equal(readFileSync(file, "utf8"), "=== meta\ntitle = \"规定\"\n===\n", "and nothing is written into the project's file, which does not read whole");
+  // Whole again, the project's rule holds and counts again.
+  writeFileSync(file, whole, "utf8");
+  rmSync(team);
+  assert.match(ruleHold(root, "s1", "Bash", { command: "npm publish" }) ?? "", HELD);
+  assert.match(readFileSync(file, "utf8"), /"held":1/);
+  // Two lines a hand edit gave one id, one on watch and one that holds: the hold is counted on the one that held.
+  const [line] = whole.split("\n").filter((l) => l.startsWith("{"));
+  writeFileSync(file, whole.replace(line, `${line.replace('"at":', '"watch":true,"at":')}\n${line}`), "utf8");
+  assert.match(ruleHold(root, "s1", "Bash", { command: "npm publish" }) ?? "", HELD);
+  assert.deepEqual(readFileSync(file, "utf8").split("\n").filter((l) => l.startsWith("{")).map((l) => { const r = JSON.parse(l); return [r.watch, r.held]; }), [[true, undefined], [undefined, 1]]);
+  // Taken away, there are no rules, and none comes back.
+  rmSync(file);
+  assert.equal(ruleHold(root, "s1", "Bash", { command: "npm publish" }), undefined);
+  assert.equal(readdirSync(dirname(file)).includes("rules.geml"), false);
 });
 
 test("a team rule holds as well and is not rewritten; once the step it requires is met, the call goes through", async () => {

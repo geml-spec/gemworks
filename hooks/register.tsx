@@ -29,7 +29,7 @@ import { COACH_FLOWS, coachBand, flowsIn, goneOnAfterTurn, goneOnSent, itemProgr
 import type { CoachFlow, CoachFocus, Doing, GoneOn, WorkGroup, WorkItem } from '../dist/shell/coach.js'
 import { memoryMoveContext, PRACTICE_PROMPT, PRACTICE_TOOL, practiceAnswer, practiceContext } from '../dist/hosts/claude-code/practice.js'
 import { isNew, newPractices, type Practice } from '../dist/core/practices.js'
-import { expireEvent, expiring, exportText as flowExport, flowText, GROWTH_PROMPT, isRulesFile, newProposals, parseProposals, parseRules, PROPOSE_TOOL, proposalsText, renameContext, RULE_TOOL, RULES_FILE_HELD, ruleRefusal, rulesText, skippedSteps, type Proposal, type Rule } from '../dist/shell/growth.js'
+import { expireEvent, expiring, exportText as flowExport, flowText, GROWTH_PROMPT, isRulesFile, newProposals, parseProposals, parseRules, PROPOSE_TOOL, proposalsText, renameContext, RULE_TOOL, RULES_FILE_HELD, ruleRefusal, rulesText, rulesWatched, skippedSteps, type Proposal, type Rule } from '../dist/shell/growth.js'
 import { keysOf } from '../dist/core/dictionary.js'
 import { isVisualTool, visualFileName, visualPage } from '../dist/hosts/claude-code/visual.js'
 import { promptShown, transcriptEvents, type Transcript } from '../dist/core/transcript.js'
@@ -87,7 +87,7 @@ import { mayWriteOnlineDoc, onlineDocWrites } from '../dist/core/online-docs.js'
 import type { Judge } from '../dist/core/progress.js'
 import { BRAND_RED } from '../dist/shell/band.js'
 import { inputAction } from '../dist/shell/board.js'
-import { BOARD_READ_MS, LATE, LEDGER_MODEL, OWN_HOST, PANE_TITLE, PROMPTS_KEPT, STORE_SETTINGS, STRICT_FLOW, act, appendOwn, attentionNow, attentionOnPrompt, bandNow, bar, boardView, briefFor, capture, coachFlows, coachFlowsKept, correctionsKept, dialogRows, dismissedOf, doingKept, envNow, gemlDir, goneOnKept, headerRows, inboxOf, loadBoard, loadCorrections, loadFacts, loadGrowth, loadMemory, loadOutward, loadPractices, loadProjectSessions, loadStored, logsRead, marketplaceOf, nowIso, openBoard, ownLogText, practicesKept, pressSay, pressSent, proposalsKept, readAttention, readBoard, readPrompts, readQueued, readSettings, readShell, reasonOf, restoreFromLog, rulesKept, saveProposals, saveRules, setQueued, setTurnBusy, settingsStale, share, shareStatus, signoffAfter, storePrompts, storeUsage, tabRows, takeOption, themeLedger, traceLine, turnBusy, usageDrawn, within, wordsNow, workItems, freshWorkItems, writeRule } from '../dist/shell/board-app.js'
+import { BOARD_READ_MS, LATE, LEDGER_MODEL, OWN_HOST, PANE_TITLE, PROMPTS_KEPT, STORE_SETTINGS, STRICT_FLOW, act, appendOwn, attentionNow, attentionOnPrompt, bandNow, bar, boardView, briefFor, capture, coachFlows, coachFlowsKept, correctionsKept, dialogRows, dismissedOf, doingKept, envNow, gemlDir, goneOnKept, headerRows, inboxOf, loadBoard, loadCorrections, loadFacts, loadGrowth, loadMemory, loadOutward, loadPractices, loadProjectSessions, loadStored, logsRead, marketplaceOf, nowIso, openBoard, ownLogText, practicesKept, pressSay, pressSent, proposalsKept, readAttention, readBoard, readPrompts, readQueued, readSettings, readShell, reasonOf, restoreFromLog, rulesFresh, rulesKept, saveProposals, saveRules, setQueued, setTurnBusy, settingsStale, share, shareStatus, signoffAfter, storePrompts, storeUsage, tabRows, takeOption, themeLedger, traceLine, turnBusy, usageDrawn, within, wordsNow, workItems, freshWorkItems, writeRule } from '../dist/shell/board-app.js'
 import type { Attention, Header } from '../dist/shell/board-app.js'
 import type { InitState } from '../dist/shell/board-state.js'
 import type { BoardHost } from '../dist/shell/board-host.js'
@@ -510,7 +510,7 @@ function claudeUpdate(root: string): string {
 function hostOf($: EngineInterface): BoardHost {
   return {
     host: OWN_HOST,
-    can: { fill: true, copy: true, model: true, scroll: true, capture: true, critique: true, edit: true },
+    can: { fill: true, copy: true, model: true, scroll: true, capture: true, critique: true, edit: true, holds: true },
     // Keys quoted where they match read and update from claude-code: the plugin directory takes a bare one for a use of that function.
     state: { 'read': (slot) => readSlot($, slot), 'update': (slot, change) => updateSlot($, slot, change) },
     fs: {
@@ -1988,8 +1988,8 @@ async function recordRule($: EngineInterface, event: unknown): Promise<ToolCallR
 
 /**
  * What holds a tool call, if anything does: a write to a file that keeps rules (they are the person's to change), or
- * a rule whose key the call matches while the step it requires is unmet on this session's work item. A write also
- * takes back the facts of that item that expire once the work changes.
+ * a rule whose key the call matches while the step it requires is unmet on this session's work item; a rule on watch
+ * holds nothing and counts the call. A write also takes back the facts of that item that expire once the work changes.
  */
 async function ruleHold($: EngineInterface, tool: string, input: Record<string, unknown>): Promise<string | undefined> {
   const writes = CLAUDE_CODE_TOOLS.write.includes(tool)
@@ -2000,14 +2000,30 @@ async function ruleHold($: EngineInterface, tool: string, input: Record<string, 
   const item = ruleItem(await workItems(hostOf($)), session)
   if (item === undefined) return undefined
   const flows = await coachFlowsKept(hostOf($))
-  const rules = await rulesKept(hostOf($))
+  let rules = await rulesKept(hostOf($))
   if (rules.length > 0) {
-    const held = ruleRefusal(rules, item, flows, keysOf(tool, input, CLAUDE_CODE_TOOLS.run, CLAUDE_CODE_TOOLS.write))
+    const keys = keysOf(tool, input, CLAUDE_CODE_TOOLS.run, CLAUDE_CODE_TOOLS.write)
+    // A call a rule meets is counted in the rules file, so the file is read again first: the call is judged by, and the
+    // count written on, the rules as their file has them now, not as this session last read them. Another session's
+    // board may since have let a rule on watch hold, taken one out or counted a call. A file that does not read whole
+    // just then leaves the rules as kept, so it takes no hold off, and then nothing is written back (rulesFresh).
+    let writable = false
+    if (ruleRefusal(rules, item, flows, keys) !== undefined || rulesWatched(rules, item, flows, keys, '').counted.length > 0) {
+      // Within the time a call may be kept waiting: past it, the call is judged by the rules as kept and nothing is written.
+      const fresh = await within(hostOf($), READ_MS, rulesFresh(hostOf($)))
+      if (fresh !== undefined) { rules = fresh.rules; writable = fresh.read }
+    }
+    const held = ruleRefusal(rules, item, flows, keys)
     if (held !== undefined) {
-      if (held.rule.layer === 'project') await saveRules(hostOf($), rules.map((r) => (r.id === held.rule.id ? { ...r, held: (r.held ?? 0) + 1 } : r)))
+      // The count is beside the point of the hold: a count that cannot be written does not let the call through.
+      if (writable && held.rule.layer === 'project') await saveRules(hostOf($), rules.map((r) => (r === held.rule ? { ...r, held: (r.held ?? 0) + 1 } : r))).catch(() => undefined)
       $.clock.after(0, () => { void notifyRefusal($, tool, held.reason).catch(() => undefined) })
       return held.reason
     }
+    // A rule on watch holds nothing: a project rule that would have held the call counts it, with when and during
+    // which work. The team's rules stay as their file has them.
+    const watched = rulesWatched(rules, item, flows, keys, await nowIso(hostOf($)))
+    if (writable && watched.counted.some((r) => r.layer === 'project')) await saveRules(hostOf($), watched.rules.map((r, n) => (r.layer === 'project' ? r : (rules[n] as Rule)))).catch(() => undefined)
   }
   const flow = flows.find((f) => f.name === item.flow)
   if (writes && flow !== undefined) {
@@ -3058,6 +3074,8 @@ export const register: Register = (on) => {
   on('prompt.submit', async ($, e, next) => {
     // A setting turned in another session counts from this prompt on.
     settingsStale()
+    // So does a rule made, let hold or taken out on another session's board: read behind the prompt, kept for its calls.
+    $.clock.after(0, () => { void rulesFresh(hostOf($)).catch(() => undefined) })
     // Where it came from: this machine's prompt box, or Remote Control (a plugin's own prompt keeps the last).
     const person = fromPerson(e.origin as { kind: string; asUser?: boolean })
     // A brief's mark in the prompt, whoever sent it (the person, or the session that started this one): the record follows the work item.

@@ -322,6 +322,57 @@ test("the board's presses, as the page makes them: a tab, a question's answer sa
     assert.match(await rule({ ...asked, practice: practice.id }), /^Rule written: Bash\(npm publish\*\) is held while/);
     assert.match(readFileSync(join(root, ".geml", "rules.geml"), "utf8"), /"key":"Bash\(npm publish\*\)"/);
     assert.match(await rule({ ...asked, practice: practice.id }), /^Not recorded/, "one press, one rule");
+    // 改成规定，先观察, in the practice's ⋯ menu: the rule the model then writes starts on watch, whatever its arguments say.
+    const everything = async () => JSON.parse(JSON.stringify((await call("board", {})).rows)).flatMap(function all(r) { return [r, ...Object.values(r).filter((v) => v !== null && typeof v === "object").flatMap((v) => (Array.isArray(v) ? v : [v])).flatMap(all)]; });
+    await call("board_act", { action: { op: "manual-menu", key: `practice:${practice.id}` } });
+    const watch = (await everything()).find((x) => x?.action?.op === "practice-rule" && x.action.watch === true)?.action;
+    assert.ok(watch !== undefined, "the menu offers the rule on watch");
+    const readWatch = await call("board_act", { action: watch });
+    const saidWatch = await call("board_act", { answer: { id: readWatch.asking.id, text: "说出去" } });
+    assert.match(saidWatch.told[0]?.text ?? "", /改成规定，先观察不拦/);
+    assert.match(await rule({ practice: practice.id, key: "Bash(git push*)", requires: "verify", text: "验证过了才推", watch: false }), /^Rule written, on watch: .*counted, not held/);
+    const { parseRules } = await import("../../dist/core/growth.js");
+    const kept = () => parseRules(readFileSync(join(root, ".geml", "rules.geml"), "utf8"), "project");
+    assert.deepEqual(kept().map((r) => [r.key, r.watch]), [["Bash(npm publish*)", undefined], ["Bash(git push*)", true]]);
+    // The flow tab shows it as a card; 开始拦 makes it hold, and only then is it a lock on its step.
+    const card = (await everything()).find((x) => x?.kind === "card" && typeof x.key === "string" && x.key.startsWith("rule-watch-"));
+    assert.deepEqual(card.actions.map((b) => b.label), ["开始拦", "删除"]);
+    await call("board_act", { action: card.actions[0].action });
+    assert.deepEqual(kept().map((r) => [r.key, r.watch]), [["Bash(npm publish*)", undefined], ["Bash(git push*)", undefined]]);
+    assert.equal((await everything()).some((x) => x?.kind === "card" && typeof x.key === "string" && x.key.startsWith("rule-watch-")), false);
+    // 删除 on one put back on watch by hand asks first, then takes the project's rule out; a rule that holds is not this press's to take out.
+    const { rulesText } = await import("../../dist/core/growth.js");
+    writeFileSync(join(root, ".geml", "rules.geml"), rulesText(kept().map((r) => (r.key === "Bash(git push*)" ? { ...r, watch: true } : r))), "utf8");
+    await call("board_act", { action: { op: "rule-delete", id: kept()[0].id } });
+    assert.equal(kept().length, 2, "a rule that holds stays");
+    const asking = await call("board_act", { action: { op: "rule-delete", id: kept()[1].id, confirm: { question: "删除规定？", yes: "删除" } } });
+    await call("board_act", { answer: { id: asking.asking.id, text: "删除" } });
+    assert.deepEqual(kept().map((r) => r.key), ["Bash(npm publish*)"]);
+    // 分享给团队: a rule that holds goes into the repository's .gemworks/ with nothing it counted on this machine, however
+    // its line came to hold (by hand here, its count and calls left on it); one still on watch stays the project's.
+    const raw = (list) => `=== meta\ntitle = "规定"\n===\n\n=== data {#rules format=jsonl}\n${list.map((r) => `${JSON.stringify(r)}\n`).join("")}===\n`;
+    const { layer: _layer, ...holds } = kept()[0];
+    const watches = { id: "rw", flow: "feature", requires: "verify", key: "Bash(git push*)", text: "验证过了才推", why: "", at: "2026-12-01T00:00:00.000Z", watch: true, would: 1, seen: [{ at: "2026-12-02T00:00:00.000Z", item: "发布" }] };
+    writeFileSync(join(root, ".geml", "rules.geml"), raw([{ ...holds, watch: false, held: 3, would: 2, seen: [{ at: "2026-12-02T00:00:00.000Z", item: "发布" }] }, watches]), "utf8");
+    await call("board_act", { action: { op: "flow-share", flow: "feature" } });
+    const shared = readFileSync(join(root, ".gemworks", "rules.geml"), "utf8").split("\n").filter((l) => l.startsWith("{")).map((l) => JSON.parse(l));
+    assert.deepEqual(shared, [holds], "the rule alone: no count, no calls, no watch");
+    assert.deepEqual(readFileSync(join(root, ".geml", "rules.geml"), "utf8").split("\n").filter((l) => l.startsWith("{")).map((l) => JSON.parse(l)), [watches], "the one on watch stays, as it was");
+    // This board keeps no rules its host's calls are held by: the hooks read the file at every call, so the board shows
+    // what the file reads now. Its closing line lost, the rule on watch is still drawn, and 开始拦 writes nothing over a
+    // file that may hold more than was read; emptied, no rule is drawn, as none holds.
+    const open = raw([watches]).replace(/===\n$/, "");
+    writeFileSync(join(root, ".geml", "rules.geml"), open, "utf8");
+    await call("board_act", { action: { op: "tab", tab: "flow" } });
+    const drawn = (await everything()).find((x) => x?.kind === "card" && x.key === "rule-watch-rw");
+    assert.ok(drawn !== undefined, "drawn from what the file reads");
+    const unchanged = await call("board_act", { action: drawn.actions[0].action });
+    assert.equal(readFileSync(join(root, ".geml", "rules.geml"), "utf8"), open, "left as it was found");
+    assert.match(unchanged.toasts.join(" "), /规定文件读不全/);
+    writeFileSync(join(root, ".geml", "rules.geml"), "", "utf8");
+    await call("board_act", { action: { op: "tab", tab: "flow" } });
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal((await everything()).some((x) => x?.kind === "card" && typeof x.key === "string" && x.key.startsWith("rule-watch-")), false, "an emptied file holds nothing, and nothing is drawn as if it did");
     const refused = await boardCall("board_act", { token: "not-the-token", action: { op: "open-board", tab: "items" } }, place, "0.0.0-test");
     assert.equal(refused.isError, true);
     assert.equal((await call("board", {})).tab, "flow", "a press without the token changed nothing");

@@ -213,7 +213,7 @@ export const goneOnSlot = slot('goneOn', [] as GemworksJson)
 export const doingSlot = slot('doing', null as GemworksJson)
 export const proposalsSlot = slot('proposals', null as GemworksJson)
 export const rulesSlot = slot('rules', null as GemworksJson)
-/** The practice whose 改成规定 was pressed: the one practice the rule tool may write a rule for. */
+/** The practice whose 改成规定 was pressed, the one practice the rule tool may write a rule for, and whether its rule starts on watch: growth.ts pendingRule's text, read back with pendingRuleOf. */
 export const pendingRuleSlot = slot('pendingRule', null as string | null)
 /** The share dialog's text, shown to select where nothing can be copied (the desktop has no clipboard for a plugin). */
 export const sharedTextSlot = slot('sharedText', null as string | null)
