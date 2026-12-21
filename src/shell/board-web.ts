@@ -143,6 +143,8 @@ const BOARD_HTML = String.raw`<!DOCTYPE html>
   var pending = new Map();
   var nextId = 1;
   var caps = {};
+  // The host's own name from the handshake: a file opens in Antigravity's file view only there.
+  var hostName = "";
   var locale = "";
   var view = null;
   var drawn = "";
@@ -250,7 +252,13 @@ const BOARD_HTML = String.raw`<!DOCTYPE html>
     }
     var uri = /^file:\/\//i.test(href) ? href : fileUri(href);
     if (!uri) return fail();
-    request("com.google.antigravity/toggle-aux-pane", { tabType: "fileView", uri: uri }).then(function (r) { if (r && r.isError) fail(); }, fail);
+    if (/antigravity/i.test(hostName)) {
+      request("com.google.antigravity/toggle-aux-pane", { tabType: "fileView", uri: uri }).then(function (r) { if (r && r.isError) fail(); }, fail);
+      return;
+    }
+    // Any other host: its own way to open a link, given the file's address.
+    if (!caps.openLinks) return fail();
+    request("ui/open-link", { url: uri }).then(function (r) { if (r && r.isError) fail(); }, fail);
   }
   // A bare path as a file: URL, each segment encoded and a drive's colon kept: C:\a b\x.md → file:///C:/a%20b/x.md.
   function fileUri(p) {
@@ -781,6 +789,7 @@ const BOARD_HTML = String.raw`<!DOCTYPE html>
 
   request("ui/initialize", { protocolVersion: "2026-01-26", appInfo: { name: "gemworks", version: "board" }, appCapabilities: {} }, 10000).then(function (r) {
     caps = (r && r.hostCapabilities) || {};
+    hostName = (r && r.hostInfo && typeof r.hostInfo.name === "string") ? r.hostInfo.name : "";
     context((r && r.hostContext) || {});
     post({ jsonrpc: "2.0", method: "ui/notifications/initialized" });
     if (view) draw();

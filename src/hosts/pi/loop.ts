@@ -76,7 +76,7 @@ const sayOf = (w: Waiting): string => w.say.map((s) => `「${s}」`).join("或")
 export function bandLines(d: PiLoopData, session: string, width = 100): string[] {
   const own = turnItem(d.items, session) ?? ownItems(d.items).find((i) => i.status === "open");
   const head = own !== undefined ? `gemworks · #${own.id} ${own.title} · ${where(own, d.flows)}` : "gemworks · 没有进行中的工作项";
-  const lines = [`${fit(head, Math.max(20, width - 16))}  /gemworks 看板`];
+  const lines = [`${fit(head, Math.max(20, width - 30))}  看板：/gemworks 或 Ctrl+Shift+B`];
   const first = d.waiting[0];
   if (first !== undefined) lines.push(fit(`等你：${first.ask}　在对话里说${sayOf(first)}${d.waiting.length > 1 ? `（还有 ${d.waiting.length - 1} 件）` : ""}`, width));
   const flow = own !== undefined ? d.flows.find((f) => f.name === own.flow) : undefined;
@@ -300,9 +300,7 @@ export function attachLoop(pi: ExtensionAPI, fallback: string): void {
     } as never);
   }
 
-  pi.registerCommand("gemworks", {
-    description: "Gemworks 看板：等你定的事、工作项、这一步的做法",
-    handler: async (_args, ctx) => {
+  const openBoard = async (ctx: Parameters<Parameters<ExtensionAPI["registerCommand"]>[1]["handler"]>[1]): Promise<void> => {
       const id = session ?? ctx.sessionManager.getSessionId();
       const cwd = rootOf(ctx);
       const lines = (): string[] => { try { return boardLines(piLoopData(cwd, id)); } catch { return ["gemworks: 看板读不出来"]; } };
@@ -311,6 +309,13 @@ export function attachLoop(pi: ExtensionAPI, fallback: string): void {
       let drawn = false;
       if (ctx.hasUI) await ctx.ui.custom<undefined>((_tui, _theme, _keys, done) => { drawn = true; return boardOverlay(lines, done); }, { overlay: true });
       if (!drawn) ctx.ui.notify(lines().join("\n"), "info");
-    },
+  };
+  pi.registerCommand("gemworks", {
+    description: "Gemworks 看板：等你定的事、工作项、这一步的做法",
+    handler: async (_args, ctx) => openBoard(ctx),
   });
+  // Pi gives an extension no button; a shortcut is the nearest thing. Ctrl+Shift+G is Pi's own (search previous).
+  if (typeof pi.registerShortcut === "function") {
+    safe(() => pi.registerShortcut("ctrl+shift+b", { description: "打开 Gemworks 看板", handler: async (ctx) => openBoard(ctx as never) }));
+  }
 }

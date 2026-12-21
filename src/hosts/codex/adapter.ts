@@ -41,6 +41,7 @@ import { WORK_REMINDER } from "../../core/work.js";
 import { boardHasWork, openBoardOnce, writeBoard } from "../../store/board.js";
 import { coachFlowsAt, loopContext, loopPrompt, ruleHold } from "../../loop.js";
 import { appendSession, commits, decisionsFor, hostLabel, recordAnswer, recordFile, recordPrompt } from "../../store/sessions.js";
+import { noteSessionRoot } from "../hooked.js";
 
 export interface CodexRun { stdout: string; code: number }
 const NOTHING: CodexRun = { stdout: "", code: 0 };
@@ -100,6 +101,9 @@ export async function runCodex(text: string, env: NodeJS.ProcessEnv, platform: s
   // The project's shared session record (store/sessions.ts): what fails to be written there is missed, never a broken hook.
   const sid = ev.session_id ?? "codex";
   const record = (f: () => void): void => { try { f(); } catch { /* the record misses this one */ } };
+  // The session's project, where the MCP server finds it by the conversation a call names: Codex's board page names only
+  // the thread (the same id as the hooks' session), and its turns name no workspace.
+  if (ev.session_id !== undefined) noteSessionRoot("codex", ev.session_id, root);
 
   /** The stage text, when the model has not read this `item@rev` yet and the item is the session's current one. */
   const deliver = (event: "SessionStart" | "UserPromptSubmit" | "PostToolUse", status: Status | null, always = false): HookOutput | undefined => {

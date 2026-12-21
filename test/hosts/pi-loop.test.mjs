@@ -45,13 +45,13 @@ test("widths: a wide character takes two cells, a cut line ends in an ellipsis w
 test("an open item whose flow is gone shows the step it was recorded at, not that it is done", () => {
   const item = { id: "a1", flow: "gone", title: "修一个", state: "fix", needs: "", goal: "", status: "open", at: "2026-11-27T00:00:00Z", session: "s-1", met: [], next: "" };
   const d = { flows: [], items: [item], waiting: [], practices: [], decisions: [], asks: [] };
-  assert.deepEqual(bandLines(d, "s-1"), ["gemworks · #a1 修一个 · gone · fix  /gemworks 看板"]);
+  assert.deepEqual(bandLines(d, "s-1"), ["gemworks · #a1 修一个 · gone · fix  看板：/gemworks 或 Ctrl+Shift+B"]);
 });
 
 test("the band and the board say the same things: the item and its step, what waits on the person and what to say, the step's practice", () => {
   const root = gitRepo();
   const empty = piLoopData(root, "s-1");
-  assert.deepEqual(bandLines(empty, "s-1"), ["gemworks · 没有进行中的工作项  /gemworks 看板"]);
+  assert.deepEqual(bandLines(empty, "s-1"), ["gemworks · 没有进行中的工作项  看板：/gemworks 或 Ctrl+Shift+B"]);
   assert.ok(boardLines(empty).includes("  没有要你定的事。"));
 });
 
@@ -68,7 +68,7 @@ test("on a session with no workflow: the tools record, the run's system prompt c
   assert.doesNotMatch(system, /gemworks `\w+` tool/, "every tool named as Pi names it");
   const data = piLoopData(dir, "s-1");
   const band = bandLines(data, "s-1");
-  assert.match(band[0], /^gemworks · #\S+ 看板 · 新功能 · 需求  \/gemworks 看板$/);
+  assert.match(band[0], /^gemworks · #\S+ 看板 · 新功能 · 需求  看板：\/gemworks 或 Ctrl\+Shift\+B$/);
   assert.match(band[1], /^等你：需求：起草好、你评审过：参照物、定义存在哪、现状、不做什么、怎么验收，五项都有答案　在对话里/);
   const board = boardLines(data);
   assert.ok(board.some((l) => /^ {4}新功能：\[需求\] → 方案 → 实现 → 验证 → 评论 → 验收$/.test(l)));

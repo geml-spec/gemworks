@@ -234,8 +234,15 @@ installs `@geml/gemworks` from npm, so npm must be on the machine): run
 review and trust the five hooks — installing a plugin trusts none of them, and
 an untrusted hook is skipped without a word.
 
+In Codex's desktop app the board is Claude Code's, as on Antigravity: open the "Gemworks" tab beside a
+conversation (one for each conversation, opened by you; the model calling it only shows a card in the chat),
+with the band's one thing and its buttons on top and the five tabs below. It finds the project by the
+conversation, through what the hooks noted of the session, so the hooks must be trusted and the conversation
+must have sent a message; a button that would say words for you shows them whole first and says them once you
+press "Say it". Codex's CLI gets no board: it has the GEML board page below.
+
 With the hooks trusted, Codex gets what Claude Code gets minus the line above
-the prompt and the board panel: the session's start tells the model the work
+the prompt: the session's start tells the model the work
 loop's tools and the flows' steps and opens the board page when a work item is
 on the way; each prompt carries the work items on the way, the current step's
 practices and the other sessions' decisions not read yet; a turn that changed

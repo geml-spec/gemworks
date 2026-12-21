@@ -16,11 +16,13 @@ const WS_DEV = fileURLToPath(new URL("../fixtures/ws-dev/", import.meta.url));
 // A session's start opens the GEML board: never a window from a test.
 process.env.GEMWORKS_OPEN_BOARD = "0";
 const here = new URL("..", import.meta.url);
+// What the hooks keep under the person's home (the session's project, for the board page): a test's own home, never the real one.
+const HOME = mkdtempSync(join(tmpdir(), "gemworks-codex-home-"));
 
 /** One Codex hook event through the bundle: the answer parsed, or undefined when the adapter said nothing. */
 function codex(root, event, env = {}) {
   const r = spawnSync(process.execPath, [BUNDLE, "codex"], {
-    cwd: root, input: JSON.stringify({ session_id: "sess-1", cwd: root, ...event }), encoding: "utf8", env: { ...process.env, ...env }, timeout: 60_000,
+    cwd: root, input: JSON.stringify({ session_id: "sess-1", cwd: root, ...event }), encoding: "utf8", env: { ...process.env, HOME, USERPROFILE: HOME, ...env }, timeout: 60_000,
   });
   assert.equal(r.status, 0, `codex exit ${r.status}: ${r.stderr}`);
   return { out: r.stdout.trim() === "" ? undefined : JSON.parse(r.stdout), err: r.stderr };
@@ -215,4 +217,43 @@ test("a rule of the light flows refuses a call before it runs, with no workflow:
   assert.equal(held.hookSpecificOutput.permissionDecision, "deny");
   assert.match(held.hookSpecificOutput.permissionDecisionReason, HELD);
   assert.equal(codex(root, { hook_event_name: "PreToolUse", tool_name: "Bash", tool_use_id: "c2", tool_input: { command: "npm test" } }, env).out, undefined);
+});
+
+test("Codex's board: a client that draws MCP Apps gets the board's page and tools, opened from a tab in the thread; a call names the thread, whose project the hooks noted, and so does a turn that names no workspace; a client that draws none gets nothing", async () => {
+  const { answer } = await import("../../dist/mcp.js");
+  const { BOARD_URI } = await import("../../dist/shell/board-web.js");
+  const { recordWork } = await import("../../dist/loop.js");
+  const root = project();
+  // The thread's hooks note its project: the id Codex's page names is the hooks' session.
+  codex(root, { hook_event_name: "SessionStart", source: "startup", session_id: "thread-1" }, data());
+  assert.equal(JSON.parse(readFileSync(join(HOME, ".gemworks", "codex", "thread-1.json"), "utf8")).root, root);
+  recordWork(root, "codex", "thread-1", { items: [{ title: "Codex 看板测试", flow: "feature" }] });
+  const was = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
+  process.env.HOME = HOME;
+  process.env.USERPROFILE = HOME;
+  try {
+    const o = { root: tmpdir(), host: "codex" };
+    const ask = async (id, method, params = {}) => (await answer({ jsonrpc: "2.0", id, method, params }, o))?.result;
+    const ui = { extensions: { "io.modelcontextprotocol/ui": { mimeTypes: ["text/html;profile=mcp-app"] } } };
+    assert.ok((await ask(1, "initialize", { protocolVersion: "2025-06-18", capabilities: ui })).capabilities.resources, "it serves the page");
+    const tools = (await ask(2, "tools/list")).tools;
+    const panel = tools.find((t) => t.name === "panel");
+    assert.deepEqual(panel?._meta?.["openai/ui"], { entrypoints: [{ type: "thread" }] }, "a tab inside each conversation");
+    assert.equal(panel?._meta?.["com.google.antigravity/ui"], undefined, "not Antigravity's");
+    assert.ok(["board", "board_act", "rule"].every((n) => tools.some((t) => t.name === n)));
+    const token = /var TOKEN = "([0-9a-f]+)"/.exec((await ask(3, "resources/read", { uri: BOARD_URI })).contents[0].text)?.[1];
+    const board = async (id, thread) => (await ask(id, "tools/call", { name: "board", arguments: { columns: 60, rows: 40, token }, _meta: { threadId: thread } })).structuredContent;
+    const words = (x) => JSON.stringify(x);
+    assert.match(words(await board(4, "thread-1")), /Codex 看板测试/, "the thread's project");
+    assert.doesNotMatch(words(await board(5, "thread-unseen")), /Codex 看板测试/, "a thread no hook has noted shows no project");
+    // The model's own call in a turn that names no workspace: written to the project the hooks noted, not the server's folder.
+    const reply = await ask(6, "tools/call", { name: "work", arguments: { items: [{ title: "模型报的", flow: "feature" }] }, _meta: { "x-codex-turn-metadata": { session_id: "thread-1", thread_id: "thread-1" } } });
+    assert.match(reply.content[0].text, /模型报的/);
+    assert.match(readFileSync(join(root, ".geml", "sessions", "codex-thread-1.geml"), "utf8"), /模型报的/);
+    // A client that draws no MCP Apps (Codex's CLI): no page, no board tools.
+    assert.equal((await ask(7, "initialize", { protocolVersion: "2025-06-18", capabilities: {} })).capabilities.resources, undefined);
+    assert.ok(!(await ask(8, "tools/list")).tools.some((t) => ["panel", "board", "board_act", "rule"].includes(t.name)));
+  } finally {
+    for (const [k, v] of Object.entries(was)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+  }
 });

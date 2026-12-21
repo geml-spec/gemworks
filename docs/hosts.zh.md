@@ -164,7 +164,12 @@ UserPromptSubmit、PreToolUse、PostToolUse、Stop 都跑 `node "${PLUGIN_ROOT}/
 `codex plugin add gemworks@gemworks`，然后在 Codex 里 `/hooks` 逐条审阅、信任这五个 hook——
 装插件不等于信任，没信任的 hook 一声不响地跳过。
 
-hooks 信任之后，Codex 上有的就是 Claude Code 上的减去状态带和看板面板：会话开始时告诉
+在 Codex 的桌面端里，看板就是 Claude Code 的那一套，和 Antigravity 一样：在对话旁边打开「Gemworks」
+标签页（每个对话一份，要你自己打开，模型调用它只会在对话里出一张卡片），顶上一行是状态带上的那件事和它的按钮，
+下面五个页签。它按对话找项目，用的是 hooks 记下的「这个会话在哪个项目」，所以 hooks 要先信任、对话要先发过
+一条消息；替你说话的按钮先把整句话给你看，你按「说出去」才发。Codex 的命令行拿不到看板，看下面那一页 GEML 看板。
+
+hooks 信任之后，Codex 上有的就是 Claude Code 上的减去输入框上方的状态带：会话开始时告诉
 模型工作循环的工具和各条流程的步骤，有进行中的工作项就打开那一页看板；每条提示词带上
 进行中的工作项、当前这一步的做法和别的会话新定下的事；改了东西却没报工作项的一轮，在
 结束时被打回一次；阶段文字在会话开始、变化之后的下一条 prompt、以及改变了它的那次调用的
