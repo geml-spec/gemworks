@@ -267,10 +267,10 @@ test("Antigravity's board over MCP: the 2026-07-28 handshake, the page as an app
   assert.ok(!JSON.stringify([opened, stale, out.get(2).result]).includes(token), "no result but the page carries the token");
   assert.equal(out.get(8).result.resultType, undefined, "a request that names no version of its own is answered as before");
   assert.deepEqual(out.get(8).result.tools.map((t) => t.name), tools.map((t) => t.name));
-  const codex = agyServe(home, [tagged(1, "server/discover"), { jsonrpc: "2.0", id: 2, method: "tools/list" }, { jsonrpc: "2.0", id: 3, method: "resources/list" }], "codex");
-  assert.deepEqual(codex.get(1).result.capabilities, { tools: {} });
-  assert.ok(!codex.get(2).result.tools.some((t) => ["panel", "board", "board_act", "rule"].includes(t.name)));
-  assert.equal(codex.get(3).error.code, -32601);
+  const other = agyServe(home, [tagged(1, "server/discover"), { jsonrpc: "2.0", id: 2, method: "tools/list" }, { jsonrpc: "2.0", id: 3, method: "resources/list" }], "cursor");
+  assert.deepEqual(other.get(1).result.capabilities, { tools: {} });
+  assert.ok(!other.get(2).result.tools.some((t) => ["panel", "board", "board_act", "rule"].includes(t.name)));
+  assert.equal(other.get(3).error.code, -32601);
 });
 
 test("the board's presses, as the page makes them: a tab, a question's answer said in the conversation as Claude Code's band would put it, nothing done for a page without the token", async () => {

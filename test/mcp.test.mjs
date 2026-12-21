@@ -48,7 +48,8 @@ test("gemworks mcp: the handshake, the three tools, verbs over the project's wor
   assert.equal(out.size, 7, "a notification gets no answer");
   assert.equal(out.get(1).result.serverInfo.name, "gemworks");
   assert.equal(out.get(1).result.protocolVersion, "2025-06-18");
-  assert.deepEqual(out.get(2).result.tools.map((t) => t.name), ["status", "move", "set", "note", "work", "practice", "propose", "answer", "ask", "artifact", "brief"]);
+  // Codex also gets the board's tools, which its desktop app opens beside a conversation (test/hosts/codex.test.mjs).
+  assert.deepEqual(out.get(2).result.tools.map((t) => t.name), ["status", "move", "set", "note", "work", "practice", "propose", "answer", "ask", "artifact", "brief", "panel", "rule", "board", "board_act"]);
   const status = out.get(3).result.content[0].text;
   assert.match(status, /work item feat\/x · state build/);
   assert.match(status, /\n\n\[gemworks\] stage build/, "the stage text follows the status");
@@ -57,7 +58,7 @@ test("gemworks mcp: the handshake, the three tools, verbs over the project's wor
   assert.match(out.get(4).result.content[0].text, /^refused: "review-ready" is evidence/);
   assert.deepEqual(out.get(5).result, { content: [{ type: "text", text: "refused: no transition build→done" }], isError: true });
   assert.equal(out.get(6).error.code, -32602);
-  assert.equal(out.get(7).error.code, -32601);
+  assert.deepEqual(out.get(7).result.resources.map((r) => r.uri), ["ui://gemworks/board.html"], "and the board's page");
 });
 
 test("gemworks mcp in a project with no workflow says so in the tool result", () => {

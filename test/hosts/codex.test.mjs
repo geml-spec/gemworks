@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -219,7 +219,7 @@ test("a rule of the light flows refuses a call before it runs, with no workflow:
   assert.equal(codex(root, { hook_event_name: "PreToolUse", tool_name: "Bash", tool_use_id: "c2", tool_input: { command: "npm test" } }, env).out, undefined);
 });
 
-test("Codex's board: a client that draws MCP Apps gets the board's page and tools, opened from a tab in the thread; a call names the thread, whose project the hooks noted, and so does a turn that names no workspace; a client that draws none gets nothing", async () => {
+test("Codex's board: a client that draws MCP Apps gets the board's page and tools, opened from a tab in the thread; a call names the thread, whose project the hooks noted, and so does a turn that names no workspace; a connection that says nothing of drawing MCP Apps gets them too", async () => {
   const { answer } = await import("../../dist/mcp.js");
   const { BOARD_URI } = await import("../../dist/shell/board-web.js");
   const { recordWork } = await import("../../dist/loop.js");
@@ -238,7 +238,7 @@ test("Codex's board: a client that draws MCP Apps gets the board's page and tool
     assert.ok((await ask(1, "initialize", { protocolVersion: "2025-06-18", capabilities: ui })).capabilities.resources, "it serves the page");
     const tools = (await ask(2, "tools/list")).tools;
     const panel = tools.find((t) => t.name === "panel");
-    assert.deepEqual(panel?._meta?.["openai/ui"], { entrypoints: [{ type: "thread" }] }, "a tab inside each conversation");
+    assert.deepEqual(panel?._meta, { ui: { resourceUri: BOARD_URI }, "openai/outputTemplate": BOARD_URI, "openai/ui": { entrypoints: [{ type: "thread" }] } }, "a tab inside each conversation, declared as the probe Codex showed was");
     assert.equal(panel?._meta?.["com.google.antigravity/ui"], undefined, "not Antigravity's");
     assert.ok(["board", "board_act", "rule"].every((n) => tools.some((t) => t.name === n)));
     const token = /var TOKEN = "([0-9a-f]+)"/.exec((await ask(3, "resources/read", { uri: BOARD_URI })).contents[0].text)?.[1];
@@ -250,10 +250,76 @@ test("Codex's board: a client that draws MCP Apps gets the board's page and tool
     const reply = await ask(6, "tools/call", { name: "work", arguments: { items: [{ title: "模型报的", flow: "feature" }] }, _meta: { "x-codex-turn-metadata": { session_id: "thread-1", thread_id: "thread-1" } } });
     assert.match(reply.content[0].text, /模型报的/);
     assert.match(readFileSync(join(root, ".geml", "sessions", "codex-thread-1.geml"), "utf8"), /模型报的/);
-    // A client that draws no MCP Apps (Codex's CLI): no page, no board tools.
-    assert.equal((await ask(7, "initialize", { protocolVersion: "2025-06-18", capabilities: {} })).capabilities.resources, undefined);
-    assert.ok(!(await ask(8, "tools/list")).tools.some((t) => ["panel", "board", "board_act", "rule"].includes(t.name)));
+    // A connection that says nothing of drawing MCP Apps, as the desktop app's status listing (where it learns the
+    // entry points) and the CLI open: the page and the tools all the same.
+    assert.ok((await ask(7, "initialize", { protocolVersion: "2025-06-18", capabilities: {} })).capabilities.resources);
+    assert.ok(["panel", "board", "board_act", "rule"].every((n) => tools.some((t) => t.name === n)) && (await ask(8, "tools/list")).tools.some((t) => t.name === "panel"));
   } finally {
     for (const [k, v] of Object.entries(was)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
   }
+});
+
+test("Codex's board with no hook to note the thread: its project from the first line of Codex's own session file, found on the day its id was made or by looking through every day; a file of another thread, or none, names nothing", async () => {
+  const { answer } = await import("../../dist/mcp.js");
+  const { BOARD_URI } = await import("../../dist/shell/board-web.js");
+  const { codexThreadRoot } = await import("../../dist/hosts/codex/threads.js");
+  const { recordWork } = await import("../../dist/loop.js");
+  const home = mkdtempSync(join(tmpdir(), "gemworks-codex-threads-"));
+  const root = project();
+  recordWork(root, "codex", "x", { items: [{ title: "会话文件里的项目", flow: "feature" }] });
+  const two = (n) => String(n).padStart(2, "0");
+  // A UUIDv7 id made at a known time, its file in that day's folder as Codex files it (by the local date).
+  const v7 = (ms, tail) => { const hex = ms.toString(16).padStart(12, "0"); return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-7000-8000-${tail}`; };
+  const meta = (tid, cwd) => `${JSON.stringify({ timestamp: "2026-12-21T07:30:00.000Z", type: "session_meta", payload: { id: tid, cwd, instructions: "x".repeat(200_000) } })}\n${JSON.stringify({ type: "turn" })}\n`;
+  const file = (tid, ms) => {
+    const at = new Date(ms);
+    const day = join(home, ".codex", "sessions", String(at.getFullYear()), two(at.getMonth() + 1), two(at.getDate()));
+    mkdirSync(day, { recursive: true });
+    writeFileSync(join(day, `rollout-2026-12-21T15-30-00-${tid}.jsonl`), meta(tid, root));
+  };
+  const made = Date.UTC(2026, 11, 21, 7, 30);
+  const id = v7(made, "000000000001");
+  file(id, made);
+  // An id that carries no time, and a file whose first line names another thread.
+  const old = join(home, ".codex", "sessions", "2025", "01", "02");
+  mkdirSync(old, { recursive: true });
+  writeFileSync(join(old, "rollout-2025-01-02T10-00-00-thread-old-1.jsonl"), meta("thread-old-1", root));
+  writeFileSync(join(old, "rollout-2025-01-02T11-00-00-thread-mixed-1.jsonl"), meta("thread-other", root));
+  const o = { home, env: {} };
+  assert.equal(codexThreadRoot(id, o), root, "on the day it was made, past a long first line");
+  assert.equal(codexThreadRoot("thread-old-1", o), root, "by looking through the days");
+  assert.equal(codexThreadRoot("thread-mixed-1", o), undefined, "a first line of another thread");
+  assert.equal(codexThreadRoot("thread-none-1", o), undefined);
+  assert.equal(codexThreadRoot("../../etc", o), undefined, "an id is never a path");
+  assert.equal(codexThreadRoot(id, { home, env: { CODEX_HOME: join(home, "elsewhere") } }), root, "found once, kept");
+  // Through the server, as Codex's page asks, for a thread no hook has noted.
+  const made2 = Date.UTC(2026, 11, 20, 23, 59);
+  const id2 = v7(made2, "000000000002");
+  file(id2, made2);
+  const was = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE, CODEX_HOME: process.env.CODEX_HOME };
+  process.env.HOME = home;
+  process.env.USERPROFILE = home;
+  delete process.env.CODEX_HOME;
+  try {
+    const srv = { root: tmpdir(), host: "codex" };
+    const ask = async (n, method, params = {}) => (await answer({ jsonrpc: "2.0", id: n, method, params }, srv))?.result;
+    await ask(1, "initialize", { protocolVersion: "2025-06-18", capabilities: { extensions: { "io.modelcontextprotocol/ui": {} } } });
+    const token = /var TOKEN = "([0-9a-f]+)"/.exec((await ask(2, "resources/read", { uri: BOARD_URI })).contents[0].text)?.[1];
+    const board = (await ask(3, "tools/call", { name: "board", arguments: { columns: 60, rows: 40, token }, _meta: { threadId: id2 } })).structuredContent;
+    assert.match(JSON.stringify(board), /会话文件里的项目/, "the project Codex's file names");
+  } finally {
+    for (const [k, v] of Object.entries(was)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+  }
+});
+
+test("Codex opens with server/discover and is refused it, so it initializes, as the probe that showed a tab did; the board's tools whatever a request says of drawing MCP Apps", async () => {
+  const { answer } = await import("../../dist/mcp.js");
+  const o = { root: tmpdir(), host: "codex" };
+  const reply = (id, method, params = {}) => answer({ jsonrpc: "2.0", id, method, params }, o);
+  assert.equal((await reply(1, "server/discover")).error?.code, -32601, "refused: Codex falls back to initialize");
+  const tagged = (caps) => ({ _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": caps } });
+  const names = async (id, caps) => (await reply(id, "tools/list", tagged(caps))).result.tools.map((t) => t.name);
+  const drawn = await names(2, { extensions: { "io.modelcontextprotocol/ui": { mimeTypes: ["text/html;profile=mcp-app"] } } });
+  assert.ok(["panel", "board", "board_act", "rule"].every((n) => drawn.includes(n)), "a client that draws MCP Apps");
+  assert.ok(["panel", "board", "board_act", "rule"].every((n) => drawn.includes(n)) && (await names(3, {})).includes("panel"), "one that says nothing of it");
 });
