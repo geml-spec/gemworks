@@ -4,8 +4,9 @@
 // one per conversation.
 //
 // A press is the person's: the page carries a token the server made when it started and put in the page it serves,
-// which the model never sees, and a press without it changes nothing. The model is kept off the page's tools by the
-// host's hooks too (hosts/antigravity/adapter.ts refuses them before a call).
+// and a press without it changes nothing. A host may let its model read that page (Codex's read_mcp_resource does),
+// so the model is kept off the page's tools as well: on Antigravity its hooks refuse them before a call
+// (hosts/antigravity/adapter.ts), on Codex the server does (mcp.ts), by the mark Codex puts on a model's call.
 import { randomBytes } from "node:crypto";
 import { RULE_TOOL } from "../core/growth.js";
 import type { BoardAction } from "../shell/actions.js";

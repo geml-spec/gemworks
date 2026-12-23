@@ -85,6 +85,19 @@ Antigravity 的插件是这个仓库的 `plugin` 分支，不是 `main`。`main`
 
 装好后，对话发第一条消息时，看板会在旁边自己打开；也可以从主窗口「…」菜单的 Plugins → gemworks 打开。
 
+在 Codex 里（桌面端和命令行共用一次安装），在终端里运行，本机要有 Codex 命令行和 npm：
+
+```sh
+codex plugin marketplace add geml-spec/gemworks
+codex plugin add gemworks@gemworks
+```
+
+再在终端里运行一次 `codex`，它提示 Hooks need review 时，选 Trust all and continue。没信任的 hooks 会被跳过：
+每轮不会自动带上进度和做法，规定也拦不住调用。Codex 信任的是当时那份插件，所以插件每次更新后都要再信任一次。
+
+桌面端的看板要自己打开：对话发出第一条消息后，点侧面板「…」里的 Gemworks，它就在对话旁边开一个标签页，每个对话各开一次。
+装好或更新后找不到 Gemworks，就把 Codex 完全退出（托盘里的也退）再打开。命令行画不出看板，用下面说的那一页 GEML 看板。
+
 ## 流程怎么长出来
 
 自带十条起步流程：**新设计**、**新功能**、**bugfix**、**优化**、**线上事故**、**代码审查**、**调研选型**、

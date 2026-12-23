@@ -162,7 +162,8 @@ UserPromptSubmit、PreToolUse、PostToolUse、Stop 都跑 `node "${PLUGIN_ROOT}/
 从本仓库的 Codex marketplace（`.agents/plugins/marketplace.json`，它从 npm 装 `@geml/gemworks`，
 所以本机要有 npm）装：终端里先 `codex plugin marketplace add geml-spec/gemworks`，再
 `codex plugin add gemworks@gemworks`，然后在 Codex 里 `/hooks` 逐条审阅、信任这五个 hook——
-装插件不等于信任，没信任的 hook 一声不响地跳过。
+装插件不等于信任，没信任的 hook 一声不响地跳过。Codex 信任时记下的是整个插件的内容，所以每次更新后都要重新信任：
+在终端里运行 `codex`，它会提示 Hooks need review，选 Trust all and continue。
 
 在 Codex 的桌面端里，看板就是 Claude Code 的那一套，和 Antigravity 一样：在对话旁边打开「Gemworks」
 标签页（每个对话一份，要你自己打开，模型调用它只会在对话里出一张卡片），顶上一行是状态带上的那件事和它的按钮，

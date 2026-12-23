@@ -27,6 +27,7 @@ import { HOST_TOOLS, NO_TOOLS } from "./core/host-tools.js";
 import { FLOW_TOOLS } from "./core/verb-specs.js";
 import { decisionsContext, NOTE_TOOL, noteReply, SESSIONS_PROMPT } from "./core/session-log.js";
 import { callLoopTool, coachFlowsAt, isLoopTool, LOOP_TOOLS, loopContext, loopPrompt } from "./loop.js";
+import { pageToolRefusal } from "./shell/board-web.js";
 import { boardHasWork, openBoardOnce } from "./store/board.js";
 import { decisionsFor, hostLabel, latestSessionOf, recordNote } from "./store/sessions.js";
 import { activeOf, ANTIGRAVITY_HOST, conversationOf, stateDir as antigravityState } from "./hosts/antigravity/adapter.js";
@@ -114,6 +115,12 @@ function codexTurnOf(params: Record<string, unknown> | undefined): { root?: stri
 }
 
 /**
+ * Whether Codex's model made this call: Codex puts the call's id on every one, and the turn's metadata. A page's call
+ * goes to the server past the model's turn and has neither, whether or not the person has trusted the plugin's hooks.
+ */
+const byCodexModel = (meta: Record<string, unknown> | undefined): boolean => meta?.["callId"] !== undefined || meta?.["x-codex-turn-metadata"] !== undefined;
+
+/**
  * One parsed message in; the reply, or undefined for a notification. A request that names a version of its own
  * (2026-07-28) is answered as that version answers: its result marked complete, the server named beside it.
  */
@@ -189,6 +196,9 @@ async function reply(msg: unknown, o: McpOptions): Promise<Reply | undefined> {
   /** The work items on the way and this session's step's practices: what `status` carries on every host. */
   const loopLines = (): string => { try { return loopContext(root, sessionOf()).join("\n"); } catch { return ""; } };
   if (panel && isBoardTool(name)) {
+    // Only the person presses: the model can read the page, its token too, so the token alone does not tell them apart.
+    const refused = o.host === CODEX_HOST && byCodexModel(meta) ? pageToolRefusal(name) : undefined;
+    if (refused !== undefined) return text(id, refused, true);
     // The board beside the conversation the call names, and no other: one no hook has named yet has no project to show (a
     // press there would act on another project), so the board says it waits for the first message.
     // Opened or read there: the hooks ask the model for it no more while this server runs.

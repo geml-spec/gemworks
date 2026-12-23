@@ -232,7 +232,9 @@ installs `@geml/gemworks` from npm, so npm must be on the machine): run
 `codex plugin marketplace add geml-spec/gemworks` and then
 `codex plugin add gemworks@gemworks` in a terminal, then `/hooks` in Codex to
 review and trust the five hooks — installing a plugin trusts none of them, and
-an untrusted hook is skipped without a word.
+an untrusted hook is skipped without a word. Codex records the trust against the
+whole plugin's contents, so every update needs it again: run `codex` in a
+terminal, and when it says "Hooks need review", choose "Trust all and continue".
 
 In Codex's desktop app the board is Claude Code's, as on Antigravity: open the "Gemworks" tab beside a
 conversation (one for each conversation, opened by you; the model calling it only shows a card in the chat),

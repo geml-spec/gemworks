@@ -3,7 +3,7 @@
   "name": "gemworks",
   "displayName": "Gemworks",
   "description": "A workbench beside your agent chat: it keeps your artifacts in order, sums up what you've learned, remembers your decisions, and lets your workflow grow.",
-  "version": "0.4.71",
+  "version": "0.4.72",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [
     "Show me the Gemworks board",

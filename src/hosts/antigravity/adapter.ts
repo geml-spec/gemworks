@@ -42,6 +42,7 @@ import { allowedOutward, outwardOf, outwardQuestion } from "../../core/outward.j
 import { boardLang } from "../../store/board.js";
 import { outwardAllowed } from "../../store/dictionary.js";
 import { recordPrompt } from "../../store/sessions.js";
+import { pageToolRefusal } from "../../shell/board-web.js";
 import { wordsFor } from "../../shell/text.js";
 import { hostStateDir, runHooked, type HookedAnswer, type HookedEvent, type HostTools } from "../hooked.js";
 import { OPEN_PROMPT, paneToOpen } from "./panel.js";
@@ -166,9 +167,6 @@ export function mcpCallOf(args: Readonly<Record<string, unknown>>): { tool: stri
   return { tool: `mcp__${name}__${tool}`, input: isRecord(args["Arguments"]) ? { ...args["Arguments"] } : {} };
 }
 
-/** The board page's tools (hosts/mcp-app.ts), as a call names them: never the model's. */
-const PAGE_TOOLS: ReadonlySet<string> = new Set(["mcp__gemworks__board", "mcp__gemworks__board_act"]);
-
 /** A call's file, where a tool names one. */
 function fileOf(input: Readonly<Record<string, unknown>>): string | undefined {
   for (const k of ["TargetFile", "AbsolutePath", "Path"]) if (typeof input[k] === "string" && input[k] !== "") return input[k] as string;
@@ -283,7 +281,8 @@ async function runEvent(event: string, text: string, home: string, now: string, 
       if (call === undefined) return quiet;
       // The board's own page asks its tools without the model (hosts/mcp-app.ts): a call of one here is the model's, and
       // a press on the board is the person's alone.
-      if (PAGE_TOOLS.has(call.tool)) return say({ decision: "deny", reason: `gemworks: ${call.tool.replace(/^mcp__gemworks__/, "")} is the Gemworks board page's own tool; only the person presses on the board.` });
+      const pages = call.tool.startsWith("mcp__gemworks__") ? pageToolRefusal(call.tool.slice("mcp__gemworks__".length)) : undefined;
+      if (pages !== undefined) return say({ decision: "deny", reason: pages });
       const a = await hooked({ kind: "before", tool: call.tool, input: call.input });
       if (a?.kind === "deny") return say({ decision: "deny", reason: `gemworks: ${a.reason}` });
       // Beyond this machine: Antigravity's own confirmation, every time; gemworks never answers it for the person.

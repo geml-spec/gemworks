@@ -250,6 +250,22 @@ test("Codex's board: a client that draws MCP Apps gets the board's page and tool
     const reply = await ask(6, "tools/call", { name: "work", arguments: { items: [{ title: "模型报的", flow: "feature" }] }, _meta: { "x-codex-turn-metadata": { session_id: "thread-1", thread_id: "thread-1" } } });
     assert.match(reply.content[0].text, /模型报的/);
     assert.match(readFileSync(join(root, ".geml", "sessions", "codex-thread-1.geml"), "utf8"), /模型报的/);
+    // A press is the person's: the model can read the page, token and all (Codex's read_mcp_resource), so a call Codex marks
+    // as the model's is refused with the token too. Codex puts the call's id on every one, and the turn's metadata.
+    const before = (await board(9, "thread-1")).tab;
+    const other = before === "flow" ? "items" : "flow";
+    const press = (id, name, _meta) => ask(id, "tools/call", { name, arguments: { columns: 60, rows: 40, token, action: { op: "open-board", tab: other } }, _meta: { threadId: "thread-1", ..._meta } });
+    for (const [i, mark] of [{ callId: "call-1", "x-codex-turn-metadata": { session_id: "thread-1", thread_id: "thread-1" } }, { callId: "call-2" }, { "x-codex-turn-metadata": { session_id: "thread-1" } }].entries()) {
+      for (const name of ["board", "board_act"]) {
+        const refused = await press(10 + i, name, mark);
+        assert.equal(refused.isError, true, `${name} with ${Object.keys(mark).join(" and ")}`);
+        assert.match(refused.content[0].text, /only the person presses/);
+        assert.equal(refused.structuredContent, undefined, "nothing of the board");
+      }
+    }
+    assert.equal((await board(20, "thread-1")).tab, before, "the model's press changed nothing");
+    assert.equal((await press(21, "board_act", { progressToken: 3, thread_id: "thread-1" })).structuredContent.tab, other, "the page's own press, as Codex sends it");
+    assert.notEqual((await ask(22, "tools/call", { name: "panel", arguments: {}, _meta: { callId: "call-3", threadId: "thread-1" } })).isError, true, "the model still opens the board");
     // A connection that says nothing of drawing MCP Apps, as the desktop app's status listing (where it learns the
     // entry points) and the CLI open: the page and the tools all the same.
     assert.ok((await ask(7, "initialize", { protocolVersion: "2025-06-18", capabilities: {} })).capabilities.resources);

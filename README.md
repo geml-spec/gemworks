@@ -96,6 +96,22 @@ Install from the address above, which names that branch.
 Once it's installed, the board opens beside a conversation at its first message; the main window's "…" menu
 under Plugins → gemworks opens it too.
 
+In Codex (its desktop app and CLI share one install), run these in a terminal; you need the Codex CLI and npm:
+
+```sh
+codex plugin marketplace add geml-spec/gemworks
+codex plugin add gemworks@gemworks
+```
+
+Then run `codex` once in a terminal, and when it says "Hooks need review", choose "Trust all and continue". Hooks
+you haven't trusted are skipped: turns don't carry the progress and practices, and your rules hold no calls. Codex
+trusts the plugin as it was at that moment, so trust it again after every update.
+
+In the desktop app you open the board yourself: once a conversation has sent its first message, pick Gemworks from
+the side panel's "…", and it opens as a tab beside that conversation, once for each conversation. If Gemworks isn't
+there after an install or an update, quit Codex completely, from the tray too, and start it again. The CLI can't draw
+the board; it has the GEML board page described below.
+
 ## How flows grow
 
 It comes with ten starter flows: **design**, **feature**, **bugfix**, **optimize**, **incident**, **review**,

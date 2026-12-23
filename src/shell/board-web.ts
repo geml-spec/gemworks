@@ -18,6 +18,11 @@ export const BOARD_MIME = "text/html;profile=mcp-app";
 /** The tools the page asks: the board, and a press (or an answer, or a dialog closed) on it. */
 export const BOARD_TOOL = "board";
 export const BOARD_ACT_TOOL = "board_act";
+
+/** Why the model's call of one of the page's own tools is refused; undefined for any other tool. */
+export function pageToolRefusal(name: unknown): string | undefined {
+  return name === BOARD_TOOL || name === BOARD_ACT_TOOL ? `gemworks: ${name} is the Gemworks board page's own tool; only the person presses on the board.` : undefined;
+}
 /** Where the press token goes in the page. */
 export const TOKEN_MARK = "__GEMWORKS_TOKEN__";
 
