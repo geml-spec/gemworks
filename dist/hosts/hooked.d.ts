@@ -79,5 +79,12 @@ export interface Active {
 export declare function activeOf(host: string, home?: string): Active | undefined;
 /** The project and session a host's MCP server works in: its own folder when that has a `.geml/` (undefined), else the one the hooks last saw. */
 export declare function mcpRootOf(host: string, root: string, home?: string): Active | undefined;
+/**
+ * The project a host's session is in, as its hooks last noted it beside the session's state (noteSessionRoot): what a
+ * board page, which names only the conversation, finds its project by. Undefined before any hook of it has run.
+ */
+export declare function sessionRootOf(host: string, session: string, home?: string): string | undefined;
+/** A session's project, noted where sessionRootOf reads it, the rest of that file kept; written only when it changed, and never a failed hook. */
+export declare function noteSessionRoot(host: string, session: string, root: string, home?: string): void;
 /** One event of session `sid` in project `root`, as host `host` names its tools. */
 export declare function runHooked(host: string, tools: HostTools, sid: string, root: string, ev: HookedEvent, o?: HookedOptions): Promise<HookedAnswer>;

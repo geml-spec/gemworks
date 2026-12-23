@@ -232,7 +232,7 @@ You don't need Claude Code to use it. What each host gets differs:
 | Antigravity | The board beside the conversation, the same as Claude Code's | Yes | Yes | No; the model records practices itself |
 | Pi | One line above the editor; `/gemworks` opens the board | Yes | Yes | Yes (your current model) |
 | DeepSeek Harness | The web side panel | Yes | Yes | Not yet; the model records practices itself |
-| Codex | A GEML board page | Yes | Yes | No; the model records practices itself |
+| Codex | Desktop app: the board beside the conversation, the same as Claude Code's; CLI: a GEML board page | Yes | Yes | No; the model records practices itself |
 | Cursor | A GEML board page | Yes | Yes, with the turn's first tool result | No; the model records practices itself |
 | Qwen Code | A GEML board page | Yes | Yes | No; the model records practices itself |
 | OpenCode | A GEML board page | Yes | Yes | No; the model records practices itself |
@@ -241,8 +241,8 @@ You don't need Claude Code to use it. What each host gets differs:
 | Kiro | A GEML board page | Yes | Yes | No; the model records practices itself |
 | Other MCP hosts | A GEML board page | Yes | Only when the model calls its tools | No; the model records practices itself |
 
-"Make it a rule", proposals to take a step out, and importing a reference are on Claude Code and Antigravity, which
-share one board; the other hosts don't have them yet.
+"Make it a rule", proposals to take a step out, and importing a reference are on Claude Code, Antigravity and Codex's
+desktop app, which share one board; the other hosts don't have them yet.
 
 **A GEML board page**: every turn rewrites `.geml/board.geml` in your project, with what waits for you,
 the work items, the artifacts, the flows, and what other sessions decided. Open it in a VS Code–style editor

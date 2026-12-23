@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.4.71] — 2026-12-23
+
+- **Codex's desktop app gets the board.** The same board as in Claude Code and
+  Antigravity opens as a Gemworks tab beside a conversation: the band's line at
+  the top, the five tabs and the dialogs. You open it from the side panel's …
+  menu; Codex lets no plugin open a tab by itself, and the model calling it only
+  puts a card in the chat. The board finds the conversation's project even while
+  the plugin's hooks are not trusted yet, once the conversation has sent its
+  first message. A button that speaks for you shows its words first and sends
+  them only when you press 说出去. Codex's command line cannot draw the board and
+  keeps the GEML board page. Codex keeps a plugin's list of tools until it
+  quits, so after updating, quit it completely, from the tray too, and start it
+  again.
+
+- **Pi Desktop works on the right project.** Pi Desktop runs every session in
+  one process that stays in its install folder, and gemworks took that folder
+  for the project, so the record, the rules and the board were read and written
+  in the wrong place. Each session now uses its own folder.
+
+- **Pi Desktop's PowerShell is a command.** A rule that holds a command now
+  holds one run through Pi Desktop's `powershell` tool too, and a turn that only
+  ran one is still asked for its work item.
+
+- **The band and the board on Pi.** In Pi Desktop the band sits by the input
+  box instead of scrolling away at the top of the conversation, and `/gemworks`
+  opens the board over the window. Ctrl+Shift+B opens it as well, where Pi lets
+  an extension register a shortcut.
+
 ## [0.4.67] — 2026-12-17
 
 - **A press sends its words again.** In Claude Code, a button on the band or

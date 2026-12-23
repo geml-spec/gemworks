@@ -48,7 +48,7 @@ import {
   BOARD_TOOL,
   BOARD_URI,
   boardPage
-} from "./gemworks-chunk-4ZZ7MGOG.mjs";
+} from "./gemworks-chunk-GVAQYLDW.mjs";
 import {
   CLAUDE_CODE_TOOLS,
   CODEX_TOOLS,
@@ -86,7 +86,7 @@ import {
   unlabelledPrompts,
   useWorkflow,
   writeBoard
-} from "./gemworks-chunk-VGFXSYKJ.mjs";
+} from "./gemworks-chunk-ODAK3FK7.mjs";
 import {
   RULE_TOOL
 } from "./gemworks-chunk-A3RVICW5.mjs";
@@ -168,8 +168,8 @@ import {
 
 // src/cli.ts
 import { readFileSync as readFileSync8 } from "node:fs";
-import { homedir as homedir10 } from "node:os";
-import { basename, dirname as dirname4, join as join14, relative, resolve as resolve9, sep } from "node:path";
+import { homedir as homedir11 } from "node:os";
+import { basename, dirname as dirname5, join as join15, relative, resolve as resolve9, sep } from "node:path";
 
 // src/hosts/dsh/launch.ts
 import { spawnSync } from "node:child_process";
@@ -191,10 +191,10 @@ function resolveOnPath(name, env = process.env) {
   return void 0;
 }
 function launcherFor(env = process.env) {
-  const found = resolveOnPath("dsh", env);
-  if (found !== void 0) {
-    const shim = /\.(cmd|bat)$/i.test(found);
-    return { command: found, prefix: [], shell: shim, how: "PATH" };
+  const found2 = resolveOnPath("dsh", env);
+  if (found2 !== void 0) {
+    const shim = /\.(cmd|bat)$/i.test(found2);
+    return { command: found2, prefix: [], shell: shim, how: "PATH" };
   }
   const npx = resolveOnPath("npx", env) ?? "npx";
   return {
@@ -242,9 +242,9 @@ function run(options) {
 }
 
 // src/hosts/codex/adapter.ts
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync as mkdirSync3, readFileSync as readFileSync3, writeFileSync as writeFileSync3 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join as join2, resolve } from "node:path";
+import { dirname as dirname2, join as join4, resolve as resolve2 } from "node:path";
 
 // src/shell/fastpath.ts
 var PASS = { kind: "pass" };
@@ -394,243 +394,16 @@ function allowCall(updatedInput, context2) {
 }
 var contextFor = (event, text3) => ({ hookSpecificOutput: { hookEventName: event, additionalContext: text3 } });
 
-// src/hosts/codex/adapter.ts
-var NOTHING = { stdout: "", code: 0 };
-function stateFileFor(env, session) {
-  const dir = env["PLUGIN_DATA"] !== void 0 && env["PLUGIN_DATA"] !== "" ? env["PLUGIN_DATA"] : join2(tmpdir(), "gemworks-codex");
-  return join2(dir, `${session.replace(/[^A-Za-z0-9._-]/g, "_")}.json`);
-}
-function readState(file) {
-  try {
-    const v = JSON.parse(readFileSync(file, "utf8"));
-    return { delivered: typeof v.delivered === "string" ? v.delivered : null, decisionsSeen: typeof v.decisionsSeen === "string" ? v.decisionsSeen : null, committed: v.committed === true, ...v.acted === true ? { acted: true } : {} };
-  } catch {
-    return { delivered: null, decisionsSeen: null, committed: false };
-  }
-}
-function writeState(file, state) {
-  mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, JSON.stringify(state), "utf8");
-}
-function speaksEvidence(policy, command) {
-  const keys = evidenceKeys(command);
-  if (keys === null) return false;
-  const dict = { rows: policy.rows, diagnostics: [] };
-  const evidence = new Set(policy.evidence);
-  return keys.some((k) => {
-    const row = bindingOf(dict, k);
-    return row?.for !== void 0 && evidence.has(row.for);
-  });
-}
-function projectPath(root, path) {
-  if (path === void 0) return void 0;
-  const p = normalised(path);
-  const base = normalised(root)?.replace(/\/+$/, "");
-  if (p === void 0 || base === void 0) return void 0;
-  if (p.startsWith(`${base}/`)) return p.slice(base.length + 1);
-  if (p.startsWith("/") || /^[A-Z]:/.test(p)) return void 0;
-  return p === "" ? void 0 : p;
-}
-var out = (o) => o === void 0 ? NOTHING : { stdout: `${JSON.stringify(o)}
-`, code: 0 };
-async function runCodex(text3, env, platform = process.platform) {
-  const ev = readEvent(text3);
-  if (ev === void 0) return NOTHING;
-  const root = resolve(ev.cwd ?? process.cwd());
-  const file = stateFileFor(env, ev.session_id ?? "codex");
-  const state = readState(file);
-  const ask = (op) => handleRequest({ v: 1, root, ...op });
-  const sid = ev.session_id ?? "codex";
-  const record = (f) => {
-    try {
-      f();
-    } catch {
-    }
-  };
-  const deliver = (event, status, always = false) => {
-    const doc = join2(root, CONTEXT_DOC);
-    if (!exists(doc)) return void 0;
-    const seen = contextOf(readText(doc));
-    if (seen === void 0 || !always && seen.key === state.delivered) return void 0;
-    const item = status?.item;
-    if (item === void 0 || item.kind !== "item" || item.id !== seen.item) return void 0;
-    state.delivered = seen.key;
-    writeState(file, state);
-    return contextFor(event, seen.text);
-  };
-  switch (ev.hook_event_name) {
-    case "SessionStart": {
-      record(() => {
-        appendSession(root, "codex", sid, () => []);
-      });
-      let told = "";
-      try {
-        told = [SESSIONS_PROMPT, ...loopPrompt(coachFlowsAt(root))].join("\n\n");
-      } catch {
-      }
-      if (ev.source === void 0 || ev.source === "startup") {
-        try {
-          if (boardHasWork(root)) openBoardOnce(root, sid);
-        } catch {
-        }
-      }
-      const res = await ask({ op: "status" });
-      let stage;
-      if (res.ok && res.shell.status !== null) {
-        const fresh = await ask({ op: "refresh" });
-        stage = deliver("SessionStart", (fresh.ok ? fresh.shell.status : null) ?? res.shell.status, true)?.hookSpecificOutput.additionalContext;
-      }
-      const said = [stage, told].filter((x) => x !== void 0 && x !== "").join("\n\n");
-      return said === "" ? NOTHING : out(contextFor("SessionStart", said));
-    }
-    case "UserPromptSubmit": {
-      let shared;
-      record(() => {
-        const now = (/* @__PURE__ */ new Date()).toISOString();
-        if (ev.prompt !== void 0 && ev.prompt.trim() !== "") recordPrompt(root, "codex", sid, ev.prompt, now);
-        const fresh = decisionsFor(root, sid, state.decisionsSeen, now);
-        state.decisionsSeen = now;
-        writeState(file, state);
-        if (fresh.length > 0) shared = decisionsContext(fresh, (d) => `${hostName(d.host)}${d.branch !== void 0 ? ` \xB7 ${d.branch}` : ""}\uFF0C${new Date(d.at).toTimeString().slice(0, 5)}`);
-      });
-      if (state.acted === true) {
-        state.acted = false;
-        record(() => writeState(file, state));
-      }
-      record(() => {
-        writeBoard(root);
-      });
-      let loop = [];
-      try {
-        loop = loopContext(root, sid);
-      } catch {
-      }
-      const res = await ask({ op: "status" });
-      const stage = res.ok && res.shell.status !== null ? deliver("UserPromptSubmit", res.shell.status) : void 0;
-      const said = [stage?.hookSpecificOutput.additionalContext, shared, ...loop].filter((x) => x !== void 0 && x !== "");
-      return said.length === 0 ? NOTHING : out(contextFor("UserPromptSubmit", said.join("\n\n")));
-    }
-    case "PreToolUse": {
-      const tool = ev.tool_name;
-      if (tool === void 0 || isOwnTool(tool)) return NOTHING;
-      const input = ev.tool_input ?? {};
-      const call = callOf(tool, input);
-      const held = ruleHold(root, sid, call.tool, call.input, CODEX_TOOLS);
-      if (held !== void 0) return out(denyCall(held));
-      const res = await ask({ op: "status" });
-      if (!res.ok || res.shell.policy === null) return NOTHING;
-      const { policy, status } = res.shell;
-      const dictionary = status !== null ? dictionaryPathOf(status.workflow.path).split("\\").join("/") : TOOLS_FILE;
-      let context2;
-      const decision = beforeDecision(policy, call);
-      if (decision.kind === "prefer") context2 = `[gemworks] ${decision.use}'s preferred tool is ${decision.preferred}; this call uses ${decision.key}.`;
-      else if (decision.kind === "consult") {
-        const before = await ask({ op: "before", tool, callId: ev.tool_use_id ?? "codex", input: call.input, cwd: root, ...decision.waived !== void 0 ? { waived: decision.waived } : {} });
-        if (before.ok && before.refusal !== void 0) return out(denyCall(before.refusal));
-      }
-      let updated;
-      const fill = paramsToFill(policy, call);
-      if (fill !== void 0) updated = { ...input, ...fill };
-      const command = CODEX_TOOLS.run.includes(tool) ? commandOf(input) : void 0;
-      if (command !== void 0 && policy.active && platform !== "win32" && !isWrapped(command) && speaksEvidence(policy, command)) updated = { ...updated ?? input, command: wrapCommand(command) };
-      return out(allowCall(updated, context2));
-    }
-    case "PostToolUse": {
-      const tool = ev.tool_name;
-      if (tool === void 0 || isOwnTool(tool)) return NOTHING;
-      const given = ev.tool_input ?? {};
-      const raw = CODEX_TOOLS.run.includes(tool) ? commandOf(given) : void 0;
-      const input = raw !== void 0 && isWrapped(raw) ? { ...given, command: unwrapCommand(raw) } : given;
-      const call = callOf(tool, input);
-      record(() => {
-        if (CODEX_TOOLS.write.includes(tool)) for (const p of patchPaths(typeof input["command"] === "string" ? input["command"] : "")) {
-          const path = projectPath(root, p);
-          if (path !== void 0) recordFile(root, "codex", sid, path);
-        }
-        const command = CODEX_TOOLS.run.includes(tool) ? commandOf(input) : void 0;
-        if (command !== void 0 && commits(command) && !state.committed) {
-          state.committed = true;
-          writeState(file, state);
-        }
-        if ((CODEX_TOOLS.write.includes(tool) || CODEX_TOOLS.run.includes(tool)) && state.acted !== true) {
-          state.acted = true;
-          writeState(file, state);
-        }
-      });
-      const res = await ask({ op: "status" });
-      if (!res.ok || res.shell.policy === null) return NOTHING;
-      const exitCode = CODEX_TOOLS.run.includes(tool) ? exitCodeIn(ev.tool_response) : void 0;
-      const wrotePath = CODEX_TOOLS.write.includes(tool) ? projectPath(root, patchPaths(typeof input["command"] === "string" ? input["command"] : "")[0]) : void 0;
-      const isError = typeof exitCode === "number" && exitCode !== 0;
-      if (!afterNeeded(res.shell.policy, call, { isError, gitOperation: false, consulted: false, ...exitCode !== void 0 ? { exitCode } : {}, ...wrotePath !== void 0 ? { wrotePath } : {} })) return NOTHING;
-      const after = await ask({
-        op: "after",
-        tool,
-        callId: ev.tool_use_id ?? "codex",
-        input: call.input,
-        isError,
-        gitOperation: false,
-        cwd: root,
-        ...exitCode !== void 0 ? { exitCode } : {},
-        ...wrotePath !== void 0 ? { wrotePath } : {},
-        ...state.delivered !== null ? { delivered: state.delivered } : {}
-      });
-      if (!after.ok || after.context === void 0) return NOTHING;
-      if (after.shell.contextKey !== null) {
-        state.delivered = after.shell.contextKey;
-        writeState(file, state);
-      }
-      return out(contextFor("PostToolUse", after.handoff !== void 0 ? `${after.handoff}
-${after.context}` : after.context));
-    }
-    // The turn's end. One that changed things and reported no work item goes back once to report it (the record
-    // unread counts as reported: the reminder never comes from Gemworks' own failure). Else its answer and the commits
-    // a command in it made go into the record, and the board is written again; nothing is said back.
-    case "Stop": {
-      if (state.acted === true && ev.stop_hook_active !== true) {
-        state.acted = false;
-        let reported = true;
-        record(() => {
-          writeState(file, state);
-          const events = appendSession(root, "codex", sid, () => []);
-          const turn = currentTurn(events);
-          reported = events.some((e) => e.t === "item" && e.turn === turn) || coachFlowsAt(root).length === 0;
-        });
-        if (!reported) return { stdout: `${JSON.stringify({ decision: "block", reason: WORK_REMINDER })}
-`, code: 0 };
-      }
-      record(() => {
-        writeBoard(root);
-      });
-      record(() => {
-        recordAnswer(root, "codex", sid, ev.last_assistant_message ?? "", state.committed);
-        if (state.committed) {
-          state.committed = false;
-          writeState(file, state);
-        }
-      });
-      return NOTHING;
-    }
-    default:
-      return NOTHING;
-  }
-}
-
-// src/hosts/antigravity/adapter.ts
-import { mkdirSync as mkdirSync5, readFileSync as readFileSync5, writeFileSync as writeFileSync5 } from "node:fs";
-import { homedir as homedir3 } from "node:os";
-import { join as join6, resolve as resolve3 } from "node:path";
-
 // src/hosts/hooked.ts
 import { createHash } from "node:crypto";
-import { existsSync as existsSync2, mkdirSync as mkdirSync3, readFileSync as readFileSync3, writeFileSync as writeFileSync3 } from "node:fs";
+import { existsSync as existsSync2, mkdirSync as mkdirSync2, readFileSync as readFileSync2, writeFileSync as writeFileSync2 } from "node:fs";
 import { homedir as homedir2 } from "node:os";
-import { join as join4 } from "node:path";
+import { dirname, join as join3 } from "node:path";
 
 // src/hosts/cursor/adapter.ts
-import { existsSync, mkdirSync as mkdirSync2, readFileSync as readFileSync2, writeFileSync as writeFileSync2 } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join as join3, resolve as resolve2 } from "node:path";
+import { join as join2, resolve } from "node:path";
 
 // src/hosts/cursor/hook.ts
 var isObject2 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -701,30 +474,30 @@ var rewriteCall = (updated) => updated === void 0 ? {} : { updated_input: update
 // src/hosts/cursor/adapter.ts
 var CURSOR_HOST = "cursor";
 function stateDir(home = homedir()) {
-  return join3(home, ".gemworks", "cursor");
+  return join2(home, ".gemworks", "cursor");
 }
 var FRESH = { delivered: null, decisionsSeen: null, pending: [], answer: "", committed: false, acted: false };
 function readJson(file, fallback) {
   try {
-    return { ...fallback, ...JSON.parse(readFileSync2(file, "utf8")) };
+    return { ...fallback, ...JSON.parse(readFileSync(file, "utf8")) };
   } catch {
     return { ...fallback };
   }
 }
 function writeJson(file, value) {
-  mkdirSync2(resolve2(file, ".."), { recursive: true });
-  writeFileSync2(file, JSON.stringify(value), "utf8");
+  mkdirSync(resolve(file, ".."), { recursive: true });
+  writeFileSync(file, JSON.stringify(value), "utf8");
 }
 function activeOf(home = homedir()) {
-  const a = readJson(join3(stateDir(home), "active.json"), {});
+  const a = readJson(join2(stateDir(home), "active.json"), {});
   return typeof a.conversationId === "string" && typeof a.root === "string" ? { conversationId: a.conversationId, root: a.root, at: a.at ?? "" } : void 0;
 }
 function projectOf(roots, env, cwd) {
-  const withGeml = roots.find((r) => existsSync(join3(r, ".geml")));
+  const withGeml = roots.find((r) => existsSync(join2(r, ".geml")));
   const pick = withGeml ?? roots[0] ?? (env["CURSOR_PROJECT_DIR"] !== void 0 && env["CURSOR_PROJECT_DIR"] !== "" ? env["CURSOR_PROJECT_DIR"] : void 0) ?? cwd;
-  return pick === void 0 ? void 0 : resolve2(pick);
+  return pick === void 0 ? void 0 : resolve(pick);
 }
-function speaksEvidence2(policy, command) {
+function speaksEvidence(policy, command) {
   const keys = evidenceKeys(command);
   if (keys === null) return false;
   const dict = { rows: policy.rows, diagnostics: [] };
@@ -734,7 +507,7 @@ function speaksEvidence2(policy, command) {
     return row?.for !== void 0 && evidence.has(row.for);
   });
 }
-function projectPath2(root, path) {
+function projectPath(root, path) {
   if (path === void 0) return void 0;
   const p = normalised(path);
   const base = normalised(root)?.replace(/\/+$/, "");
@@ -746,17 +519,17 @@ function projectPath2(root, path) {
 }
 var say = (o) => ({ stdout: `${JSON.stringify(o)}
 ` });
-var NOTHING2 = say({});
+var NOTHING = say({});
 async function runCursor(text3, env, o = {}) {
   const ev = readEvent2(text3);
-  if (ev === void 0) return NOTHING2;
+  if (ev === void 0) return NOTHING;
   const home = o.home ?? homedir();
   const platform = o.platform ?? process.platform;
   const sid = ev.conversation_id ?? ev.session_id;
   const root = projectOf(ev.workspace_roots ?? [], env, ev.cwd);
-  if (sid === void 0 || root === void 0) return ev.hook_event_name === "beforeSubmitPrompt" ? say({ continue: true }) : NOTHING2;
+  if (sid === void 0 || root === void 0) return ev.hook_event_name === "beforeSubmitPrompt" ? say({ continue: true }) : NOTHING;
   const now = o.now ?? (/* @__PURE__ */ new Date()).toISOString();
-  const file = join3(stateDir(home), `${sid.replace(/[^A-Za-z0-9._-]/g, "_")}.json`);
+  const file = join2(stateDir(home), `${sid.replace(/[^A-Za-z0-9._-]/g, "_")}.json`);
   const state = readJson(file, FRESH);
   const record = (f) => {
     try {
@@ -765,10 +538,10 @@ async function runCursor(text3, env, o = {}) {
     }
   };
   const save = () => record(() => writeJson(file, state));
-  record(() => writeJson(join3(stateDir(home), "active.json"), { conversationId: sid, root, at: now }));
+  record(() => writeJson(join2(stateDir(home), "active.json"), { conversationId: sid, root, at: now }));
   const ask = (op) => handleRequest({ v: 1, root, ...op });
   const stage = (status, always = false) => {
-    const doc = join3(root, CONTEXT_DOC);
+    const doc = join2(root, CONTEXT_DOC);
     if (!exists(doc)) return void 0;
     const seen = contextOf(readText(doc));
     if (seen === void 0 || !always && seen.key === state.delivered) return void 0;
@@ -799,7 +572,7 @@ async function runCursor(text3, env, o = {}) {
       Object.assign(state, { pending: [], answer: "", acted: false });
       save();
       const said = [text4, ...told].filter((x) => x !== void 0 && x !== "").join("\n\n");
-      return said === "" ? NOTHING2 : say({ additional_context: said });
+      return said === "" ? NOTHING : say({ additional_context: said });
     }
     case "beforeSubmitPrompt": {
       const pending = [];
@@ -826,13 +599,13 @@ async function runCursor(text3, env, o = {}) {
     }
     case "preToolUse": {
       const tool = ev.tool_name;
-      if (tool === void 0 || isOwnTool(bareTool(tool))) return NOTHING2;
+      if (tool === void 0 || isOwnTool(bareTool(tool))) return NOTHING;
       const input = ev.tool_input ?? {};
       const call = callOf2(tool, input);
       const held = ruleHold(root, sid, call.tool, call.input);
       if (held !== void 0) return say(denyCall2(held));
       const res = await ask({ op: "status" });
-      if (!res.ok || res.shell.policy === null) return NOTHING2;
+      if (!res.ok || res.shell.policy === null) return NOTHING;
       const { policy } = res.shell;
       const decision = beforeDecision(policy, call);
       if (decision.kind === "prefer") {
@@ -846,20 +619,20 @@ async function runCursor(text3, env, o = {}) {
       const fill = paramsToFill(policy, call);
       if (fill !== void 0) updated = { ...input, ...fill };
       const command = tool === SHELL ? commandOf(input) : void 0;
-      if (command !== void 0 && policy.active && platform !== "win32" && !isWrapped(command) && speaksEvidence2(policy, command)) updated = { ...updated ?? input, command: wrapCommand(command) };
+      if (command !== void 0 && policy.active && platform !== "win32" && !isWrapped(command) && speaksEvidence(policy, command)) updated = { ...updated ?? input, command: wrapCommand(command) };
       return say(rewriteCall(updated));
     }
     case "postToolUse":
     case "postToolUseFailure": {
       const tool = ev.tool_name;
-      if (tool === void 0) return NOTHING2;
+      if (tool === void 0) return NOTHING;
       const failed = ev.hook_event_name === "postToolUseFailure";
       const said = state.pending;
       state.pending = [];
       const reply2 = (extra) => {
         save();
         const all = [...said, ...extra !== void 0 ? [extra] : []];
-        return all.length === 0 ? NOTHING2 : say({ additional_context: all.join("\n\n") });
+        return all.length === 0 ? NOTHING : say({ additional_context: all.join("\n\n") });
       };
       if (isOwnTool(bareTool(tool))) return reply2();
       const given = ev.tool_input ?? {};
@@ -871,7 +644,7 @@ async function runCursor(text3, env, o = {}) {
       const res = await ask({ op: "status" });
       if (!res.ok || res.shell.policy === null) return reply2();
       const exitCode = tool === SHELL && !failed ? exitCodeOf(ev.tool_output) : void 0;
-      const wrotePath = writesFiles(tool) && !failed ? projectPath2(root, pathOf(input)) : void 0;
+      const wrotePath = writesFiles(tool) && !failed ? projectPath(root, pathOf(input)) : void 0;
       const isError = failed || typeof exitCode === "number" && exitCode !== 0;
       const outcome = { isError, gitOperation: false, consulted: false, ...typeof exitCode === "number" ? { exitCode } : {}, ...wrotePath !== void 0 ? { wrotePath } : {} };
       if (!afterNeeded(res.shell.policy, call, outcome)) return reply2();
@@ -893,20 +666,20 @@ async function runCursor(text3, env, o = {}) {
 ${after.context}` : after.context);
     }
     case "afterFileEdit": {
-      const path = projectPath2(root, ev.file_path);
+      const path = projectPath(root, ev.file_path);
       if (path !== void 0) record(() => {
         recordFile(root, CURSOR_HOST, sid, path, now);
       });
       state.acted = true;
       save();
-      return NOTHING2;
+      return NOTHING;
     }
     case "afterAgentResponse": {
       if (ev.text !== void 0 && ev.text.trim() !== "") {
         state.answer = ev.text;
         save();
       }
-      return NOTHING2;
+      return NOTHING;
     }
     // The turn's end. One that changed things and reported no work item goes back once to report it (the record
     // unread counts as reported: the reminder never comes from Gemworks' own failure). Else its answer and the commits
@@ -933,10 +706,10 @@ ${after.context}` : after.context);
       });
       Object.assign(state, { committed: false, acted: false, answer: "" });
       save();
-      return NOTHING2;
+      return NOTHING;
     }
     default:
-      return NOTHING2;
+      return NOTHING;
   }
 }
 var EVENTS = { sessionStart: 60, beforeSubmitPrompt: 30, preToolUse: 30, postToolUse: 60, postToolUseFailure: 30, afterFileEdit: 20, afterAgentResponse: 20, stop: 30 };
@@ -951,7 +724,7 @@ function hooksWith(file, command) {
 }
 function readSettings(file) {
   if (!existsSync(file)) return {};
-  const text3 = readFileSync2(file, "utf8");
+  const text3 = readFileSync(file, "utf8");
   if (text3.trim() === "") return {};
   let v;
   try {
@@ -963,31 +736,31 @@ function readSettings(file) {
   return v;
 }
 function installCursor(bundle, home = homedir()) {
-  const dir = join3(home, ".cursor");
-  const hooksFile = join3(dir, "hooks.json");
-  const mcpFile = join3(dir, "mcp.json");
-  mkdirSync2(dir, { recursive: true });
+  const dir = join2(home, ".cursor");
+  const hooksFile = join2(dir, "hooks.json");
+  const mcpFile = join2(dir, "mcp.json");
+  mkdirSync(dir, { recursive: true });
   const path = bundle.split("\\").join("/");
   const hooks = readSettings(hooksFile);
   const mcp = readSettings(mcpFile);
-  writeFileSync2(hooksFile, `${JSON.stringify(hooksWith(hooks, `node "${path}" cursor`), null, 2)}
+  writeFileSync(hooksFile, `${JSON.stringify(hooksWith(hooks, `node "${path}" cursor`), null, 2)}
 `, "utf8");
   mcp.mcpServers = { ...mcp.mcpServers ?? {}, gemworks: { command: "node", args: [bundle, "mcp", "--host", CURSOR_HOST] } };
-  writeFileSync2(mcpFile, `${JSON.stringify(mcp, null, 2)}
+  writeFileSync(mcpFile, `${JSON.stringify(mcp, null, 2)}
 `, "utf8");
   return [hooksFile, mcpFile];
 }
 
 // src/hosts/hooked.ts
 var FRESH2 = { delivered: null, decisionsSeen: null, turn: null, committed: false, acted: false, reminded: false };
-function readState2(file) {
+function readState(file) {
   try {
-    return { ...FRESH2, ...JSON.parse(readFileSync3(file, "utf8")) };
+    return { ...FRESH2, ...JSON.parse(readFileSync2(file, "utf8")) };
   } catch {
     return { ...FRESH2 };
   }
 }
-function speaksEvidence3(policy, command) {
+function speaksEvidence2(policy, command) {
   const keys = evidenceKeys(command);
   if (keys === null) return false;
   const dict = { rows: policy.rows, diagnostics: [] };
@@ -997,28 +770,53 @@ function speaksEvidence3(policy, command) {
     return row?.for !== void 0 && evidence.has(row.for);
   });
 }
-var hostStateDir = (host, home = homedir2()) => join4(home, ".gemworks", host);
+var hostStateDir = (host, home = homedir2()) => join3(home, ".gemworks", host);
 function activeOf2(host, home = homedir2()) {
   try {
-    const a = JSON.parse(readFileSync3(join4(hostStateDir(host, home), "active.json"), "utf8"));
+    const a = JSON.parse(readFileSync2(join3(hostStateDir(host, home), "active.json"), "utf8"));
     return typeof a.session === "string" && typeof a.root === "string" ? { session: a.session, root: a.root, at: a.at ?? "" } : void 0;
   } catch {
     return void 0;
   }
 }
 function mcpRootOf(host, root, home = homedir2()) {
-  return existsSync2(join4(root, ".geml")) ? void 0 : activeOf2(host, home);
+  return existsSync2(join3(root, ".geml")) ? void 0 : activeOf2(host, home);
+}
+var sessionFile = (host, session, home) => join3(hostStateDir(host, home), `${session.replace(/[^A-Za-z0-9._-]/g, "_")}.json`);
+function sessionRootOf(host, session, home = homedir2()) {
+  if (session === "") return void 0;
+  try {
+    const s = JSON.parse(readFileSync2(sessionFile(host, session, home), "utf8"));
+    return typeof s.root === "string" && s.root !== "" ? s.root : void 0;
+  } catch {
+    return void 0;
+  }
+}
+function noteSessionRoot(host, session, root, home = homedir2()) {
+  if (session === "") return;
+  const file = sessionFile(host, session, home);
+  try {
+    let now = {};
+    try {
+      now = JSON.parse(readFileSync2(file, "utf8"));
+    } catch {
+    }
+    if (now["root"] === root) return;
+    mkdirSync2(dirname(file), { recursive: true });
+    writeFileSync2(file, JSON.stringify({ ...now, root }), "utf8");
+  } catch {
+  }
 }
 async function runHooked(host, tools, sid, root, ev, o = {}) {
   const home = o.home ?? homedir2();
   const platform = o.platform ?? process.platform;
   const now = o.now ?? (/* @__PURE__ */ new Date()).toISOString();
   const dir = hostStateDir(host, home);
-  const file = join4(dir, `${sid.replace(/[^A-Za-z0-9._-]/g, "_")}.json`);
-  const state = readState2(file);
+  const file = join3(dir, `${sid.replace(/[^A-Za-z0-9._-]/g, "_")}.json`);
+  const state = readState(file);
   try {
-    mkdirSync3(dir, { recursive: true });
-    writeFileSync3(join4(dir, "active.json"), JSON.stringify({ session: sid, root, at: now }), "utf8");
+    mkdirSync2(dir, { recursive: true });
+    writeFileSync2(join3(dir, "active.json"), JSON.stringify({ session: sid, root, at: now }), "utf8");
   } catch {
   }
   const record = (f) => {
@@ -1028,15 +826,15 @@ async function runHooked(host, tools, sid, root, ev, o = {}) {
     }
   };
   const save = () => record(() => {
-    mkdirSync3(dir, { recursive: true });
-    writeFileSync3(file, JSON.stringify(state), "utf8");
+    mkdirSync2(dir, { recursive: true });
+    writeFileSync2(file, JSON.stringify(state), "utf8");
   });
   const ask = (op) => handleRequest({ v: 1, root, ...op });
   const isShell2 = (tool) => tools.isShell !== void 0 ? tools.isShell(tool) : tool === tools.shell;
   const own = (tool) => isOwnTool(tool) || isOwnTool(tools.bareTool(tool));
   const idOf = (given, call) => given ?? `${host}-${createHash("sha1").update(JSON.stringify(call)).digest("hex").slice(0, 12)}`;
   const stage = (status, always = false) => {
-    const doc = join4(root, CONTEXT_DOC);
+    const doc = join3(root, CONTEXT_DOC);
     if (!exists(doc)) return void 0;
     const seen = contextOf(readText(doc));
     if (seen === void 0 || !always && seen.key === state.delivered) return void 0;
@@ -1118,7 +916,7 @@ async function runHooked(host, tools, sid, root, ev, o = {}) {
       const fill = paramsToFill(policy, call);
       if (fill !== void 0) updated = { ...input, ...fill };
       const command = isShell2(tool) ? commandOf(input) : void 0;
-      if (command !== void 0 && policy.active && platform !== "win32" && !isWrapped(command) && speaksEvidence3(policy, command)) updated = { ...updated ?? input, command: wrapCommand(command) };
+      if (command !== void 0 && policy.active && platform !== "win32" && !isWrapped(command) && speaksEvidence2(policy, command)) updated = { ...updated ?? input, command: wrapCommand(command) };
       if (updated === void 0 && context2 === void 0) return void 0;
       return { kind: "allow", ...updated !== void 0 ? { input: updated } : {}, ...context2 !== void 0 ? { context: context2 } : {} };
     }
@@ -1128,7 +926,7 @@ async function runHooked(host, tools, sid, root, ev, o = {}) {
       const raw = isShell2(tool) ? commandOf(ev.input) : void 0;
       const input = raw !== void 0 && isWrapped(raw) ? { ...ev.input, command: unwrapCommand(raw) } : ev.input;
       const call = tools.callOf(tool, input);
-      const written = failed ? [] : tools.writes(tool, input).map((p) => projectPath2(root, p)).filter((p) => p !== void 0);
+      const written = failed ? [] : tools.writes(tool, input).map((p) => projectPath(root, p)).filter((p) => p !== void 0);
       for (const p of written) record(() => {
         recordFile(root, host, sid, p, now);
       });
@@ -1193,9 +991,237 @@ ${after.context}` : after.context };
   }
 }
 
+// src/hosts/codex/adapter.ts
+var NOTHING2 = { stdout: "", code: 0 };
+function stateFileFor(env, session) {
+  const dir = env["PLUGIN_DATA"] !== void 0 && env["PLUGIN_DATA"] !== "" ? env["PLUGIN_DATA"] : join4(tmpdir(), "gemworks-codex");
+  return join4(dir, `${session.replace(/[^A-Za-z0-9._-]/g, "_")}.json`);
+}
+function readState2(file) {
+  try {
+    const v = JSON.parse(readFileSync3(file, "utf8"));
+    return { delivered: typeof v.delivered === "string" ? v.delivered : null, decisionsSeen: typeof v.decisionsSeen === "string" ? v.decisionsSeen : null, committed: v.committed === true, ...v.acted === true ? { acted: true } : {} };
+  } catch {
+    return { delivered: null, decisionsSeen: null, committed: false };
+  }
+}
+function writeState(file, state) {
+  mkdirSync3(dirname2(file), { recursive: true });
+  writeFileSync3(file, JSON.stringify(state), "utf8");
+}
+function speaksEvidence3(policy, command) {
+  const keys = evidenceKeys(command);
+  if (keys === null) return false;
+  const dict = { rows: policy.rows, diagnostics: [] };
+  const evidence = new Set(policy.evidence);
+  return keys.some((k) => {
+    const row = bindingOf(dict, k);
+    return row?.for !== void 0 && evidence.has(row.for);
+  });
+}
+function projectPath2(root, path) {
+  if (path === void 0) return void 0;
+  const p = normalised(path);
+  const base = normalised(root)?.replace(/\/+$/, "");
+  if (p === void 0 || base === void 0) return void 0;
+  if (p.startsWith(`${base}/`)) return p.slice(base.length + 1);
+  if (p.startsWith("/") || /^[A-Z]:/.test(p)) return void 0;
+  return p === "" ? void 0 : p;
+}
+var out = (o) => o === void 0 ? NOTHING2 : { stdout: `${JSON.stringify(o)}
+`, code: 0 };
+async function runCodex(text3, env, platform = process.platform) {
+  const ev = readEvent(text3);
+  if (ev === void 0) return NOTHING2;
+  const root = resolve2(ev.cwd ?? process.cwd());
+  const file = stateFileFor(env, ev.session_id ?? "codex");
+  const state = readState2(file);
+  const ask = (op) => handleRequest({ v: 1, root, ...op });
+  const sid = ev.session_id ?? "codex";
+  const record = (f) => {
+    try {
+      f();
+    } catch {
+    }
+  };
+  if (ev.session_id !== void 0) noteSessionRoot("codex", ev.session_id, root);
+  const deliver = (event, status, always = false) => {
+    const doc = join4(root, CONTEXT_DOC);
+    if (!exists(doc)) return void 0;
+    const seen = contextOf(readText(doc));
+    if (seen === void 0 || !always && seen.key === state.delivered) return void 0;
+    const item = status?.item;
+    if (item === void 0 || item.kind !== "item" || item.id !== seen.item) return void 0;
+    state.delivered = seen.key;
+    writeState(file, state);
+    return contextFor(event, seen.text);
+  };
+  switch (ev.hook_event_name) {
+    case "SessionStart": {
+      record(() => {
+        appendSession(root, "codex", sid, () => []);
+      });
+      let told = "";
+      try {
+        told = [SESSIONS_PROMPT, ...loopPrompt(coachFlowsAt(root))].join("\n\n");
+      } catch {
+      }
+      if (ev.source === void 0 || ev.source === "startup") {
+        try {
+          if (boardHasWork(root)) openBoardOnce(root, sid);
+        } catch {
+        }
+      }
+      const res = await ask({ op: "status" });
+      let stage;
+      if (res.ok && res.shell.status !== null) {
+        const fresh = await ask({ op: "refresh" });
+        stage = deliver("SessionStart", (fresh.ok ? fresh.shell.status : null) ?? res.shell.status, true)?.hookSpecificOutput.additionalContext;
+      }
+      const said = [stage, told].filter((x) => x !== void 0 && x !== "").join("\n\n");
+      return said === "" ? NOTHING2 : out(contextFor("SessionStart", said));
+    }
+    case "UserPromptSubmit": {
+      let shared;
+      record(() => {
+        const now = (/* @__PURE__ */ new Date()).toISOString();
+        if (ev.prompt !== void 0 && ev.prompt.trim() !== "") recordPrompt(root, "codex", sid, ev.prompt, now);
+        const fresh = decisionsFor(root, sid, state.decisionsSeen, now);
+        state.decisionsSeen = now;
+        writeState(file, state);
+        if (fresh.length > 0) shared = decisionsContext(fresh, (d) => `${hostName(d.host)}${d.branch !== void 0 ? ` \xB7 ${d.branch}` : ""}\uFF0C${new Date(d.at).toTimeString().slice(0, 5)}`);
+      });
+      if (state.acted === true) {
+        state.acted = false;
+        record(() => writeState(file, state));
+      }
+      record(() => {
+        writeBoard(root);
+      });
+      let loop = [];
+      try {
+        loop = loopContext(root, sid);
+      } catch {
+      }
+      const res = await ask({ op: "status" });
+      const stage = res.ok && res.shell.status !== null ? deliver("UserPromptSubmit", res.shell.status) : void 0;
+      const said = [stage?.hookSpecificOutput.additionalContext, shared, ...loop].filter((x) => x !== void 0 && x !== "");
+      return said.length === 0 ? NOTHING2 : out(contextFor("UserPromptSubmit", said.join("\n\n")));
+    }
+    case "PreToolUse": {
+      const tool = ev.tool_name;
+      if (tool === void 0 || isOwnTool(tool)) return NOTHING2;
+      const input = ev.tool_input ?? {};
+      const call = callOf(tool, input);
+      const held = ruleHold(root, sid, call.tool, call.input, CODEX_TOOLS);
+      if (held !== void 0) return out(denyCall(held));
+      const res = await ask({ op: "status" });
+      if (!res.ok || res.shell.policy === null) return NOTHING2;
+      const { policy, status } = res.shell;
+      const dictionary = status !== null ? dictionaryPathOf(status.workflow.path).split("\\").join("/") : TOOLS_FILE;
+      let context2;
+      const decision = beforeDecision(policy, call);
+      if (decision.kind === "prefer") context2 = `[gemworks] ${decision.use}'s preferred tool is ${decision.preferred}; this call uses ${decision.key}.`;
+      else if (decision.kind === "consult") {
+        const before = await ask({ op: "before", tool, callId: ev.tool_use_id ?? "codex", input: call.input, cwd: root, ...decision.waived !== void 0 ? { waived: decision.waived } : {} });
+        if (before.ok && before.refusal !== void 0) return out(denyCall(before.refusal));
+      }
+      let updated;
+      const fill = paramsToFill(policy, call);
+      if (fill !== void 0) updated = { ...input, ...fill };
+      const command = CODEX_TOOLS.run.includes(tool) ? commandOf(input) : void 0;
+      if (command !== void 0 && policy.active && platform !== "win32" && !isWrapped(command) && speaksEvidence3(policy, command)) updated = { ...updated ?? input, command: wrapCommand(command) };
+      return out(allowCall(updated, context2));
+    }
+    case "PostToolUse": {
+      const tool = ev.tool_name;
+      if (tool === void 0 || isOwnTool(tool)) return NOTHING2;
+      const given = ev.tool_input ?? {};
+      const raw = CODEX_TOOLS.run.includes(tool) ? commandOf(given) : void 0;
+      const input = raw !== void 0 && isWrapped(raw) ? { ...given, command: unwrapCommand(raw) } : given;
+      const call = callOf(tool, input);
+      record(() => {
+        if (CODEX_TOOLS.write.includes(tool)) for (const p of patchPaths(typeof input["command"] === "string" ? input["command"] : "")) {
+          const path = projectPath2(root, p);
+          if (path !== void 0) recordFile(root, "codex", sid, path);
+        }
+        const command = CODEX_TOOLS.run.includes(tool) ? commandOf(input) : void 0;
+        if (command !== void 0 && commits(command) && !state.committed) {
+          state.committed = true;
+          writeState(file, state);
+        }
+        if ((CODEX_TOOLS.write.includes(tool) || CODEX_TOOLS.run.includes(tool)) && state.acted !== true) {
+          state.acted = true;
+          writeState(file, state);
+        }
+      });
+      const res = await ask({ op: "status" });
+      if (!res.ok || res.shell.policy === null) return NOTHING2;
+      const exitCode = CODEX_TOOLS.run.includes(tool) ? exitCodeIn(ev.tool_response) : void 0;
+      const wrotePath = CODEX_TOOLS.write.includes(tool) ? projectPath2(root, patchPaths(typeof input["command"] === "string" ? input["command"] : "")[0]) : void 0;
+      const isError = typeof exitCode === "number" && exitCode !== 0;
+      if (!afterNeeded(res.shell.policy, call, { isError, gitOperation: false, consulted: false, ...exitCode !== void 0 ? { exitCode } : {}, ...wrotePath !== void 0 ? { wrotePath } : {} })) return NOTHING2;
+      const after = await ask({
+        op: "after",
+        tool,
+        callId: ev.tool_use_id ?? "codex",
+        input: call.input,
+        isError,
+        gitOperation: false,
+        cwd: root,
+        ...exitCode !== void 0 ? { exitCode } : {},
+        ...wrotePath !== void 0 ? { wrotePath } : {},
+        ...state.delivered !== null ? { delivered: state.delivered } : {}
+      });
+      if (!after.ok || after.context === void 0) return NOTHING2;
+      if (after.shell.contextKey !== null) {
+        state.delivered = after.shell.contextKey;
+        writeState(file, state);
+      }
+      return out(contextFor("PostToolUse", after.handoff !== void 0 ? `${after.handoff}
+${after.context}` : after.context));
+    }
+    // The turn's end. One that changed things and reported no work item goes back once to report it (the record
+    // unread counts as reported: the reminder never comes from Gemworks' own failure). Else its answer and the commits
+    // a command in it made go into the record, and the board is written again; nothing is said back.
+    case "Stop": {
+      if (state.acted === true && ev.stop_hook_active !== true) {
+        state.acted = false;
+        let reported = true;
+        record(() => {
+          writeState(file, state);
+          const events = appendSession(root, "codex", sid, () => []);
+          const turn = currentTurn(events);
+          reported = events.some((e) => e.t === "item" && e.turn === turn) || coachFlowsAt(root).length === 0;
+        });
+        if (!reported) return { stdout: `${JSON.stringify({ decision: "block", reason: WORK_REMINDER })}
+`, code: 0 };
+      }
+      record(() => {
+        writeBoard(root);
+      });
+      record(() => {
+        recordAnswer(root, "codex", sid, ev.last_assistant_message ?? "", state.committed);
+        if (state.committed) {
+          state.committed = false;
+          writeState(file, state);
+        }
+      });
+      return NOTHING2;
+    }
+    default:
+      return NOTHING2;
+  }
+}
+
+// src/hosts/antigravity/adapter.ts
+import { mkdirSync as mkdirSync5, readFileSync as readFileSync5, writeFileSync as writeFileSync5 } from "node:fs";
+import { homedir as homedir3 } from "node:os";
+import { join as join6, resolve as resolve3 } from "node:path";
+
 // src/hosts/antigravity/panel.ts
 import { mkdirSync as mkdirSync4, readFileSync as readFileSync4, writeFileSync as writeFileSync4 } from "node:fs";
-import { dirname as dirname2, join as join5 } from "node:path";
+import { dirname as dirname3, join as join5 } from "node:path";
 var CONVERSATION_META = "antigravity.google/conversation_id";
 var ANTIGRAVITY_OPEN_META = {
   "com.google.antigravity/ui": { entrypoints: [{ type: "aux_pane", title: "Gemworks" }] }
@@ -1205,7 +1231,7 @@ var SERVER_FILE = "server.json";
 var paneFile = (dir, cid) => join5(dir, "panes", `${cid.replace(/[^A-Za-z0-9._-]/g, "_")}.json`);
 function put(file, pid) {
   try {
-    mkdirSync4(dirname2(file), { recursive: true });
+    mkdirSync4(dirname3(file), { recursive: true });
     writeFileSync4(file, JSON.stringify({ pid }), "utf8");
   } catch {
   }
@@ -1351,10 +1377,10 @@ var ANTIGRAVITY_TOOLS = {
 };
 function outwardAsk(root, tool, input) {
   try {
-    const found = outwardOf(tool, input, ["Bash"]);
-    if (found.length === 0) return void 0;
+    const found2 = outwardOf(tool, input, ["Bash"]);
+    if (found2.length === 0) return void 0;
     const allowed = outwardAllowed(root);
-    const left = found.filter((o) => !allowedOutward(allowed, o));
+    const left = found2.filter((o) => !allowedOutward(allowed, o));
     if (left.length === 0) return void 0;
     const shown3 = typeof input["command"] === "string" ? input["command"] : tool.split("__").slice(1).join(" \xB7 ");
     return outwardQuestion(left, shown3, wordsFor(boardLang())).question;
@@ -2142,22 +2168,22 @@ var isObject7 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 function exitCodeOf5(response) {
   const marked2 = exitCodeIn(response);
   if (marked2 !== null) return marked2;
-  let found = null;
+  let found2 = null;
   const visit = (v) => {
-    if (found !== null) return;
+    if (found2 !== null) return;
     if (typeof v === "string") {
       const m = v.match(/^(?:Exit Code|exit status|exit_status):\s*(\d+)\s*$/im);
-      if (m !== null) found = Number(m[1]);
+      if (m !== null) found2 = Number(m[1]);
     } else if (Array.isArray(v)) v.forEach(visit);
     else if (isObject7(v)) {
       for (const k of ["exit_status", "exitStatus", "exit_code", "exitCode"]) {
         const n = v[k];
         if (typeof n === "number") {
-          found = n;
+          found2 = n;
           return;
         }
         if (typeof n === "string" && /^\d+$/.test(n)) {
-          found = Number(n);
+          found2 = Number(n);
           return;
         }
       }
@@ -2165,7 +2191,7 @@ function exitCodeOf5(response) {
     }
   };
   visit(response);
-  return found;
+  return found2;
 }
 
 // src/hosts/kiro/adapter.ts
@@ -2267,7 +2293,7 @@ function installKiro(bundle, project, home = homedir8()) {
 
 // src/mcp.ts
 import { existsSync as existsSync5, readFileSync as readFileSync7 } from "node:fs";
-import { isAbsolute as isAbsolute2, join as join13 } from "node:path";
+import { isAbsolute as isAbsolute3, join as join14 } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 
@@ -2278,7 +2304,7 @@ import { randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
 import { existsSync as existsSync4, mkdirSync as mkdirSync11, readdirSync, readFileSync as readFileSync6, renameSync, statSync, writeFileSync as writeFileSync11 } from "node:fs";
 import { homedir as homedir9 } from "node:os";
-import { dirname as dirname3, join as join12 } from "node:path";
+import { dirname as dirname4, join as join12 } from "node:path";
 var WEB_CAN = Object.freeze({ fill: false, copy: false, model: false, scroll: false, capture: false, critique: false, edit: false });
 function gitUpdate(root) {
   if (/["$`]/.test(root)) return [];
@@ -2305,7 +2331,7 @@ function fileStore(path) {
     }
   };
   const writeAll = (all) => {
-    mkdirSync11(dirname3(path), { recursive: true });
+    mkdirSync11(dirname4(path), { recursive: true });
     const tmp = `${path}.${process.pid}.tmp`;
     writeFileSync11(tmp, JSON.stringify(all), "utf8");
     renameSync(tmp, path);
@@ -2385,7 +2411,7 @@ var NodeBoard = class {
     const fs = {
       read: async (path) => readFileSync6(path, "utf8"),
       write: async (path, text3) => {
-        mkdirSync11(dirname3(path), { recursive: true });
+        mkdirSync11(dirname4(path), { recursive: true });
         writeFileSync11(path, text3, "utf8");
       },
       exists: async (path) => existsSync4(path),
@@ -2746,6 +2772,95 @@ async function boardCall(name, given, place, version2) {
   return shown(line, view);
 }
 
+// src/hosts/codex/threads.ts
+import { closeSync, openSync, readdirSync as readdirSync2, readSync } from "node:fs";
+import { homedir as homedir10 } from "node:os";
+import { isAbsolute as isAbsolute2, join as join13 } from "node:path";
+var found = /* @__PURE__ */ new Map();
+var missed = /* @__PURE__ */ new Map();
+var MISS_MS = 3e4;
+function codexHome(env = process.env, home = homedir10()) {
+  const set = env["CODEX_HOME"];
+  return set !== void 0 && set !== "" ? set : join13(home, ".codex");
+}
+function madeAt(id) {
+  const hex = id.replace(/-/g, "").slice(0, 12);
+  if (!/^[0-9a-f]{12}$/i.test(hex)) return void 0;
+  const ms = parseInt(hex, 16);
+  return ms > 15778368e5 && ms < 41024448e5 ? new Date(ms) : void 0;
+}
+var two = (n) => String(n).padStart(2, "0");
+var dayDir = (sessions, d) => join13(sessions, String(d.getFullYear()), two(d.getMonth() + 1), two(d.getDate()));
+function names(dir) {
+  try {
+    return readdirSync2(dir).sort().reverse();
+  } catch {
+    return [];
+  }
+}
+function inDay(dir, id) {
+  const name = names(dir).find((n) => n.startsWith("rollout-") && n.endsWith(`-${id}.jsonl`));
+  return name !== void 0 ? join13(dir, name) : void 0;
+}
+function firstLine(file, max = 8 << 20) {
+  let fd;
+  try {
+    fd = openSync(file, "r");
+    const chunks = [];
+    const buf = Buffer.alloc(64 << 10);
+    let total = 0;
+    for (; ; ) {
+      const n = readSync(fd, buf, 0, buf.length, null);
+      if (n <= 0) break;
+      const at = buf.subarray(0, n).indexOf(10);
+      chunks.push(Buffer.from(buf.subarray(0, at >= 0 ? at : n)));
+      total += at >= 0 ? at : n;
+      if (at >= 0 || total >= max) break;
+    }
+    return Buffer.concat(chunks).toString("utf8");
+  } catch {
+    return void 0;
+  } finally {
+    if (fd !== void 0) try {
+      closeSync(fd);
+    } catch {
+    }
+  }
+}
+function codexThreadRoot(id, o = {}) {
+  if (!/^[0-9A-Za-z][0-9A-Za-z-]{7,63}$/.test(id)) return void 0;
+  const known = found.get(id);
+  if (known !== void 0) return known;
+  const at = missed.get(id);
+  if (at !== void 0 && Date.now() - at < MISS_MS) return void 0;
+  const miss = () => {
+    missed.set(id, Date.now());
+    return void 0;
+  };
+  const sessions = join13(codexHome(o.env, o.home), "sessions");
+  const made = madeAt(id);
+  let file = made !== void 0 ? [0, -1, 1].map((k) => inDay(dayDir(sessions, new Date(made.getTime() + k * 864e5)), id)).find((f) => f !== void 0) : void 0;
+  if (file === void 0 && made === void 0) {
+    outer: for (const y of names(sessions)) for (const m of names(join13(sessions, y))) for (const d of names(join13(sessions, y, m))) {
+      file = inDay(join13(sessions, y, m, d), id);
+      if (file !== void 0) break outer;
+    }
+  }
+  if (file === void 0) return miss();
+  const line = firstLine(file);
+  if (line === void 0) return miss();
+  try {
+    const meta = JSON.parse(line);
+    const cwd = meta.payload?.cwd;
+    if (meta.type !== "session_meta" || meta.payload?.id !== id || typeof cwd !== "string" || !isAbsolute2(cwd)) return miss();
+    missed.delete(id);
+    found.set(id, cwd);
+    return cwd;
+  } catch {
+    return miss();
+  }
+}
+
 // src/mcp.ts
 function packageRoot() {
   return fileURLToPath(new URL("..", import.meta.url)).replace(/[\\/]$/, "");
@@ -2765,6 +2880,8 @@ var DISCOVERED = "2026-07-28";
 var VERSION_META = "io.modelcontextprotocol/protocolVersion";
 var SERVER_INFO_META = "io.modelcontextprotocol/serverInfo";
 var marked = { started: false, panes: /* @__PURE__ */ new Set() };
+var CODEX_HOST = "codex";
+var CODEX_OPEN_META = { "openai/outputTemplate": BOARD_URI, "openai/ui": { entrypoints: [{ type: "thread" }] } };
 var HOOKED = /* @__PURE__ */ new Set(["codex", ANTIGRAVITY_HOST, CURSOR_HOST, QWEN_HOST, OPENCODE_HOST, DEVIN_HOST, TRAE_HOST, KIRO_HOST]);
 var result = (id, value) => ({ jsonrpc: "2.0", id, result: value });
 var failure = (id, code, message) => ({ jsonrpc: "2.0", id, error: { code, message } });
@@ -2778,8 +2895,8 @@ function codexTurnOf(params) {
   const turn = meta?.["x-codex-turn-metadata"];
   if (turn === null || typeof turn !== "object" || Array.isArray(turn)) return {};
   const t = turn;
-  const spaces = t["workspaces"] !== null && typeof t["workspaces"] === "object" && !Array.isArray(t["workspaces"]) ? Object.keys(t["workspaces"]).filter(isAbsolute2) : [];
-  const root = spaces.find((p) => existsSync5(join13(p, ".geml"))) ?? spaces[0];
+  const spaces = t["workspaces"] !== null && typeof t["workspaces"] === "object" && !Array.isArray(t["workspaces"]) ? Object.keys(t["workspaces"]).filter(isAbsolute3) : [];
+  const root = spaces.find((p) => existsSync5(join14(p, ".geml"))) ?? spaces[0];
   const session = typeof t["session_id"] === "string" && t["session_id"] !== "" ? t["session_id"] : void 0;
   return { ...root !== void 0 ? { root } : {}, ...session !== void 0 ? { session } : {} };
 }
@@ -2797,8 +2914,8 @@ async function reply(msg, o) {
   const method = m?.method;
   if (typeof method !== "string") return failure(id, -32600, "invalid request: `method` is required");
   if (method.startsWith("notifications/")) return void 0;
-  const panel = o.host === ANTIGRAVITY_HOST;
-  if (panel && !marked.started && (method === "initialize" || method === "server/discover")) {
+  const panel = o.host === ANTIGRAVITY_HOST || o.host === CODEX_HOST;
+  if (o.host === ANTIGRAVITY_HOST && !marked.started && (method === "initialize" || method === "server/discover")) {
     marked.started = true;
     serverStarted(stateDir2());
   }
@@ -2810,6 +2927,7 @@ async function reply(msg, o) {
       return SESSIONS_PROMPT;
     }
   };
+  if (method === "server/discover" && o.host === CODEX_HOST) return failure(id, -32601, "method not found: server/discover");
   if (method === "server/discover") return result(id, { supportedVersions: [DISCOVERED], capabilities, serverInfo: { name: "gemworks", version: packageVersion() }, instructions: instructionsOf(), ttlMs: 6e4, cacheScope: "public" });
   if (method === "initialize") {
     const asked = m?.params?.["protocolVersion"];
@@ -2819,7 +2937,7 @@ async function reply(msg, o) {
     return result(id, { protocolVersion: version2, capabilities, serverInfo: { name: "gemworks", version: packageVersion() }, instructions });
   }
   if (method === "ping") return result(id, {});
-  if (method === "tools/list") return result(id, { tools: [...FLOW_TOOLS.map(({ name: name2, description, inputSchema }) => ({ name: name2, description, inputSchema })), { name: NOTE_TOOL.name, description: NOTE_TOOL.description, inputSchema: NOTE_TOOL.inputSchema }, ...LOOP_TOOLS.map(({ name: name2, description, inputSchema }) => ({ name: name2, description, inputSchema })), ...panel ? boardTools(ANTIGRAVITY_OPEN_META) : []] });
+  if (method === "tools/list") return result(id, { tools: [...FLOW_TOOLS.map(({ name: name2, description, inputSchema }) => ({ name: name2, description, inputSchema })), { name: NOTE_TOOL.name, description: NOTE_TOOL.description, inputSchema: NOTE_TOOL.inputSchema }, ...LOOP_TOOLS.map(({ name: name2, description, inputSchema }) => ({ name: name2, description, inputSchema })), ...panel ? boardTools(o.host === ANTIGRAVITY_HOST ? ANTIGRAVITY_OPEN_META : CODEX_OPEN_META) : []] });
   if (panel && method === "resources/list") return result(id, { resources: [BOARD_RESOURCE] });
   if (panel && method === "resources/templates/list") return result(id, { resourceTemplates: [] });
   if (panel && method === "resources/read") {
@@ -2829,10 +2947,12 @@ async function reply(msg, o) {
   if (method !== "tools/call") return failure(id, -32601, `method not found: ${method}`);
   const name = m?.params?.["name"];
   const hooked = o.host === DEVIN_HOST ? mcpRootOf2(o.root) : o.host === TRAE_HOST || o.host === KIRO_HOST ? mcpRootOf(o.host, o.root) : void 0;
-  const cid = m?.params?.["_meta"]?.[CONVERSATION_META];
+  const meta = m?.params?.["_meta"];
+  const cid = o.host === ANTIGRAVITY_HOST ? meta?.[CONVERSATION_META] : o.host === CODEX_HOST ? meta?.["threadId"] ?? meta?.["thread_id"] : void 0;
   const active = o.host === ANTIGRAVITY_HOST ? (typeof cid === "string" ? conversationOf(cid) : void 0) ?? activeOf3() : o.host === CURSOR_HOST ? activeOf() : hooked !== void 0 ? { conversationId: hooked.session, root: hooked.root } : void 0;
   const codex = codexTurnOf(m?.params);
-  const root = active?.root ?? codex.root ?? o.root;
+  const noted = o.host === CODEX_HOST && codex.root === void 0 && codex.session !== void 0 ? sessionRootOf(CODEX_HOST, codex.session) ?? codexThreadRoot(codex.session) : void 0;
+  const root = active?.root ?? codex.root ?? noted ?? o.root;
   const sessionOf = () => active?.conversationId ?? codex.session ?? latestSessionOf(root, o.host) ?? `mcp-${process.pid}`;
   const state = o.state ?? { decisionsSeen: null };
   const withNews = (body, isError) => {
@@ -2857,11 +2977,12 @@ ${news}` : body, isError);
     }
   };
   if (panel && isBoardTool(name)) {
-    if (typeof cid === "string" && cid !== "" && name !== RULE_TOOL.name && !marked.panes.has(cid)) {
+    if (o.host === ANTIGRAVITY_HOST && typeof cid === "string" && cid !== "" && name !== RULE_TOOL.name && !marked.panes.has(cid)) {
       marked.panes.add(cid);
       paneOpened(stateDir2(), cid);
     }
-    const shown3 = typeof cid === "string" ? conversationOf(cid) : void 0;
+    const codexRoot = o.host === CODEX_HOST && typeof cid === "string" ? sessionRootOf(CODEX_HOST, cid) ?? codexThreadRoot(cid) : void 0;
+    const shown3 = typeof cid !== "string" ? void 0 : o.host === ANTIGRAVITY_HOST ? conversationOf(cid) : codexRoot !== void 0 ? { conversationId: cid, root: codexRoot } : void 0;
     const place = shown3 !== void 0 ? { host: o.host, session: shown3.conversationId, root: shown3.root, pluginRoot: packageRoot(), version: packageVersion() } : void 0;
     try {
       return result(id, await boardCall(String(name), m?.params?.["arguments"], place, packageVersion()));
@@ -3018,9 +3139,9 @@ function positionals(verb, args, flags, valued) {
 var slashed = (p) => p.split(sep).join("/");
 var shown2 = (p) => slashed(relative(process.cwd(), p) || ".");
 function projectOf5(flowPath) {
-  const workflowDir = dirname4(flowPath);
-  if (basename(flowPath).toLowerCase() !== FLOW_FILE && basename(workflowDir) === "workflows" && basename(dirname4(workflowDir)) === GEML_DIR) {
-    const home = dirname4(dirname4(workflowDir));
+  const workflowDir = dirname5(flowPath);
+  if (basename(flowPath).toLowerCase() !== FLOW_FILE && basename(workflowDir) === "workflows" && basename(dirname5(workflowDir)) === GEML_DIR) {
+    const home = dirname5(dirname5(workflowDir));
     return realPath(homeOf(process.cwd())) === realPath(home) ? process.cwd() : home;
   }
   const above = resolve9(workflowDir, "..", "..", "..");
@@ -3028,9 +3149,9 @@ function projectOf5(flowPath) {
 }
 function promptResolver(flowPath, root) {
   return (ref) => {
-    const found = resolvePromptRef(ref, flowPath, root);
-    if (found.kind === "outside") throw new Error("the path lies outside the project");
-    return found.kind === "found";
+    const found2 = resolvePromptRef(ref, flowPath, root);
+    if (found2.kind === "outside") throw new Error("the path lies outside the project");
+    return found2.kind === "found";
   };
 }
 function withWorkspace(fn) {
@@ -3205,7 +3326,7 @@ async function runAntigravityHook(event) {
 }
 function corrections(args) {
   const [sub, ...rest] = args;
-  const transcripts = process.env["CLAUDE_CONFIG_DIR"] !== void 0 ? join14(process.env["CLAUDE_CONFIG_DIR"], "projects") : join14(homedir10(), ".claude", "projects");
+  const transcripts = process.env["CLAUDE_CONFIG_DIR"] !== void 0 ? join15(process.env["CLAUDE_CONFIG_DIR"], "projects") : join15(homedir11(), ".claude", "projects");
   if (sub === "guide") {
     console.log(LABEL_GUIDE);
     console.log('\nFor each line of `gemworks corrections pending`, keep its fields and add "kind", "sub" (null unless kind is correct) and "work"; give the lines to `gemworks corrections label`.');
@@ -3271,11 +3392,11 @@ function main(argv2) {
       if (file === void 0 || pos.length !== 1) fail(USAGE, 2);
       const path = resolve9(file);
       const root = projectOf5(path);
-      const r = loadStatechart(readOrFail(path), file, { resolveRef: promptResolver(path, root), readDoc: docReader(dirname4(path), root) });
+      const r = loadStatechart(readOrFail(path), file, { resolveRef: promptResolver(path, root), readDoc: docReader(dirname5(path), root) });
       const ds = [...r.diagnostics];
       const dict = dictionaryPathOf(path);
       if (r.statechart !== void 0 && exists(dict)) {
-        const own = dict === join14(dirname4(path), TOOLS_FILE);
+        const own = dict === join15(dirname5(path), TOOLS_FILE);
         const others = own ? [] : installedWorkflows(root).filter((w) => realPath(w.path) !== realPath(path)).flatMap((w) => {
           try {
             return [loadStatechart(readText(w.path), w.path).statechart].filter((c) => c !== void 0);
@@ -3313,7 +3434,7 @@ at: ${last.at}`);
       let sc;
       if (scPath) {
         const path = resolve9(scPath);
-        const r = loadStatechart(readOrFail(path), scPath, { readDoc: docReader(dirname4(path), projectOf5(path)) });
+        const r = loadStatechart(readOrFail(path), scPath, { readDoc: docReader(dirname5(path), projectOf5(path)) });
         if (!r.statechart) {
           printDiagnostics(r.diagnostics);
           return 1;
@@ -3437,7 +3558,7 @@ at: ${last.at}`);
     case "migrate": {
       if (positionals("migrate", rest, [], []).length > 0) fail(USAGE, 2);
       const stamp = (/* @__PURE__ */ new Date()).toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "");
-      const moved = migrateLayout(process.cwd(), join14(homedir10(), ".gemworks", "trash", `${stamp}-layout`));
+      const moved = migrateLayout(process.cwd(), join15(homedir11(), ".gemworks", "trash", `${stamp}-layout`));
       if (moved.length === 0) {
         console.log("nothing to move: no workflow directory here");
         return 0;
