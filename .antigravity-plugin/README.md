@@ -43,8 +43,8 @@ Node.js 22 or later on your PATH (check with `node --version`): the plugin's hoo
 agy plugin install https://github.com/geml-spec/gemworks/tree/plugin
 ```
 
-The App, the CLI and the IDE share the plugin. After it updates, restart Antigravity for the new version to take
-effect.
+The App, the CLI and the IDE share the plugin. To update, run the same command again, then restart Antigravity for the
+new version to take effect.
 
 ## Where your data stays
 

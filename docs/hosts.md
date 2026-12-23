@@ -273,7 +273,7 @@ agy plugin install https://github.com/geml-spec/gemworks/tree/plugin
 The plugin package carries the built program, and its hooks and MCP server run from the plugin's folder, so no
 npm package needs installing. They run `node`, so Node 22 or later must be on your PATH. The plugin is the
 repository's `plugin` branch, which the address above names: `main` holds the sources, without the built `dist/`, and
-CI commits the built plugin to `plugin` at each release.
+CI commits the built plugin to `plugin` at each release. To update, run the command again, then restart Antigravity.
 
 Or, without the plugin, install globally:
 

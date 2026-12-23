@@ -94,7 +94,8 @@ built `dist/` the plugin's hooks and MCP server run; at each release CI builds t
 Install from the address above, which names that branch.
 
 Once it's installed, the board opens beside a conversation at its first message; the main window's "…" menu
-under Plugins → gemworks opens it too.
+under Plugins → gemworks opens it too. To update, run the same command again, then restart Antigravity for the new
+version to take effect.
 
 In Codex (its desktop app and CLI share one install), run these in a terminal; you need the Codex CLI and npm:
 
