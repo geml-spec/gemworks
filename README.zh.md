@@ -267,7 +267,7 @@ Claude Code 插件由两部分组成：一个 hooks 模块（`hooks/register.tsx
 | Antigravity | 对话旁边的看板，和 Claude Code 的是同一个 | 有 | 有 | 没有，靠模型自己记做法 |
 | Pi | 编辑框上方一行，`/gemworks` 打开看板 | 有 | 有 | 有（用你当前的模型） |
 | DeepSeek Harness | 网页侧栏 | 有 | 有 | 还没接，靠模型自己记做法 |
-| Codex | 一页 GEML 看板 | 有 | 有 | 没有，靠模型自己记做法 |
+| Codex | 桌面端：对话旁边的看板，和 Claude Code 的是同一个；命令行：一页 GEML 看板 | 有 | 有 | 没有，靠模型自己记做法 |
 | Cursor | 一页 GEML 看板 | 有 | 有，随这一轮第一次工具调用的结果送到 | 没有，靠模型自己记做法 |
 | Qwen Code | 一页 GEML 看板 | 有 | 有 | 没有，靠模型自己记做法 |
 | OpenCode | 一页 GEML 看板 | 有 | 有 | 没有，靠模型自己记做法 |
@@ -276,7 +276,7 @@ Claude Code 插件由两部分组成：一个 hooks 模块（`hooks/register.tsx
 | Kiro | 一页 GEML 看板 | 有 | 有 | 没有，靠模型自己记做法 |
 | 其他接 MCP 的 | 一页 GEML 看板 | 有 | 模型调用它的工具时才带上 | 没有，靠模型自己记做法 |
 
-「改成规定」、提议删掉一步、导入参考，目前只有 Claude Code 和 Antigravity 有（两边是同一个看板）。
+「改成规定」、提议删掉一步、导入参考，目前只有 Claude Code、Antigravity 和 Codex 桌面端有（都是同一个看板）。
 
 **一页 GEML 看板**：每轮都会重写项目里的 `.geml/board.geml`，上面有待你决定的事、
 工作项、产物、流程，还有别的会话定下的事。在 VS Code 一类的编辑器里

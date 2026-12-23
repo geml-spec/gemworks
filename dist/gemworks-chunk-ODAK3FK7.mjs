@@ -595,7 +595,7 @@ function bindInDocument(source, id, target2) {
 
 // src/core/host-tools.ts
 var CLAUDE_CODE_TOOLS = Object.freeze({ run: Object.freeze(["Bash"]), write: Object.freeze(["Edit", "Write", "NotebookEdit"]) });
-var PI_TOOLS = Object.freeze({ run: Object.freeze(["bash"]), write: Object.freeze(["edit", "write"]) });
+var PI_TOOLS = Object.freeze({ run: Object.freeze(["bash", "powershell"]), write: Object.freeze(["edit", "write"]) });
 var DSH_TOOLS = Object.freeze({ run: Object.freeze(["bash", "pwsh"]), write: Object.freeze(["write", "edit", "str_replace_editor"]) });
 var CODEX_TOOLS = Object.freeze({ run: Object.freeze(["Bash"]), write: Object.freeze(["apply_patch"]) });
 var NO_TOOLS = Object.freeze({ run: Object.freeze([]), write: Object.freeze([]) });

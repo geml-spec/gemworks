@@ -16,7 +16,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { handleRequest } from "../bridge.js";
 import { commandOf } from "../core/command-line.js";
 import { bindingOf, evidenceKeys } from "../core/dictionary.js";
@@ -64,6 +64,41 @@ export function activeOf(host, home = homedir()) {
 /** The project and session a host's MCP server works in: its own folder when that has a `.geml/` (undefined), else the one the hooks last saw. */
 export function mcpRootOf(host, root, home = homedir()) {
     return existsSync(join(root, ".geml")) ? undefined : activeOf(host, home);
+}
+/** The file a host's session state is kept in, under ~/.gemworks/<host>/. */
+const sessionFile = (host, session, home) => join(hostStateDir(host, home), `${session.replace(/[^A-Za-z0-9._-]/g, "_")}.json`);
+/**
+ * The project a host's session is in, as its hooks last noted it beside the session's state (noteSessionRoot): what a
+ * board page, which names only the conversation, finds its project by. Undefined before any hook of it has run.
+ */
+export function sessionRootOf(host, session, home = homedir()) {
+    if (session === "")
+        return undefined;
+    try {
+        const s = JSON.parse(readFileSync(sessionFile(host, session, home), "utf8"));
+        return typeof s.root === "string" && s.root !== "" ? s.root : undefined;
+    }
+    catch {
+        return undefined;
+    }
+}
+/** A session's project, noted where sessionRootOf reads it, the rest of that file kept; written only when it changed, and never a failed hook. */
+export function noteSessionRoot(host, session, root, home = homedir()) {
+    if (session === "")
+        return;
+    const file = sessionFile(host, session, home);
+    try {
+        let now = {};
+        try {
+            now = JSON.parse(readFileSync(file, "utf8"));
+        }
+        catch { /* the first note */ }
+        if (now["root"] === root)
+            return;
+        mkdirSync(dirname(file), { recursive: true });
+        writeFileSync(file, JSON.stringify({ ...now, root }), "utf8");
+    }
+    catch { /* noted at the next event */ }
 }
 /** One event of session `sid` in project `root`, as host `host` names its tools. */
 export async function runHooked(host, tools, sid, root, ev, o = {}) {

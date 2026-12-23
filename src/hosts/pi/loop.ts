@@ -2,8 +2,8 @@
 // and the note tool as `gemworks_<name>`; each prompt and answer into the
 // project's shared record; the loop's standing instructions, the work items on
 // the way, the step's practices and the other sessions' decisions in the system
-// prompt of each run; a band of a few lines above the editor (a widget); the
-// board as an overlay `/gemworks` opens; a registered question asked at the
+// prompt of each run; a band of a few lines by the editor (a widget); the
+// board as an overlay `/gemworks` opens (a notice where the host draws none); a registered question asked at the
 // run's end with its answers to pick; and a run that changed things and
 // reported no work item sent back once; each typed prompt labelled into the
 // person's ledger by the session's own model (ledger-run.ts). The text of the band and the board is
@@ -76,7 +76,7 @@ const sayOf = (w: Waiting): string => w.say.map((s) => `「${s}」`).join("或")
 export function bandLines(d: PiLoopData, session: string, width = 100): string[] {
   const own = turnItem(d.items, session) ?? ownItems(d.items).find((i) => i.status === "open");
   const head = own !== undefined ? `gemworks · #${own.id} ${own.title} · ${where(own, d.flows)}` : "gemworks · 没有进行中的工作项";
-  const lines = [`${fit(head, Math.max(20, width - 16))}  /gemworks 看板`];
+  const lines = [`${fit(head, Math.max(20, width - 30))}  看板：/gemworks 或 Ctrl+Shift+B`];
   const first = d.waiting[0];
   if (first !== undefined) lines.push(fit(`等你：${first.ask}　在对话里说${sayOf(first)}${d.waiting.length > 1 ? `（还有 ${d.waiting.length - 1} 件）` : ""}`, width));
   const flow = own !== undefined ? d.flows.find((f) => f.name === own.flow) : undefined;
@@ -179,8 +179,13 @@ function boardOverlay(lines: () => string[], done: (v: undefined) => void): { re
   };
 }
 
-/** The work loop on Pi, for the session in `cwd`: registered once, at load. */
-export function attachLoop(pi: ExtensionAPI, cwd: string): void {
+/**
+ * The work loop on Pi: registered once, at load. Each event reads the project from its session's own folder (ctx.cwd):
+ * Pi Desktop runs every session in one process that never leaves its install folder, so the folder the process started
+ * in is not the project. `fallback` is for a host that hands no folder.
+ */
+export function attachLoop(pi: ExtensionAPI, fallback: string): void {
+  const rootOf = (ctx: Pick<ExtensionContext, "cwd"> | undefined): string => (typeof ctx?.cwd === "string" && ctx.cwd !== "" ? ctx.cwd : fallback);
   let session: string | undefined;
   let acted = false;
   let reminded = false;
@@ -190,20 +195,24 @@ export function attachLoop(pi: ExtensionAPI, cwd: string): void {
   const band = (ctx: ExtensionContext): void => {
     if (!ctx.hasUI || session === undefined) return;
     const id = session;
-    safe(() => ctx.ui.setWidget("gemworks", bandLines(piLoopData(cwd, id), id)));
+    // Pi Desktop draws a widget placed above the editor at the top of the conversation, where it scrolls away; one
+    // below the editor sits in the input dock, in view. The terminal keeps it above the editor.
+    const placement = ctx.mode === "tui" ? undefined : { placement: "belowEditor" as const };
+    safe(() => ctx.ui.setWidget("gemworks", bandLines(piLoopData(rootOf(ctx), id), id), placement));
   };
 
   pi.on("session_start", (_event, ctx) => {
     session = ctx.sessionManager.getSessionId();
     const id = session;
+    const cwd = rootOf(ctx);
     safe(() => { appendSession(cwd, PI_HOST, id, () => []); });
     band(ctx);
   });
 
   // A rule of the light flows holds a call, workflow or none (loop.ts ruleHold); a workflow's gate is the extension's.
-  pi.on("tool_call", (event) => {
+  pi.on("tool_call", (event, ctx) => {
     if (session === undefined) return undefined;
-    const held = ruleHold(cwd, session, event.toolName, event.input as Record<string, unknown>, PI_TOOLS);
+    const held = ruleHold(rootOf(ctx), session, event.toolName, event.input as Record<string, unknown>, PI_TOOLS);
     return held !== undefined ? { block: true, reason: held } : undefined;
   });
 
@@ -211,6 +220,7 @@ export function attachLoop(pi: ExtensionAPI, cwd: string): void {
   pi.on("before_agent_start", (event, ctx) => {
     if (session === undefined) return undefined;
     const id = session;
+    const cwd = rootOf(ctx);
     if (event.messageType === "user") {
       acted = false;
       reminded = false;
@@ -239,6 +249,7 @@ export function attachLoop(pi: ExtensionAPI, cwd: string): void {
   pi.on("agent_end", (event, ctx) => {
     if (session === undefined) return;
     const id = session;
+    const cwd = rootOf(ctx);
     const answer = lastWords(event.messages);
     if (answer !== "") lastAnswer = answer;
     safe(() => recordAnswer(cwd, PI_HOST, id, answer, false));
@@ -271,6 +282,7 @@ export function attachLoop(pi: ExtensionAPI, cwd: string): void {
       parameters: tool.inputSchema as never,
       execute: async (_toolCallId: string, params: unknown, _signal: AbortSignal | undefined, _onUpdate: unknown, ctx: ExtensionContext) => {
         const id = session ?? ctx.sessionManager.getSessionId();
+        const cwd = rootOf(ctx);
         const args = (params ?? {}) as Record<string, unknown>;
         let text: string;
         if (tool.name === NOTE_TOOL.name) {
@@ -288,13 +300,22 @@ export function attachLoop(pi: ExtensionAPI, cwd: string): void {
     } as never);
   }
 
+  const openBoard = async (ctx: Parameters<Parameters<ExtensionAPI["registerCommand"]>[1]["handler"]>[1]): Promise<void> => {
+      const id = session ?? ctx.sessionManager.getSessionId();
+      const cwd = rootOf(ctx);
+      const lines = (): string[] => { try { return boardLines(piLoopData(cwd, id)); } catch { return ["gemworks: 看板读不出来"]; } };
+      // An overlay wherever the host draws one (the terminal, Pi Desktop); where it does not (Pi's plain RPC answers
+      // without calling the factory), the board as a notice.
+      let drawn = false;
+      if (ctx.hasUI) await ctx.ui.custom<undefined>((_tui, _theme, _keys, done) => { drawn = true; return boardOverlay(lines, done); }, { overlay: true });
+      if (!drawn) ctx.ui.notify(lines().join("\n"), "info");
+  };
   pi.registerCommand("gemworks", {
     description: "Gemworks 看板：等你定的事、工作项、这一步的做法",
-    handler: async (_args, ctx) => {
-      const id = session ?? ctx.sessionManager.getSessionId();
-      const lines = (): string[] => { try { return boardLines(piLoopData(cwd, id)); } catch { return ["gemworks: 看板读不出来"]; } };
-      if (!ctx.hasUI || ctx.mode !== "tui") { ctx.ui.notify(lines().join("\n"), "info"); return; }
-      await ctx.ui.custom<undefined>((_tui, _theme, _keys, done) => boardOverlay(lines, done), { overlay: true });
-    },
+    handler: async (_args, ctx) => openBoard(ctx),
   });
+  // Pi gives an extension no button; a shortcut is the nearest thing. Ctrl+Shift+G is Pi's own (search previous).
+  if (typeof pi.registerShortcut === "function") {
+    safe(() => pi.registerShortcut("ctrl+shift+b", { description: "打开 Gemworks 看板", handler: async (ctx) => openBoard(ctx as never) }));
+  }
 }

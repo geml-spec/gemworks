@@ -36,5 +36,9 @@ export declare function piLoopData(cwd: string, session: string): PiLoopData;
  * Undefined when the session has none.
  */
 export declare function piComplete(ctx: Pick<ExtensionContext, "model" | "modelRegistry">): Complete | undefined;
-/** The work loop on Pi, for the session in `cwd`: registered once, at load. */
-export declare function attachLoop(pi: ExtensionAPI, cwd: string): void;
+/**
+ * The work loop on Pi: registered once, at load. Each event reads the project from its session's own folder (ctx.cwd):
+ * Pi Desktop runs every session in one process that never leaves its install folder, so the folder the process started
+ * in is not the project. `fallback` is for a host that hands no folder.
+ */
+export declare function attachLoop(pi: ExtensionAPI, fallback: string): void;

@@ -26,11 +26,12 @@ import { commandOf } from "../../core/command-line.js";
 import { PI_TOOLS } from "../../core/host-tools.js";
 import { writtenProjectPath } from "../../core/written.js";
 import { hasErrors, loadStatechart, modelVars, type Statechart } from "../../core/statechart.js";
-import { metaFor, openRun, Supervisor } from "../../core/supervisor.js";
+import { metaFor, openRun, Supervisor, type Gate } from "../../core/supervisor.js";
 import { toParamEntry, type ParamEntry, type ParamSpec, type ToolSpec } from "../../core/tools.js";
 import { journalFromEntries, SNAPSHOT_ENTRY, type BranchEntry } from "./journal-entries.js";
 import { docReader, resolveWorkflow } from "../../workspace.js";
 import { attachLoop } from "./loop.js";
+import { POWERSHELL_TOOLS, powershellFencedRefusal, powershellPersonOnlyRefusal } from "../powershell.js";
 
 /** Read from the environment at load time; see `readSettings`. */
 export interface PiSettings {
@@ -141,7 +142,8 @@ export function readSettings(env: Record<string, string | undefined>, cwd: strin
  */
 export default function gemworks(pi: ExtensionAPI): void {
   const cwd = process.cwd();
-  // The work loop needs no workflow: its tools, its band and board, in every project (loop.ts).
+  // The work loop needs no workflow: its tools, its band and board, in every project (loop.ts). It reads each session's
+  // own folder; the process's is only its fallback (Pi Desktop's process stays in its install folder).
   try { attachLoop(pi, cwd); } catch { /* the workflow's supervision still stands */ }
   const settings = readSettings(process.env, cwd);
   if ("error" in settings.workflow) {
@@ -253,7 +255,14 @@ export default function gemworks(pi: ExtensionAPI): void {
     current = ctx;
     if (!sup) return undefined;
     const input = event.input as Record<string, unknown>;
-    const gate = sup.gate(event.toolName, event.toolCallId, input);
+    // A PowerShell line is not handed to the sh scanners (src/hosts/powershell.ts): the two rules that need no parse instead.
+    let gate: Gate;
+    if (POWERSHELL_TOOLS.has(event.toolName)) {
+      const s = sup;
+      const command = commandOf(input);
+      const reason = command === undefined ? undefined : powershellPersonOnlyRefusal(command) ?? powershellFencedRefusal((c) => s.fencedRefusal(c), command);
+      gate = reason === undefined ? s.gate(event.toolName, event.toolCallId) : { kind: "refuse", reason: s.refuse(event.toolName, reason, event.toolCallId) };
+    } else gate = sup.gate(event.toolName, event.toolCallId, input);
     if (gate.kind === "allow") return undefined;
     return { block: true, reason: gate.reason };
   });
@@ -268,7 +277,7 @@ export default function gemworks(pi: ExtensionAPI): void {
     const input = event.input as Record<string, unknown>;
     if (PI_TOOLS.run.includes(event.toolName)) {
       const command = commandOf(input);
-      if (command !== undefined) sup.observeCommand({ command, exitCode: event.isError ? 1 : 0 }, meta);
+      if (command !== undefined && !POWERSHELL_TOOLS.has(event.toolName)) sup.observeCommand({ command, exitCode: event.isError ? 1 : 0 }, meta);
     } else sup.observeCall(event.toolName, input, !event.isError, meta);
     const written = PI_TOOLS.write.includes(event.toolName) && !event.isError ? writtenProjectPath(input, cwd, realPath) : undefined;
     if (written !== undefined) sup.recordWrite(event.toolName, written, event.toolCallId);

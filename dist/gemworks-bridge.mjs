@@ -3,7 +3,7 @@ import {
   answerServed,
   handleRequest,
   stripPaths
-} from "./gemworks-chunk-VGFXSYKJ.mjs";
+} from "./gemworks-chunk-ODAK3FK7.mjs";
 import "./gemworks-chunk-A3RVICW5.mjs";
 import "./gemworks-chunk-MGXW2C6H.mjs";
 import "./gemworks-chunk-TDCCO2KS.mjs";

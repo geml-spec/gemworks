@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { PARSER_VERSION } from "@geml/geml";
 import z from "@deepseek-ai/schemastery";
 import { defineTool } from "@deepseek-ai/dsh-tools";
-import { POWERSHELL_TOOLS, powershellFencedRefusal, powershellPersonOnlyRefusal } from "./powershell.js";
+import { POWERSHELL_TOOLS, powershellFencedRefusal, powershellPersonOnlyRefusal } from "../powershell.js";
 import { appendOrCreate, exists, readText, realPath } from "../../host-fs.js";
 import { readDictionaryFile } from "../../store/dictionary.js";
 import { commandOf } from "../../core/command-line.js";

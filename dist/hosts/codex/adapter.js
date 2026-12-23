@@ -38,6 +38,7 @@ import { WORK_REMINDER } from "../../core/work.js";
 import { boardHasWork, openBoardOnce, writeBoard } from "../../store/board.js";
 import { coachFlowsAt, loopContext, loopPrompt, ruleHold } from "../../loop.js";
 import { appendSession, commits, decisionsFor, hostLabel, recordAnswer, recordFile, recordPrompt } from "../../store/sessions.js";
+import { noteSessionRoot } from "../hooked.js";
 const NOTHING = { stdout: "", code: 0 };
 function stateFileFor(env, session) {
     const dir = env["PLUGIN_DATA"] !== undefined && env["PLUGIN_DATA"] !== "" ? env["PLUGIN_DATA"] : join(tmpdir(), "gemworks-codex");
@@ -94,6 +95,10 @@ export async function runCodex(text, env, platform = process.platform) {
         f();
     }
     catch { /* the record misses this one */ } };
+    // The session's project, where the MCP server finds it by the conversation a call names: Codex's board page names only
+    // the thread (the same id as the hooks' session), and its turns name no workspace.
+    if (ev.session_id !== undefined)
+        noteSessionRoot("codex", ev.session_id, root);
     /** The stage text, when the model has not read this `item@rev` yet and the item is the session's current one. */
     const deliver = (event, status, always = false) => {
         const doc = join(root, CONTEXT_DOC);

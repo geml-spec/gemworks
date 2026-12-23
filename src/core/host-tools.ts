@@ -9,7 +9,8 @@ export interface HostTools {
 }
 
 export const CLAUDE_CODE_TOOLS: HostTools = Object.freeze({ run: Object.freeze(["Bash"]), write: Object.freeze(["Edit", "Write", "NotebookEdit"]) });
-export const PI_TOOLS: HostTools = Object.freeze({ run: Object.freeze(["bash"]), write: Object.freeze(["edit", "write"]) });
+/** Pi: `powershell` is the shell tool Pi Desktop gives the model on Windows (src/hosts/powershell.ts reads its line). */
+export const PI_TOOLS: HostTools = Object.freeze({ run: Object.freeze(["bash", "powershell"]), write: Object.freeze(["edit", "write"]) });
 export const DSH_TOOLS: HostTools = Object.freeze({ run: Object.freeze(["bash", "pwsh"]), write: Object.freeze(["write", "edit", "str_replace_editor"]) });
 /** Codex, through its hooks (src/hosts/codex/adapter.ts): the shell tool is `Bash`; `apply_patch` writes files and carries the patch, not a command line, in `command` — the adapter hands the gate the paths instead. */
 export const CODEX_TOOLS: HostTools = Object.freeze({ run: Object.freeze(["Bash"]), write: Object.freeze(["apply_patch"]) });

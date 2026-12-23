@@ -14,6 +14,8 @@
 // work items and practices, and any result the decisions it has not read yet.
 // A client of MCP 2026-07-28 (Antigravity) opens with `server/discover` and tags
 // each request with its version: it is answered so, its results marked complete.
+// Codex opens with it too, but is refused it: it then initializes, the one place its
+// desktop app was seen to say it draws MCP Apps (2026-12-21).
 // For Antigravity the server also offers the shared board as an MCP App (hosts/mcp-app.ts): a `ui://` page, the tool
 // that opens it in the side pane, and the two its page asks.
 import { existsSync, readFileSync } from "node:fs";
@@ -29,14 +31,15 @@ import { boardHasWork, openBoardOnce } from "./store/board.js";
 import { decisionsFor, hostLabel, latestSessionOf, recordNote } from "./store/sessions.js";
 import { activeOf, ANTIGRAVITY_HOST, conversationOf, stateDir as antigravityState } from "./hosts/antigravity/adapter.js";
 import { ANTIGRAVITY_OPEN_META, CONVERSATION_META, paneOpened, serverStarted } from "./hosts/antigravity/panel.js";
-import { BOARD_RESOURCE, boardCall, boardTools, isBoardTool, readBoardResource } from "./hosts/mcp-app.js";
+import { BOARD_RESOURCE, BOARD_URI, boardCall, boardTools, isBoardTool, readBoardResource } from "./hosts/mcp-app.js";
 import { activeOf as cursorActiveOf, CURSOR_HOST } from "./hosts/cursor/adapter.js";
 import { QWEN_HOST } from "./hosts/qwen/adapter.js";
 import { OPENCODE_HOST } from "./hosts/opencode/adapter.js";
 import { DEVIN_HOST, mcpRootOf as devinRootOf } from "./hosts/devin/adapter.js";
 import { TRAE_HOST } from "./hosts/trae/adapter.js";
 import { KIRO_HOST } from "./hosts/kiro/adapter.js";
-import { mcpRootOf as hookedMcpRootOf } from "./hosts/hooked.js";
+import { mcpRootOf as hookedMcpRootOf, sessionRootOf } from "./hosts/hooked.js";
+import { codexThreadRoot } from "./hosts/codex/threads.js";
 import { ghOncePerBranch } from "./host-git.js";
 import { runVerb } from "./verbs.js";
 import { openWorkspace } from "./workspace.js";
@@ -69,6 +72,16 @@ export interface McpOptions { root: string; host: string; state?: McpState }
 
 /** Antigravity's marks of this server: that it runs, and the conversations it has shown the board beside (hosts/antigravity/panel.ts). */
 const marked = { started: false, panes: new Set<string>() };
+
+/** Codex, by the name its adapter and records use. */
+const CODEX_HOST = "codex";
+
+/**
+ * Where Codex's desktop app offers the board: a tab inside each conversation, opened by the person (OpenAI's MCP Apps
+ * entry points), with the page also named the way OpenAI's apps name it, as the probe Codex showed did (2026-12-21).
+ */
+const CODEX_OPEN_META: Record<string, unknown> = { "openai/outputTemplate": BOARD_URI, "openai/ui": { entrypoints: [{ type: "thread" }] } };
+
 
 /** The hosts whose hooks say beside each prompt what an MCP-only host reads in this server's results. */
 const HOOKED: ReadonlySet<string> = new Set(["codex", ANTIGRAVITY_HOST, CURSOR_HOST, QWEN_HOST, OPENCODE_HOST, DEVIN_HOST, TRAE_HOST, KIRO_HOST]);
@@ -120,11 +133,15 @@ async function reply(msg: unknown, o: McpOptions): Promise<Reply | undefined> {
   const method = m?.method;
   if (typeof method !== "string") return failure(id, -32600, "invalid request: `method` is required");
   if (method.startsWith("notifications/")) return undefined;
-  const panel = o.host === ANTIGRAVITY_HOST;
-  if (panel && !marked.started && (method === "initialize" || method === "server/discover")) { marked.started = true; serverStarted(antigravityState()); }
+  // The board's page and tools: Antigravity's and Codex's, the two hosts that name the conversation a page sits in.
+  // Codex's on every connection: its desktop app learns a plugin's entry points from connections that say nothing of
+  // drawing MCP Apps (mcpServerStatus/list, 2026-12-21), and a client that cannot draw the page just never opens it.
+  const panel = o.host === ANTIGRAVITY_HOST || o.host === CODEX_HOST;
+  if (o.host === ANTIGRAVITY_HOST && !marked.started && (method === "initialize" || method === "server/discover")) { marked.started = true; serverStarted(antigravityState()); }
   const capabilities = { tools: {}, ...(panel ? { resources: {} } : {}) };
   /** What the model is told once: the shared record, and the loop's tools with the flows' steps. */
   const instructionsOf = (): string => { try { return [SESSIONS_PROMPT, ...loopPrompt(coachFlowsAt(o.root))].join("\n\n"); } catch { return SESSIONS_PROMPT; } };
+  if (method === "server/discover" && o.host === CODEX_HOST) return failure(id, -32601, "method not found: server/discover");
   if (method === "server/discover") return result(id, { supportedVersions: [DISCOVERED], capabilities, serverInfo: { name: "gemworks", version: packageVersion() }, instructions: instructionsOf(), ttlMs: 60_000, cacheScope: "public" });
   if (method === "initialize") {
     const asked = m?.params?.["protocolVersion"];
@@ -135,7 +152,7 @@ async function reply(msg: unknown, o: McpOptions): Promise<Reply | undefined> {
     return result(id, { protocolVersion: version, capabilities, serverInfo: { name: "gemworks", version: packageVersion() }, instructions });
   }
   if (method === "ping") return result(id, {});
-  if (method === "tools/list") return result(id, { tools: [...FLOW_TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })), { name: NOTE_TOOL.name, description: NOTE_TOOL.description, inputSchema: NOTE_TOOL.inputSchema }, ...LOOP_TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })), ...(panel ? boardTools(ANTIGRAVITY_OPEN_META) : [])] });
+  if (method === "tools/list") return result(id, { tools: [...FLOW_TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })), { name: NOTE_TOOL.name, description: NOTE_TOOL.description, inputSchema: NOTE_TOOL.inputSchema }, ...LOOP_TOOLS.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })), ...(panel ? boardTools(o.host === ANTIGRAVITY_HOST ? ANTIGRAVITY_OPEN_META : CODEX_OPEN_META) : [])] });
   if (panel && method === "resources/list") return result(id, { resources: [BOARD_RESOURCE] });
   if (panel && method === "resources/templates/list") return result(id, { resourceTemplates: [] });
   if (panel && method === "resources/read") { const page = readBoardResource(m?.params?.["uri"]); return page !== undefined ? result(id, page) : failure(id, -32002, `resource not found: ${String(m?.params?.["uri"])}`); }
@@ -146,10 +163,15 @@ async function reply(msg: unknown, o: McpOptions): Promise<Reply | undefined> {
   // Devin, TRAE and Kiro start it where their docs do not say: the project the hooks last saw, when the server's own folder has no `.geml/`.
   const hooked = o.host === DEVIN_HOST ? devinRootOf(o.root) : o.host === TRAE_HOST || o.host === KIRO_HOST ? hookedMcpRootOf(o.host, o.root) : undefined;
   // Antigravity names the conversation on each call: its project, else the one its hooks saw last.
-  const cid = (m?.params?.["_meta"] as Record<string, unknown> | undefined)?.[CONVERSATION_META];
+  // Codex names its thread, the same id as its hooks' session.
+  const meta = m?.params?.["_meta"] as Record<string, unknown> | undefined;
+  const cid = o.host === ANTIGRAVITY_HOST ? meta?.[CONVERSATION_META] : o.host === CODEX_HOST ? (meta?.["threadId"] ?? meta?.["thread_id"]) : undefined;
   const active = o.host === ANTIGRAVITY_HOST ? (typeof cid === "string" ? conversationOf(cid) : undefined) ?? activeOf() : o.host === CURSOR_HOST ? cursorActiveOf() : hooked !== undefined ? { conversationId: hooked.session, root: hooked.root } : undefined;
   const codex = codexTurnOf(m?.params);
-  const root = active?.root ?? codex.root ?? o.root;
+  // A Codex turn that names no workspace: the project its hooks noted for the session, else the folder Codex's own
+  // session file names (the hooks are skipped until the person trusts them).
+  const noted = o.host === CODEX_HOST && codex.root === undefined && codex.session !== undefined ? sessionRootOf(CODEX_HOST, codex.session) ?? codexThreadRoot(codex.session) : undefined;
+  const root = active?.root ?? codex.root ?? noted ?? o.root;
   const sessionOf = (): string => active?.conversationId ?? codex.session ?? latestSessionOf(root, o.host) ?? `mcp-${process.pid}`;
   const state = o.state ?? { decisionsSeen: null };
   /** A result with the other sessions' decisions this host has not read yet after it, on a host with no hooks to say them. */
@@ -170,8 +192,9 @@ async function reply(msg: unknown, o: McpOptions): Promise<Reply | undefined> {
     // The board beside the conversation the call names, and no other: one no hook has named yet has no project to show (a
     // press there would act on another project), so the board says it waits for the first message.
     // Opened or read there: the hooks ask the model for it no more while this server runs.
-    if (typeof cid === "string" && cid !== "" && name !== RULE_TOOL.name && !marked.panes.has(cid)) { marked.panes.add(cid); paneOpened(antigravityState(), cid); }
-    const shown = typeof cid === "string" ? conversationOf(cid) : undefined;
+    if (o.host === ANTIGRAVITY_HOST && typeof cid === "string" && cid !== "" && name !== RULE_TOOL.name && !marked.panes.has(cid)) { marked.panes.add(cid); paneOpened(antigravityState(), cid); }
+    const codexRoot = o.host === CODEX_HOST && typeof cid === "string" ? sessionRootOf(CODEX_HOST, cid) ?? codexThreadRoot(cid) : undefined;
+    const shown = typeof cid !== "string" ? undefined : o.host === ANTIGRAVITY_HOST ? conversationOf(cid) : codexRoot !== undefined ? { conversationId: cid, root: codexRoot } : undefined;
     const place = shown !== undefined ? { host: o.host, session: shown.conversationId, root: shown.root, pluginRoot: packageRoot(), version: packageVersion() } : undefined;
     try {
       return result(id, await boardCall(String(name), m?.params?.["arguments"], place, packageVersion()));

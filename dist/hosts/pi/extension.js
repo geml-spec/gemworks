@@ -30,6 +30,7 @@ import { toParamEntry } from "../../core/tools.js";
 import { journalFromEntries, SNAPSHOT_ENTRY } from "./journal-entries.js";
 import { docReader, resolveWorkflow } from "../../workspace.js";
 import { attachLoop } from "./loop.js";
+import { POWERSHELL_TOOLS, powershellFencedRefusal, powershellPersonOnlyRefusal } from "../powershell.js";
 /** One ParamEntry as JSON Schema, wrapped so TypeBox validates it verbatim. */
 function entrySchema(entry) {
     const schema = { type: entry.type, description: entry.description };
@@ -122,7 +123,8 @@ export function readSettings(env, cwd = process.cwd()) {
  */
 export default function gemworks(pi) {
     const cwd = process.cwd();
-    // The work loop needs no workflow: its tools, its band and board, in every project (loop.ts).
+    // The work loop needs no workflow: its tools, its band and board, in every project (loop.ts). It reads each session's
+    // own folder; the process's is only its fallback (Pi Desktop's process stays in its install folder).
     try {
         attachLoop(pi, cwd);
     }
@@ -230,7 +232,16 @@ export default function gemworks(pi) {
         if (!sup)
             return undefined;
         const input = event.input;
-        const gate = sup.gate(event.toolName, event.toolCallId, input);
+        // A PowerShell line is not handed to the sh scanners (src/hosts/powershell.ts): the two rules that need no parse instead.
+        let gate;
+        if (POWERSHELL_TOOLS.has(event.toolName)) {
+            const s = sup;
+            const command = commandOf(input);
+            const reason = command === undefined ? undefined : powershellPersonOnlyRefusal(command) ?? powershellFencedRefusal((c) => s.fencedRefusal(c), command);
+            gate = reason === undefined ? s.gate(event.toolName, event.toolCallId) : { kind: "refuse", reason: s.refuse(event.toolName, reason, event.toolCallId) };
+        }
+        else
+            gate = sup.gate(event.toolName, event.toolCallId, input);
         if (gate.kind === "allow")
             return undefined;
         return { block: true, reason: gate.reason };
@@ -246,7 +257,7 @@ export default function gemworks(pi) {
         const input = event.input;
         if (PI_TOOLS.run.includes(event.toolName)) {
             const command = commandOf(input);
-            if (command !== undefined)
+            if (command !== undefined && !POWERSHELL_TOOLS.has(event.toolName))
                 sup.observeCommand({ command, exitCode: event.isError ? 1 : 0 }, meta);
         }
         else
