@@ -54,7 +54,7 @@
     }
   },
   "dependencies": {
-    "@geml/geml": "^1.13.1"
+    "@geml/geml": "^1.14.2"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "^4.0.5",
